@@ -149,6 +149,7 @@ function result() {
     $("result").close();
     if (nextLevel) {
       run.load(run.index+1);
+      ctx.canvas.focus({preventScroll:true});
       camera=0;
       particles=[];
       lag=0;

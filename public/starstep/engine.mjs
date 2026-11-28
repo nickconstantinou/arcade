@@ -24,11 +24,11 @@ export class Run {
     this.events = [];
     this.state = "play";
     this.saved = 2*TILE;
-    const {ground, ledges, blocks, lifts, enemies, prizes, coins, boss} = this.map;
+    const {ground, ledges, steppingStones = [], blocks, lifts, enemies, prizes, coins, boss} = this.map;
     const tileBox = (x,y,w,h) => box(x*TILE,y*TILE,w*TILE,h*TILE);
     this.solids = [
       ...ground.map(([x,y,w]) => Object.assign(tileBox(x,y,w,4), {kind:"ground"})),
-      ...ledges.map(([x,y,w]) => Object.assign(tileBox(x,y,w,1), {kind:"ledge"})),
+      ...[...ledges,...steppingStones].map(([x,y,w]) => Object.assign(tileBox(x,y,w,1), {kind:"ledge"})),
       ...blocks.flatMap(([x,y,w]) => Array.from({length:w}, (_,i) =>
         Object.assign(tileBox(x+i,y,1,1), {kind:"block"}))),
     ];

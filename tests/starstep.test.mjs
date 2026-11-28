@@ -72,3 +72,28 @@ test("stomps score, checkpoints respawn, bosses gate exits, and lives can run ou
   assert.equal(run.lives,0);
   assert.equal(run.state,"over");
 });
+
+test("late-stage gaps can be crossed at walking speed with short jumps", () => {
+  for (const level of [2,3]) {
+    const run = new Run();
+    run.load(level);
+    for (let i=0;i<run.map.ground.length-1;i++) {
+      run.load(level);
+      // Isolate the fixed route from enemies and lift timing.
+      run.foes=[];
+      run.lifts=[];
+      const [x,,width]=run.map.ground[i];
+      const edge=(x+width)*16, destination=run.map.ground[i+1][0]*16+4;
+      const player=run.player;
+      Object.assign(player,{x:edge-13,y:155,vx:2.35,ground:true,coyote:6});
+      let jumps=0;
+      for (let tick=0;tick<80 && run.player===player && player.x<destination;tick++) {
+        const press=tick===0 || (tick>8 && jumps<2 && (player.ground || player.vy>=-.2));
+        if (press) jumps++;
+        run.step({right:true,press,jump:press});
+      }
+      assert.ok(run.player===player && player.x>=destination,
+        `${run.map.name}, gap ${i+1}`);
+    }
+  }
+});
