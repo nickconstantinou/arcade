@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#07120d">
 <title>DINO PINBALL 3D</title>
-<script>if (location.hash !== "#play") location.replace("/?game=dinopinball");</script>
+<script>if (!["#play", "#new"].includes(location.hash)) location.replace("/?game=dinopinball");</script>
 <style>
   @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -132,6 +132,9 @@
 <script type="module">
 import * as THREE from "three";
 import { offerScore, fetchBoard, guardBack, showPause, returnToMenu } from "../arcade.js";
+import { between, clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
+import { persistPlayerRun, playerRunSnapshot, resumePlayerRun } from "../player-credit.js";
+import { recordResult } from "../play-points.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "dinopinball";
@@ -707,10 +710,91 @@ let score = 0, hiscore = 0, mult = 1, ballNum = 1, maxBalls = 3;
 let volcanoHits = 0, rampHits = 0, kickbackLit = true, ballSaverT = 0;
 let plungerCharge = 0, plungerCharging = false;
 let nudgeShake = 0, nudgeCount = 0, nudgeCool = 0, tilted = false;
-let pendingSpawns = 0;
-let state = "title"; // "title" | "play" | "paused" | "over"
+let pendingSpawns = [];
+let dropReset = 0, rolloverReset = 0, saveClock = 0;
+let state = "title"; // "title" | "play" | "paused" | "over" | "done"
 let balls = [];
 let bannerTimer = null;
+
+const ballNumbers = ["x","y","z","vx","vz","archA","archSpeed","archExitA","rampT","stallT"];
+const finite = (n, limit = 1000) => Number.isFinite(n) && Math.abs(n) <= limit;
+const bools = (list,length) => Array.isArray(list) && list.length === length &&
+  list.every(item => typeof item === "boolean");
+
+function saveProgress() {
+  if (!["play","paused","over"].includes(state)) return;
+  saveClock = 0;
+  saveGame(GAME_ID, {
+    level:curLevelIdx+1, score, mult, ballNum, volcanoHits, rampHits, kickbackLit, ballSaverT,
+    nudgeCount, nudgeCool, tilted, dropReset, rolloverReset, pendingSpawns,
+    finished:state === "over", playerRun:playerRunSnapshot(),
+    drop:dropTargets.map(t => t.down), lit:rollovers.map(r => r.lit),
+    inside:rollovers.map(r => balls.map(b => r.inside.has(b))),
+    spin:[spinner.angle % (2*Math.PI),spinner.omega], gate:movingGate ? movingGate.phase % (2*Math.PI) : 0,
+    angles:flippers.map(f => f.angle),
+    balls:balls.map(b => ({
+      ...Object.fromEntries(ballNumbers.map(key => [key,b[key] ?? 0])),
+      inShooter:b.inShooter, archGuide:b.archGuide,
+    })),
+  });
+}
+persistPlayerRun(saveProgress);
+addEventListener("pagehide", saveProgress);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveProgress(); });
+
+function resumeGame(save) {
+  if (!save || !between(save.ballNum,1,maxBalls) || !between(save.mult,1,5) ||
+      !between(save.score,0,Number.MAX_SAFE_INTEGER) ||
+      !between(save.volcanoHits,0,Number.MAX_SAFE_INTEGER) || !between(save.rampHits,0,Number.MAX_SAFE_INTEGER) ||
+      !between(save.nudgeCount,0,100) || ![save.kickbackLit,save.tilted,save.finished].every(v => typeof v === "boolean") ||
+      ![save.ballSaverT,save.nudgeCool,save.dropReset,save.rolloverReset,save.gate].every(v => finite(v,20)) ||
+      !bools(save.drop,4) || !bools(save.lit,rollovers.length) ||
+      !Array.isArray(save.spin) || save.spin.length !== 2 || !save.spin.every(v => finite(v,50)) ||
+      !Array.isArray(save.angles) || save.angles.length !== flippers.length || !save.angles.every(v => finite(v,8)) ||
+      !Array.isArray(save.balls) || save.balls.length > 4 ||
+      !save.balls.every(b => b && typeof b.inShooter === "boolean" && typeof b.archGuide === "boolean" &&
+        ballNumbers.every(key => finite(b[key]))) ||
+      !Array.isArray(save.inside) || save.inside.length !== rollovers.length ||
+      !save.inside.every(row => bools(row,save.balls.length)) ||
+      !Array.isArray(save.pendingSpawns) || save.pendingSpawns.length > 3 ||
+      !save.pendingSpawns.every(s => s && between(s.i,0,2) && finite(s.delay,1)) ||
+      (save.finished ? save.balls.length || save.pendingSpawns.length : !save.balls.length && !save.pendingSpawns.length)) return false;
+
+  resumePlayerRun(save.playerRun);
+  ({score,mult,ballNum,volcanoHits,rampHits,kickbackLit,ballSaverT,nudgeCount,nudgeCool,tilted,
+    dropReset,rolloverReset,pendingSpawns} = save);
+  buildLevel(save.level-1);
+  clearBalls();
+  for (const data of save.balls) {
+    const b = makeBall(data.x,data.z,data.vx,data.vz,data.inShooter);
+    for (const key of ballNumbers) b[key] = data[key];
+    b.archGuide = data.archGuide;
+  }
+  for (const [i,r] of rollovers.entries()) {
+    r.lit = save.lit[i];
+    r.inside = new Set(balls.filter((_,j) => save.inside[i][j]));
+  }
+  dropTargets.forEach((t,i) => { t.down = save.drop[i]; t.mesh.position.y = t.down ? -0.32 : 0.39; });
+  flippers.forEach((f,i) => { f.angle = save.angles[i]; f.omega = 0; f.pressed = false; });
+  [spinner.angle,spinner.omega] = save.spin;
+  if (movingGate) {
+    movingGate.phase = save.gate;
+    movingGate.x = CX + Math.sin(save.gate)*2.55;
+  }
+  const shooter = balls.find(b => b.inShooter && !b.archGuide && b.vz === 0);
+  if (shooter) shooter.z = 9.2;
+  $("launchWrap").classList.toggle("show",!!shooter);
+  updateHud();
+  if (save.finished) {
+    state = "over";
+    gameOver();
+  } else {
+    prevState = "play";
+    state = "paused";
+    showPauseMenu();
+  }
+  return true;
+}
 
 function showBanner(txt, dur = 1600) {
   const b = $("banner");
@@ -753,7 +837,8 @@ function resetRollovers() { for (const r of rollovers) r.lit = false; }
 
 function spawnShooterBall() {
   clearBalls();
-  pendingSpawns = 0;
+  pendingSpawns = [];
+  for (const rollover of rollovers) rollover.inside.clear();
   makeBall(5.475, 9.2, 0, 0, true);
   plungerCharge = 0; plungerCharging = false;
   kickbackLit = true;
@@ -768,10 +853,14 @@ function startNewGame(startIdx = selectedStartLevel) {
   score = 0; mult = 1; ballNum = 1; volcanoHits = 0; rampHits = 0;
   buildLevel(startIdx);
   resetRollovers();
+  dropReset = rolloverReset = 0;
+  spinner.angle = spinner.omega = nudgeCool = nudgeShake = 0;
+  for (const f of flippers) { f.angle = f.restA; f.omega = 0; f.pressed = false; }
   state = "play";
   $("arcade").classList.remove("show");
   spawnShooterBall();
   showBanner(`LVL ${LEVELS[curLevelIdx].id}: ${LEVELS[curLevelIdx].name}!`, 1700);
+  saveProgress();
 }
 
 function checkLevelAdvance() {
@@ -804,21 +893,13 @@ function firePlunger(powerOverride = null) {
 
 function triggerMultiball(reason = "VOLCANO MULTIBALL!") {
   const maxM = LEVELS[curLevelIdx].maxMulti;
-  if (balls.length + pendingSpawns >= maxM) { addPoints(1000); showBanner("ERUPTION JACKPOT! +1000"); sfx.volcano(); return; }
+  if (balls.length + pendingSpawns.length >= maxM) { addPoints(1000); showBanner("ERUPTION JACKPOT! +1000"); sfx.volcano(); return; }
   sfx.volcano();
   showBanner(`🌋 ${reason}`, 2200);
   spawnSparks(-4.15, -5.4, LEVELS[curLevelIdx].volcano.col, 28, 10);
   ballSaverT = Math.max(ballSaverT, 10.0);
-  const need = Math.min(maxM - 1, maxM - (balls.length + pendingSpawns));
-  pendingSpawns += need;
-  for (let i = 0; i < need; i++) {
-    setTimeout(() => {
-      pendingSpawns = Math.max(0, pendingSpawns - 1);
-      if (state !== "play" || balls.length >= maxM) return;
-      makeBall(-2.9 + i * 0.55, -4.3, 6 + i * 2.5, 5 + i * 2, false);
-      spawnSparks(-4.15, -5.4, 0xff8c2b, 12, 8);
-    }, i * 300);
-  }
+  const need = Math.min(maxM - 1, maxM - (balls.length + pendingSpawns.length));
+  for (let i = 0; i < need; i++) pendingSpawns.push({i, delay:i * 0.3});
 }
 
 function shiftRollovers(dir) {
@@ -1077,7 +1158,7 @@ function stepPhysics(dt) {
             spawnSparks(dtg.x1 + 0.2, (dtg.z1 + dtg.z2) / 2, 0xffd43b, 10, 6);
             if (dropTargets.every(t => t.down)) {
               addPoints(2500);
-              setTimeout(resetDropTargets, 700);
+              dropReset = 0.7;
               triggerMultiball(`${LEVELS[curLevelIdx].letters.join("-")} MULTIBALL!`);
             } else {
               showBanner(`${dropTargets.map(t => t.down ? t.ch : "·").join("")}`, 900);
@@ -1116,7 +1197,7 @@ function stepPhysics(dt) {
               addPoints(1000);
               sfx.bonus();
               showBanner(`R-E-X BONUS! ${mult}X MULT`, 1400);
-              setTimeout(resetRollovers, 600);
+              rolloverReset = 0.6;
               updateHud();
             }
           }
@@ -1155,6 +1236,19 @@ function update(dt, nowSec) {
     if (nudgeCool > 0) { nudgeCool -= dt; if (nudgeCool <= 0) nudgeCount = 0; }
     if (nudgeShake > 0) nudgeShake = Math.max(0, nudgeShake - dt);
 
+    if (dropReset > 0 && (dropReset -= dt) <= 0) resetDropTargets();
+    if (rolloverReset > 0 && (rolloverReset -= dt) <= 0) resetRollovers();
+    const waiting = [];
+    for (const spawn of pendingSpawns) {
+      spawn.delay -= dt;
+      if (spawn.delay > 0) waiting.push(spawn);
+      else if (balls.length < LEVELS[curLevelIdx].maxMulti) {
+        const {i} = spawn;
+        makeBall(-2.9 + i * 0.55, -4.3, 6 + i * 2.5, 5 + i * 2, false);
+        spawnSparks(-4.15, -5.4, 0xff8c2b, 12, 8);
+      }
+    }
+    pendingSpawns = waiting;
     stepPhysics(dt);
 
     if (spinner.omega > 0.2) {
@@ -1176,7 +1270,7 @@ function update(dt, nowSec) {
       if (b.z > 10.55 || b.x < -6.3 || b.x > 6.3 || b.z < -12.0) { tableRoot.remove(b.mesh); balls.splice(i, 1); }
     }
 
-    if (balls.length === 0 && pendingSpawns === 0) {
+    if (balls.length === 0 && pendingSpawns.length === 0) {
       if (ballSaverT > 0 && !tilted) {
         showBanner("BALL SAVED!", 1200);
         sfx.kickback();
@@ -1189,9 +1283,12 @@ function update(dt, nowSec) {
           ballNum++;
           mult = 1;
           spawnShooterBall();
+          saveProgress();
           showBanner(`BALL ${ballNum} · LAUNCH!`, 1500);
         } else {
           state = "over";
+          saveProgress();
+          recordResult(GAME_ID, score);
           showBanner("GAME OVER", 2500);
           music.jingle("over");
           setTimeout(gameOver, 1600);
@@ -1199,6 +1296,8 @@ function update(dt, nowSec) {
       }
     }
   }
+
+  if (state === "play" && (saveClock += dt) >= 2) saveProgress();
 
   // Sync 3D meshes
   for (const b of balls) b.mesh.position.set(b.x, b.y, b.z);
@@ -1310,7 +1409,7 @@ addEventListener("blur", releaseInputs);
 let prevState = null;
 function togglePause() {
   if (state === "paused") { state = prevState; $("arcade").classList.remove("show"); return; }
-  if (state === "play") { prevState = state; releaseInputs(); state = "paused"; showPauseMenu(); }
+  if (state === "play") { prevState = state; releaseInputs(); state = "paused"; saveProgress(); showPauseMenu(); }
 }
 $("pauseBtn").onclick = togglePause;
 
@@ -1321,6 +1420,8 @@ function showPauseMenu() {
 }
 async function gameOver() {
   const id = await offerScore(GAME_ID, score);
+  state = "done";
+  clearSavedGame(GAME_ID);
   returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`, id);
 }
 
@@ -1341,11 +1442,14 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+const fresh = location.hash === "#new";
+if (fresh) history.replaceState(null, "", "#play");
 if (location.hash === "#play") {
-  window.history.replaceState(null, "", location.pathname + location.search);
   fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) { hiscore = Math.max(hiscore, scores[0].score); updateHud(); } });
   const table = Number(new URLSearchParams(location.search).get("table"));
-  startNewGame(Number.isInteger(table) && table >= 0 && table < LEVELS.length ? table : 0);
+  if (fresh || !resumeGame(readSavedGame(GAME_ID))) {
+    startNewGame(Number.isInteger(table) && table >= 0 && table < LEVELS.length ? table : 0);
+  }
 }
 
 guardBack(() => state === "play", () => { if (state === "play") togglePause(); });

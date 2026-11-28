@@ -4,7 +4,9 @@ export const between = (value, min, max) => Number.isSafeInteger(value) && value
 export function readSavedGame(game) {
   try {
     const save = JSON.parse(localStorage.getItem(keyFor(game)));
-    return save?.version === 1 && between(save.round, 1, 13) ? save : null;
+    if (save?.version !== 1) return null;
+    const valid = game === "dinopinball" ? between(save.level, 1, 3) && between(save.ballNum, 1, 3) : between(save.round, 1, 13);
+    return valid ? save : null;
   } catch { return null; }
 }
 

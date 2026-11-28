@@ -130,10 +130,11 @@ function updateOptions(game) {
   const resetRun = $("newRun");
   resetRun.hidden = true;
   resetRun.onclick = null;
-  if (["regrummy","yachtroll"].includes(game.id)) {
+  if (["regrummy","yachtroll","dinopinball"].includes(game.id)) {
     const save = readSavedGame(game.id);
     if (save) {
-      label = `▶ RESUME ROUND ${save.round}`;
+      if (game.id === "dinopinball") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME BALL ${save.ballNum}`;
+      else label = `▶ RESUME ROUND ${save.round}`;
       resetRun.hidden = false;
       resetRun.onclick = () => {
         if (!requirePlayerName()) return;

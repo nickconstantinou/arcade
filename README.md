@@ -22,7 +22,7 @@ calculated from qualifying plays. Weekly rankings use Monday at 00:00 UTC.
 
 Loyalty awards 10 points per play after two active minutes or a result after
 five seconds, plus one point per active minute, capped at 120 time points per
-UTC day. Saved Rummy and Yacht Roll runs retain their loyalty run identifiers.
+UTC day. Saved Rummy, Yacht Roll and Dino Pinball runs retain their points run identifiers.
 Rankings and bests begin with new signed-in play. The point system is intended
 for friendly competition and uses browser-reported activity.
 
