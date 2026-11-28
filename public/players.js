@@ -82,9 +82,7 @@ async function loadMe() {
   me = response.profile;
   markProfile(me?.id);
   setProfileScoreName(me?.name);
-  const points = $("homePoints");
-  points.textContent = me ? `${count(me.points)} POINTS` : "";
-  points.hidden = !me;
+  $("homePointsValue").textContent = me ? `${count(me.points)} POINTS` : "Points";
   return me;
 }
 function stats(profile) {
@@ -186,10 +184,14 @@ function showRankings() {
     range.value = period;
     range.onchange = () => { period=range.value;showRankings(); };
     const rows = (await api("rankings?period="+period))[metric];
+    const empty = me?.listed ? [element("p","No players on this board yet.")] : [
+      element("p", me ? "Your profile is private." : "Save a name to start collecting points."),
+      button(me ? "Profile settings" : "Set your name",showMine),
+    ];
     return [controls, field("Time period",range),
-      rows.length ? table(["Place","Player",metric==="plays" ? "Plays" : "Points"],rows.map((row,i)=>[
+      ...(rows.length ? [table(["Place","Player",metric==="plays" ? "Plays" : "Points"],rows.map((row,i)=>[
         medal[i] || String(i+1),profileLink(row), count(metric==="plays" ? row.plays : row.points),
-      ])) : element("p","No players on this board yet."),
+      ]))] : empty),
     ];
   });
 }
@@ -213,6 +215,7 @@ export async function refreshMedals(game) {
 export function setupPlayers(registry) {
   games = registry;
   $("myProfile").onclick = showMine;
+  $("homePoints").onclick = showMine;
   $("arcadeRankings").onclick = showRankings;
   $("closePlayers").onclick = () => $("playersDialog").close();
   const refreshProfile = () => loadMe().catch(() => {});
