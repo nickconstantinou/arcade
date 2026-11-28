@@ -106,54 +106,59 @@ export function gameSelector(el, currentId, onChange, swipeEl) {
 const leaderboardPanel = "#crt:has(#gameSel:not([hidden]) .gamesel):not(:has(#entry:not([hidden])))";
 
 export const ARCADE_CSS = `
-  .gamesel { display: flex; align-items: center; justify-content: center; gap: clamp(2px, 2vw, 14px); }
-  .gs-arrow { font-family: inherit; background: none; border: none; color: #ffcc33; font-size: 1.6em; cursor: pointer; padding: 5px 6px; min-height: 36px; }
-  .gs-label { color: #888; font-size: .8em; }
-  .gs-dots { display: flex; gap: clamp(3px, 1.2vw, 8px); justify-content: center; margin-top: 4px; }
+  .gamesel { display: flex; align-items: center; justify-content: center; gap: clamp(6px, 2.5vw, 18px); }
+  .gs-arrow { font-family: inherit; background: none; border: none; color: #ffcc33; font-size: 1.6em; cursor: pointer; padding: 6px 10px; min-height: 44px; min-width: 44px; }
+  .gs-label { color: #888; font-size: .8em; letter-spacing: .04em; }
+  .gs-dots { display: flex; gap: clamp(4px, 1.3vw, 8px); justify-content: center; margin-top: 7px; }
   .gs-dots span { width: clamp(5px, 1.7vw, 10px); height: clamp(5px, 1.7vw, 10px); background: #444; display: inline-block; }
   .gs-dots span.on { background: #ffcc33; }
   /* Keep the selector and score columns anchored as game-specific actions change. */
   ${leaderboardPanel} {
-    --score-row: clamp(12px, 3.4dvh, 23px);
+    --score-row: clamp(16px, 4.1dvh, 36px);
     box-sizing: border-box;
     width: min(580px, 100%);
-    height: min(620px, 100dvh - 24px);
-    padding: 8px 12px;
+    height: min(780px, 100%);
+    padding: clamp(14px, 2.4dvh, 26px) clamp(14px, 4vw, 28px);
     display: grid;
-    grid-template: "selector" 38px
-                   "title" 2.6em
-                   "tag" 2.2em
-                   "heading" 1.5em
+    row-gap: clamp(5px, 1.3dvh, 14px);
+    grid-template: "selector" clamp(44px, 6dvh, 54px)
+                   "title" clamp(36px, 5.5dvh, 52px)
+                   "tag" clamp(24px, 3.6dvh, 34px)
+                   "heading" clamp(20px, 3dvh, 30px)
                    "scores" calc(10 * var(--score-row))
                    "message" auto
-                   "actions" minmax(56px, 1fr) / minmax(0, 1fr);
-    font-size: clamp(9px, min(2.7vw, 2.8dvh), 13px);
-    line-height: 1.25;
+                   "actions" minmax(64px, 1fr) / minmax(0, 1fr);
+    font-size: clamp(9px, min(2.9vw, 2.5dvh), 14px);
+    line-height: 1.3;
     touch-action: pan-y;
   }
-  ${leaderboardPanel} #gameSel { grid-area: selector; }
+  ${leaderboardPanel} #gameSel { grid-area: selector; align-self: center; }
   ${leaderboardPanel} #logo { grid-area: title; align-self: center; margin: 0; letter-spacing: 0;
-      font-size: clamp(12px, min(4.35vw, 5.8dvh), 28px); }
+      font-size: clamp(12px, min(4.6vw, 5.2dvh), 28px); }
   ${leaderboardPanel} #tag { display: block; grid-area: tag; align-self: center; margin: 0; color: #5dff8f; font-size: .85em; }
   ${leaderboardPanel} #boardWrap { display: contents; }
-  ${leaderboardPanel} h2 { grid-area: heading; align-self: center; margin: 0; font-size: 1em; }
-  ${leaderboardPanel} #hs { grid-area: scores; align-self: start; width: min(100%, 28em); height: calc(10 * var(--score-row)); table-layout: fixed; }
+  ${leaderboardPanel} h2 { grid-area: heading; align-self: end; margin: 0; font-size: 1em; letter-spacing: .04em; }
+  ${leaderboardPanel} #hs { grid-area: scores; align-self: center; width: min(100%, 30em); height: calc(10 * var(--score-row)); table-layout: fixed; }
   ${leaderboardPanel} #hs tr { height: var(--score-row); }
-  ${leaderboardPanel} #hs td { padding: 0 3px; }
-  ${leaderboardPanel} #hs td[colspan] { vertical-align: top; line-height: var(--score-row); }
+  ${leaderboardPanel} #hs td { padding: 0 4px; }
+  ${leaderboardPanel} #hs td[colspan] { vertical-align: middle; line-height: var(--score-row); }
   ${leaderboardPanel} #hs td:first-child:not([colspan]) { width: 22%; }
-  ${leaderboardPanel} #hs td:last-child:not([colspan]) { width: 30%; }
-  ${leaderboardPanel} #arcadeMsg { grid-area: message; min-height: 0; margin: 0; }
-  ${leaderboardPanel} #arcadeActions { grid-area: actions; overflow: auto; }
+  ${leaderboardPanel} #hs td:last-child:not([colspan]) { width: 32%; }
+  ${leaderboardPanel} #arcadeMsg { grid-area: message; min-height: 0; margin: 0; align-self: center; }
+  ${leaderboardPanel} #arcadeMsg:empty { display: none; }
+  ${leaderboardPanel} #arcadeActions { grid-area: actions; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: auto; }
   ${leaderboardPanel} #arcadeActions .start { margin: 4px auto; padding: 8px 12px; }
   @media (min-width: 490px) and (max-height: 500px) {
     ${leaderboardPanel} {
-      grid-template: "selector selector" 38px
-                     "title title" 2.6em
-                     "tag tag" 2.2em
-                     "heading message" 1.5em
+      --score-row: clamp(12px, 4.4dvh, 21px);
+      padding: 10px 16px;
+      row-gap: 4px;
+      grid-template: "selector selector" 40px
+                     "title title" 2.5em
+                     "tag tag" 2.0em
+                     "heading message" 1.6em
                      "scores actions" calc(10 * var(--score-row)) / minmax(0, 11fr) minmax(0, 9fr);
-      column-gap: 8px;
+      column-gap: 12px;
     }
     ${leaderboardPanel} #arcadeMsg { overflow: auto; }
   }
