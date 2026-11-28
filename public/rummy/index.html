@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b2419">
 <title>REGIMENTAL RUMMY</title>
 <script>if (location.hash !== "#play") location.replace("/?game=regrummy");</script>
@@ -227,7 +227,7 @@
 </div>
 
 <script type="module">
-import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { offerScore, guardBack, showPause, returnToMenu } from "../arcade.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "regrummy";
@@ -471,7 +471,7 @@ let selected = new Set();   // selected card IDs in current human player's hand
 let sortMode = "rank";      // "rank" | "suit"
 let tickerText = "DRAW A CARD";
 let state = "title";        // "title" | "play" | "paused" | "over"
-let board = null;
+
 let npcTimer = null;
 
 function clearNpcTimer() { if (npcTimer) { clearTimeout(npcTimer); npcTimer = null; } }
@@ -849,7 +849,7 @@ async function finishGame() {
   music.jingle("clear");
   const score = players[0].score;
   const best = Math.min(...players.map(player => player.score));
-  const id = qualifies(await fetchBoard(GAME_ID), score, true) ? await enterName(score) : null;
+  const id = await offerScore(GAME_ID, score, true);
   returnToMenu(GAME_ID, `YOUR SCORE: ${score} · ${score === best ? "YOU WON" : `LOWEST SCORE: ${best}`}`, id);
 }
 
@@ -1028,9 +1028,6 @@ function showPauseMenu() {
   showPause(GAME_ID, togglePause);
 }
 
-function enterName(score) {
-  return submitScore(GAME_ID, score);
-}
 
 /* ================= Music Loop & Boot ================= */
 setInterval(() => {
@@ -1042,7 +1039,6 @@ render();
 
 if (location.hash === "#play") {
   window.history.replaceState(null, "", location.pathname);
-  board = await fetchBoard(GAME_ID);
   startNewGame();
 }
 

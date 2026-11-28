@@ -57,3 +57,6 @@ footer {padding-top:5px; padding-bottom:max(4px,env(safe-area-inset-bottom)); bo
   .token {min-height:35px}
 }
 @media (prefers-reduced-motion: reduce) {.spark,.ring{display:none}.reward{animation:none;transform:translate(-50%,-100%)}}
+
+#searchTarget {display:none;position:absolute;top:50%;left:50%;width:20px;height:20px;transform:translate(-50%,-50%);border:2px solid #ffe8a0;border-radius:50%;box-shadow:0 0 0 1px #091410;pointer-events:none}
+#picture:focus-visible + #searchTarget {display:block}

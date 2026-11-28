@@ -37,7 +37,7 @@ const RANKS = ["1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH", "1
 
 export async function fetchBoard(game) {
   try {
-    const r = await fetch(`/api/scores?game=${game}`, { cache: "no-store" });
+    const r = await fetch(`/api/scores?game=${game}`, { cache: "no-store", signal: AbortSignal.timeout(3500) });
     if (!r.ok) throw 0;
     return (await r.json()).scores;
   } catch { return null; }
@@ -45,7 +45,7 @@ export async function fetchBoard(game) {
 
 export async function postScore(game, name, score) {
   const r = await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ game, name, score }) });
+    signal: AbortSignal.timeout(8000), body: JSON.stringify({ game, name, score }) });
   if (!r.ok) throw new Error("save failed");
   return r.json();
 }
@@ -167,6 +167,7 @@ export function guardBack(isActive, onBack) {
     armed = false;
     if (isActive()) onBack(); else history.back();   // not playing any more: let the back go through
   });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && isActive()) onBack(); });
   addEventListener("touchstart", e => {
     if (!isActive() || e.target.closest?.("button, input, a, .pbtn")) return;
     const x = e.touches[0].clientX;
@@ -178,10 +179,12 @@ export function guardBack(isActive, onBack) {
 // tapping the on-screen arrows quickly. Pointer events still fire, so rapid taps keep working.
 export function blockZoom() {
   if (window.__zoomBlocked) return; window.__zoomBlocked = true;
-  document.head.insertAdjacentHTML("beforeend", "<style>html, body { touch-action: manipulation; } button, .pbtn, .dpad, #pad, canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }</style>");
-  const stop = e => e.preventDefault();
+  document.head.insertAdjacentHTML("beforeend", "<style>button { touch-action: manipulation; } .pbtn, .dpad, #pad, canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }</style>");
+  const stop = e => {
+    if (e.target.closest?.("canvas, .pbtn, .dpad, #pad")) e.preventDefault();
+  };
   document.addEventListener("dblclick", stop, { passive: false });
-  document.addEventListener("gesturestart", stop, { passive: false });     // iOS pinch
+  document.addEventListener("gesturestart", stop, { passive: false });
   let lastEnd = 0;
   document.addEventListener("touchend", e => {
     // Only preventDefault on rapid arrow-pad taps (which use pointerdown, not click);
@@ -229,7 +232,7 @@ export async function shareArcade(button, gameId) {
 export function returnToMenu(game, summary = "", highlight = null) {
   // Carry the result across navigation as text. Scores themselves stay in the API.
   const nodes = new DOMParser().parseFromString(summary, "text/html");
-  sessionStorage.setItem("arcade-result", JSON.stringify({game, summary: nodes.body.textContent, highlight}));
+  try { sessionStorage.setItem("arcade-result", JSON.stringify({game, summary: nodes.body.textContent, highlight})); } catch {}
   const go = () => location.replace(menuURL(game));
   if (!history.state?.arcadeGuard) { go(); return; }
   // Remove the temporary back-to-pause entry before replacing the game page.
@@ -238,6 +241,99 @@ export function returnToMenu(game, summary = "", highlight = null) {
     go();
   }, {capture: true, once: true});
   history.back();
+}
+
+let closeActiveModal;
+function manageModal(overlay, label, first, escape) {
+  closeActiveModal?.();
+  const previous = document.activeElement;
+  const blocked = [];
+  for (let node = overlay; node && node !== document.body; node = node.parentElement) {
+    for (const sibling of node.parentElement.children) {
+      if (sibling !== node && !sibling.inert) {
+        sibling.inert = true;
+        blocked.push(sibling);
+      }
+    }
+  }
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-label", label);
+  const onKey = event => {
+    if (escape && (event.key === "Escape" || (label === "Paused" && event.key.toLowerCase() === "p"))) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      escape();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const targets = [...overlay.querySelectorAll("button, input, a[href], [tabindex]")]
+      .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+    if (!targets.length) { event.preventDefault(); return; }
+    const index = targets.indexOf(document.activeElement);
+    if (index === -1 || (event.shiftKey ? index === 0 : index === targets.length - 1)) {
+      event.preventDefault();
+      (event.shiftKey ? targets.at(-1) : targets[0]).focus();
+    }
+  };
+  const stopBubble = event => { event.stopPropagation(); };
+  const observer = new MutationObserver(() => {
+    if (!overlay.classList.contains("show")) close();
+  });
+  const close = () => {
+    observer.disconnect();
+    document.removeEventListener("keydown", onKey, true);
+    overlay.removeEventListener("keydown", stopBubble);
+    for (const el of blocked) el.inert = false;
+    for (const attr of ["role","aria-modal","aria-label"]) overlay.removeAttribute(attr);
+    if (closeActiveModal === close) closeActiveModal = null;
+    if (previous?.focus && !overlay.contains(previous)) previous.focus({preventScroll:true});
+  };
+  closeActiveModal = close;
+  observer.observe(overlay,{attributes:true,attributeFilter:["class"]});
+  document.addEventListener("keydown", onKey, true);
+  overlay.addEventListener("keydown", stopBubble);
+  first.focus({preventScroll:true});
+  return close;
+}
+
+export async function offerScore(game, score, low = false) {
+  if (low ? score < 0 : score <= 0) return null;
+  const overlay = document.getElementById("arcade");
+  const actions = document.getElementById("arcadeActions");
+  overlay.classList.remove("shared-pause");
+  document.getElementById("entry").hidden = true;
+  document.getElementById("arcadeMsg").textContent = `SCORE ${score} · CHECKING LEADERBOARD`;
+  const skip = document.createElement("button");
+  skip.type = "button";
+  skip.className = "abtn";
+  skip.textContent = "SKIP & RETURN";
+  actions.replaceChildren(skip);
+  overlay.classList.add("show");
+  const close = manageModal(overlay, "Game result", skip, () => skip.click());
+  const decision = await Promise.race([
+    fetchBoard(game),
+    new Promise(resolve => { skip.onclick = () => resolve(false); }),
+  ]);
+  skip.onclick = null;
+  close();
+  if (decision === false || (decision && !qualifies(decision, score, low))) return null;
+  return submitScore(game, score, decision === null ? "LEADERBOARD OFFLINE · TRY SAVING OR SKIP" : "");
+}
+
+export const POTION_SAVE_KEY = "potion-progress";
+export function readPotionProgress() {
+  try {
+    const value = JSON.parse(localStorage.getItem(POTION_SAVE_KEY));
+    if (value === null) return {level:1,score:0,submitted:0};
+    if (value?.version !== undefined && value.version !== 1) throw Error("Unknown save version");
+    const integer = n => Number.isSafeInteger(n) && n >= 0;
+    const {level, score, submitted = 0} = value;
+    if (!integer(level) || level < 1 || !integer(score) || !integer(submitted) || submitted > score) throw Error("Invalid save");
+    return {level,score,submitted};
+  } catch {
+    return {level:1,score:0,submitted:0,recovery:true};
+  }
 }
 
 export function showPause(game, resume, leave = () => returnToMenu(game)) {
@@ -253,14 +349,17 @@ export function showPause(game, resume, leave = () => returnToMenu(game)) {
     element.onclick = onClick;
     return element;
   };
+  let close;
   const resumeButton = button("RESUME", "abtn primary", () => {
     overlay.onkeydown = null;
+    close?.();
     overlay.classList.remove("show", "shared-pause");
     resume();
   });
   const leaveButton = button("MAIN MENU", "abtn", () => {
     resumeButton.disabled = leaveButton.disabled = true;
     overlay.onkeydown = null;
+    close?.();
     leave();
   });
   overlay.classList.add("shared-pause");
@@ -277,27 +376,28 @@ export function showPause(game, resume, leave = () => returnToMenu(game)) {
   shareButton.setAttribute("aria-live", "polite");
   actions.replaceChildren(resumeButton, leaveButton, shareButton);
   overlay.classList.add("show");
-  resumeButton.focus({preventScroll: true});
+  close = manageModal(overlay, "Paused", resumeButton, () => resumeButton.click());
 }
 
-export function submitScore(game, score) {
+export function submitScore(game, score, note = "") {
   const $ = id => document.getElementById(id);
   $("arcade").classList.remove("shared-pause");
   $("arcadeMsg").textContent = "";
   $("arcadeActions").replaceChildren();
   $("entry").hidden = false;
-  $("entryInfo").textContent = `SCORE ${score}`;
+  $("entryInfo").textContent = note ? `SCORE ${score} · ${note}` : `SCORE ${score}`;
   $("arcade").classList.add("show");
   const input = $("entryName");
   const save = $("entrySave");
   const skip = $("entrySkip");
   skip.textContent = "SKIP & RETURN";
-  input.value = localStorage.getItem("pnp-name") || "";
-  input.focus();
+  try { input.value = localStorage.getItem("pnp-name") || ""; } catch { input.value = ""; }
+  const close = manageModal($("arcade"), "Save score", input, () => { if (!skip.disabled) skip.click(); });
   return new Promise(resolve => {
     const done = id => {
       save.onclick = skip.onclick = input.onkeydown = null;
       $("entry").hidden = true;
+      close();
       resolve(id);
     };
     save.onclick = async () => {
@@ -307,7 +407,7 @@ export function submitScore(game, score) {
       save.disabled = skip.disabled = true;
       try {
         const result = await postScore(game, name, score);
-        localStorage.setItem("pnp-name", name);
+        try { localStorage.setItem("pnp-name", name); } catch {}
         done(result.id);
       } catch {
         $("entryInfo").textContent = "COULD NOT SAVE. TRY AGAIN.";

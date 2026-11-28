@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shut the Box 3D</title>
 <base href="/">
 <script>if (location.hash !== "#play") location.replace("/?game=shutbox");</script>
@@ -174,7 +174,7 @@
 
 <script type="module">
 import * as THREE from "three";
-import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "./arcade.js";
+import { offerScore, guardBack, showPause, returnToMenu } from "./arcade.js";
 import { music } from "./music.js";
 
 
@@ -507,7 +507,7 @@ function commit() {
 const GAME_ID = "shutbox";
 async function endTurn() {
   const score = points();
-  const id = qualifies(await fetchBoard(GAME_ID), score) ? await submitScore(GAME_ID, score) : null;
+  const id = await offerScore(GAME_ID, score);
   returnToMenu(GAME_ID, `FINAL SCORE: ${score}`, id);
 }
 

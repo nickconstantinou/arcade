@@ -1,4 +1,4 @@
-import { fetchBoard, guardBack, qualifies, returnToMenu, showPause, submitScore } from "../arcade.js";
+import { offerScore, guardBack, returnToMenu, showPause } from "../arcade.js";
 import { music } from "../music.js";
 
 const ID = "hiddenatlas";
@@ -294,8 +294,7 @@ async function finish() {
   $("next").disabled = true;
   $("game").inert = true;
   music.play(null);
-  const board = await fetchBoard(ID);
-  const highlight = qualifies(board, points) ? await submitScore(ID, points) : null;
+  const highlight = await offerScore(ID, points);
   returnToMenu(ID, `ATLAS COMPLETE • ${points.toLocaleString("en-GB")} POINTS`, highlight);
 }
 
@@ -377,6 +376,7 @@ function release(event) {
   tap = null;
 }
 for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(event, release);
+addEventListener("blur", () => { pointers.clear(); tap = previousTap = null; });
 
 canvas.addEventListener("wheel", event => {
   event.preventDefault();
@@ -388,20 +388,41 @@ $("fit").onclick = () => zoom(fit / scale);
 $("in").onclick = () => zoom(1.35);
 $("out").onclick = () => zoom(1 / 1.35);
 $("pause").onclick = pause;
-guardBack(() => state !== "done", pause);
+guardBack(() => ["playing", "clearing", "cleared"].includes(state), pause);
+let cursor;
+canvas.addEventListener("focus", () => {
+  cursor = {x:width / 2,y:height / 2};
+  moveCursor(0,0);
+});
+function moveCursor(dx,dy) {
+  cursor ??= {x:width / 2,y:height / 2};
+  const px = cursor.x + dx, py = cursor.y + dy;
+  cursor.x = clamp(px, 1, width - 1);
+  cursor.y = clamp(py, 1, height - 1);
+  x += cursor.x - px;
+  y += cursor.y - py;
+  changedView();
+  $("searchTarget").style.left = cursor.x + "px";
+  $("searchTarget").style.top = cursor.y + "px";
+}
 addEventListener("keydown", event => {
   if (event.key === "Escape" || event.key.toLowerCase() === "p") {
     if (state !== "done" && state !== "paused") pause();
     return;
   }
-  if (state !== "playing" || event.target === $("objects")) return;
-  const offsets = {ArrowLeft:[55,0], ArrowRight:[-55,0], ArrowUp:[0,55], ArrowDown:[0,-55]};
+  if (state !== "playing" || event.target !== canvas) return;
+  if ([" ", "Enter"].includes(event.key)) {
+    event.preventDefault();
+    if (!event.repeat && cursor && cursor.x >= x && cursor.x < x + sceneWidth * scale
+      && cursor.y >= y && cursor.y < y + sceneHeight * scale) collect(cursor.x, cursor.y);
+    return;
+  }
+  const step = event.shiftKey ? 45 : 10;
+  const offsets = {ArrowLeft:[-step,0], ArrowRight:[step,0], ArrowUp:[0,-step], ArrowDown:[0,step]};
   const offset = offsets[event.key];
   if (offset) {
     event.preventDefault();
-    x += offset[0];
-    y += offset[1];
-    changedView();
+    moveCursor(...offset);
   } else if (["+", "="].includes(event.key)) zoom(1.35);
   else if (event.key === "-") zoom(1 / 1.35);
 });

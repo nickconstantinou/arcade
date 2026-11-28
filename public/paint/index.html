@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#05060a">
 <title>PAC 'N' PAINT</title>
 <script>if (location.hash !== "#play") location.replace("/?game=pacnpaint");</script>
@@ -85,7 +85,7 @@
 </div>
 
 <script type="module">
-import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { offerScore, fetchBoard, guardBack, showPause, returnToMenu } from "../arcade.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "pacnpaint";
@@ -561,28 +561,24 @@ addEventListener("pointermove", e => {
 });
 addEventListener("pointerup", () => { sw = null; });
 addEventListener("pointercancel", () => { sw = null; });
+addEventListener("blur", () => { sw = null; });
 
 let prevState = null;
 function togglePause() {
   if (state === "paused") { state = prevState; $("banner").textContent = ""; return; }
-  if (state === "play" || state === "ready") { prevState = state; setState("paused"); showPauseMenu(); }
+  if (state === "play" || state === "ready") { prevState = state; sw = null; setState("paused"); showPauseMenu(); }
 }
 $("pauseBtn").onclick = togglePause;
 document.addEventListener("visibilitychange", () => { if (document.hidden && (state === "play" || state === "ready")) togglePause(); });
 
 /* ================= arcade screens ================= */
-let board = null;
+
 
 function showPauseMenu() {
   showPause(GAME_ID, togglePause);
 }
-function enterName(score) {
-  return submitScore(GAME_ID, score);
-}
 async function gameOver() {
-  board = await fetchBoard(GAME_ID);
-  let id = null;
-  if (qualifies(board, score)) id = await enterName(score);
+  const id = await offerScore(GAME_ID, score);
   returnToMenu(GAME_ID, `YOU SCORED <b>${pad(score)}</b> &middot; LEVEL ${level}`, id);
 }
 
@@ -604,7 +600,7 @@ resize();
 document.fonts?.ready.then(resize);
 resetActors(); state = "title";
 requestAnimationFrame(frame);
-if (location.hash === "#play") { history.replaceState(null, "", location.pathname); board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score; startGame(); }
+if (location.hash === "#play") { history.replaceState(null, "", location.pathname); fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) hiscore = scores[0].score; }); startGame(); }
 
 // a back swipe pauses the game instead of leaving the page
 guardBack(() => ["play", "ready", "dying", "clear"].includes(state), () => { if (state === "play" || state === "ready") togglePause(); });

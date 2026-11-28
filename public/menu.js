@@ -1,4 +1,4 @@
-import { ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade } from "./arcade.js";
+import { POTION_SAVE_KEY, readPotionProgress, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade } from "./arcade.js";
 import { music } from "./music.js";
 import { selectInstallTarget } from "./pwa.js";
 
@@ -11,7 +11,7 @@ const guides = {
   hiddenatlas: [
     "Find the illustrated objects in the tray. Rarer objects score more. An incorrect guess costs 10 points. Clear all three scenes and earn a bonus for finding everything quickly.",
     "Drag to pan, pinch to zoom and double-tap an object in the scene to collect it. Swipe the bottom tray to see the full list.",
-    "Drag or use the arrow keys to pan, scroll or use + and − to zoom, and double-click an object to collect it. Press P or Escape to pause.",
+    "Drag and scroll to explore, then double-click an object. With the keyboard, Tab to the scene, move the crosshair with arrows, and press Enter to guess at the crosshair. Press P or Escape to pause.",
   ],
   shutbox: [
     "Roll the dice and shut tiles that add to the total. Shut all 12 for a 78-point bonus and keep playing until no move is possible.",
@@ -95,8 +95,8 @@ const soundKeys = {
 const $ = id => document.getElementById(id);
 document.head.insertAdjacentHTML("beforeend", `<style>${ARCADE_CSS}</style>`);
 
-const result = JSON.parse(sessionStorage.getItem("arcade-result") || "null");
-sessionStorage.removeItem("arcade-result");
+let result = null;
+try { result = JSON.parse(sessionStorage.getItem("arcade-result")); sessionStorage.removeItem("arcade-result"); } catch {}
 let selected;
 let request = 0;
 
@@ -111,24 +111,41 @@ function selectOption(label, values, index, change) {
   return wrapper;
 }
 
+const safeGet = (key, fallback = null) => { try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; } };
+const safeSet = (key, value) => { try { localStorage.setItem(key, value); } catch {} };
+const safeRemove = key => { try { localStorage.removeItem(key); } catch {} };
+
 function updateOptions(game) {
   const options = $("options");
   options.replaceChildren();
   const url = new URL(game.url, location.origin);
   let label = "▶ START";
   if (game.id === "critterkart") {
+    const racer = Number(safeGet("kart-char", 0));
+    const speed = Number(safeGet("kart-diff", 1));
     options.append(
-      selectOption("Racer", ["Puff", "Otto", "Hoggy", "Rex", "Pip", "Buzz"], Number(localStorage.getItem("kart-char") ?? 0),
-        value => localStorage.setItem("kart-char", value)),
-      selectOption("Speed", ["Easy", "Normal", "Turbo"], Number(localStorage.getItem("kart-diff") ?? 1),
-        value => localStorage.setItem("kart-diff", value)),
+      selectOption("Racer", ["Puff", "Otto", "Hoggy", "Rex", "Pip", "Buzz"], Number.isInteger(racer) && racer >= 0 && racer < 6 ? racer : 0,
+        value => safeSet("kart-char", value)),
+      selectOption("Speed", ["Easy", "Normal", "Turbo"], Number.isInteger(speed) && speed >= 0 && speed < 3 ? speed : 1,
+        value => safeSet("kart-diff", value)),
     );
   }
   if (game.id === "dinopinball") {
     options.append(selectOption("Table", ["Jungle", "Cavern", "Meteor"], 0, value => url.searchParams.set("table", value)));
   }
   if (game.id === "potionpour") {
-    const progress = JSON.parse(localStorage.getItem("potion-progress") || "null");
+    const progress = readPotionProgress();
+    if (progress.recovery) {
+      $("arcadeMsg").textContent = "Saved puzzle unavailable. You can start a new run.";
+      const clear = document.createElement("button");
+      clear.className = "abtn";
+      clear.textContent = "CLEAR SAVED RUN";
+      clear.onclick = () => {
+        safeRemove(POTION_SAVE_KEY);
+        display(game);
+      };
+      options.append(clear);
+    }
     if (progress?.level > 1) {
       label = `▶ CONTINUE LEVEL ${progress.level}`;
       const reset = document.createElement("button");
@@ -136,7 +153,7 @@ function updateOptions(game) {
       reset.textContent = "NEW PUZZLE RUN";
       reset.onclick = () => {
         if (!confirm("Start from level 1? Your saved Potion Pour progress will be cleared.")) return;
-        localStorage.removeItem("potion-progress");
+        safeRemove(POTION_SAVE_KEY);
         location.assign(url);
       };
       options.append(reset);
@@ -147,12 +164,12 @@ function updateOptions(game) {
     const sound = document.createElement("button");
     sound.className = "abtn";
     const paint = () => {
-      const enabled = localStorage.getItem(soundKey) !== "1";
+      const enabled = safeGet(soundKey) !== "1";
       sound.textContent = enabled ? "SOUND FX: ON" : "SOUND FX: OFF";
       sound.setAttribute("aria-pressed", String(enabled));
     };
     sound.onclick = () => {
-      localStorage.setItem(soundKey, localStorage.getItem(soundKey) === "1" ? "0" : "1");
+      safeSet(soundKey, safeGet(soundKey) === "1" ? "0" : "1");
       paint();
     };
     paint();

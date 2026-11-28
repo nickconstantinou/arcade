@@ -1,4 +1,4 @@
-import { fetchBoard, guardBack, qualifies, returnToMenu, showPause, submitScore } from "../arcade.js";
+import { offerScore, guardBack, returnToMenu, showPause } from "../arcade.js";
 import { music } from "../music.js";
 import { available, COST, FACES, legalPairs, matches, newDeal, scoreFor, shuffledDeal, TURTLE } from "./rules.mjs";
 
@@ -227,8 +227,7 @@ complete.onclose=async () => {
   controls.inert=true;
   music.play(null);
   const score=scoreFor(0,clock(),penalties);
-  const scores=await fetchBoard(ID);
-  const id=qualifies(scores,score) ? await submitScore(ID,score) : null;
+  const id = await offerScore(ID, score);
   returnToMenu(ID,`TURTLE CLEARED · ${score.toLocaleString("en-GB")} POINTS`,id);
 };
 

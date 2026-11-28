@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#05060a">
 <title>STAR JET</title>
 <script>if (location.hash !== "#play") location.replace("/?game=starjet");</script>
@@ -121,7 +121,7 @@
 </div>
 
 <script type="module">
-import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { offerScore, fetchBoard, guardBack, showPause, returnToMenu } from "../arcade.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "starjet";
@@ -1017,7 +1017,8 @@ addEventListener("keyup", e => {
   const k = KEYS[e.key];
   if (k) input[k] = false;
 });
-addEventListener("blur", () => { input.left = input.right = input.up = input.fire = false; });
+function releasePad() { ptrMap.clear(); syncPad(); }
+addEventListener("blur", releasePad);
 
 // Multi-touch buttons (supports holding JET + FIRE + LEFT/RIGHT simultaneously)
 const ptrMap = new Map();
@@ -1030,39 +1031,32 @@ function syncPad() {
 document.querySelectorAll(".pbtn").forEach(btn => {
   btn.addEventListener("pointerdown", e => {
     e.preventDefault();
-    btn.setPointerCapture?.(e.pointerId);
+    try { btn.setPointerCapture?.(e.pointerId); } catch {}
     ptrMap.set(e.pointerId, btn.dataset.k);
     syncPad();
   });
   const up = e => { if (ptrMap.delete(e.pointerId)) syncPad(); };
   btn.addEventListener("pointerup", up);
   btn.addEventListener("pointercancel", up);
+  btn.addEventListener("lostpointercapture", up);
 });
 
 let prevState = null;
 function togglePause() {
   if (state === "paused") { state = prevState; setBanner(""); $("arcade").classList.remove("show"); return; }
-  if (state === "play" || state === "ready" || state === "landing") { prevState = state; setState("paused"); showPauseMenu(); }
+  if (state === "play" || state === "ready" || state === "landing") { prevState = state; releasePad(); setState("paused"); showPauseMenu(); }
 }
 $("pauseBtn").onclick = togglePause;
 
 /* ================= arcade screens ================= */
-let board = null;
+
 
 function showPauseMenu() {
   showPause(GAME_ID, togglePause);
 }
 async function gameOver() {
-  board = await fetchBoard(GAME_ID);
-  if (qualifies(board, score)) {
-    const id = await enterName(score);
-    returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`, id);
-  } else {
-    returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`);
-  }
-}
-function enterName(score) {
-  return submitScore(GAME_ID, score);
+  const id = await offerScore(GAME_ID, score);
+  returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`, id);
 }
 
 /* ================= main loop ================= */
@@ -1085,7 +1079,7 @@ requestAnimationFrame(frame);
 
 if (location.hash === "#play") {
   window.history.replaceState(null, "", location.pathname);
-  board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score;
+  fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) hiscore = scores[0].score; });
   newGame();
 }
 

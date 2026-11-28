@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#05060a">
 <title>HONEY HEIST</title>
 <script>if (location.hash !== "#play") location.replace("/?game=honeyheist");</script>
@@ -114,7 +114,7 @@
 </div>
 
 <script type="module">
-import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { offerScore, fetchBoard, guardBack, showPause, returnToMenu } from "../arcade.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "honeyheist";
@@ -625,36 +625,36 @@ addEventListener("keydown", e => {
   if (e.key === "p" || e.key === "P" || e.key === "Escape") togglePause();
 });
 addEventListener("keyup", e => { if (KEYS[e.key]) press(KEYS[e.key], false); });
-addEventListener("blur", () => { for (const k of ["left", "right", "up", "down", "jump"]) input[k] = false; });
-// on-screen buttons (multi-touch)
 const held = new Map();
+function releaseInputs() {
+  for (const k of ["left", "right", "up", "down", "jump"]) input[k] = false;
+  for (const el of held.values()) el.classList.remove("on");
+  held.clear();
+}
+addEventListener("blur", releaseInputs);
+// on-screen buttons (multi-touch)
 for (const el of document.querySelectorAll(".pbtn")) {
-  el.addEventListener("pointerdown", e => { e.preventDefault(); el.setPointerCapture(e.pointerId); held.set(e.pointerId, el); el.classList.add("on"); press(el.dataset.k, true); });
+  el.addEventListener("pointerdown", e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch {} held.set(e.pointerId, el); el.classList.add("on"); press(el.dataset.k, true); });
   const up = e => { if (held.get(e.pointerId) !== el) return; held.delete(e.pointerId); el.classList.remove("on"); press(el.dataset.k, false); };
-  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("lostpointercapture", up);
 }
 
 let prevState = null;
 function togglePause() {
   if (state === "paused") { state = prevState; $("banner").textContent = ""; return; }
-  if (state === "play" || state === "ready") { prevState = state; setState("paused"); showPauseMenu(); }
+  if (state === "play" || state === "ready") { prevState = state; releaseInputs(); setState("paused"); showPauseMenu(); }
 }
 $("pauseBtn").onclick = togglePause;
 document.addEventListener("visibilitychange", () => { if (document.hidden && (state === "play" || state === "ready")) togglePause(); });
 
 /* ================= arcade screens ================= */
-let board = null;
+
 
 function showPauseMenu() {
   showPause(GAME_ID, togglePause);
 }
-function enterName(score) {
-  return submitScore(GAME_ID, score);
-}
 async function gameOver() {
-  board = await fetchBoard(GAME_ID);
-  let id = null;
-  if (qualifies(board, score)) id = await enterName(score);
+  const id = await offerScore(GAME_ID, score);
   returnToMenu(GAME_ID, `YOU SCORED <b>${pad(score)}</b> &middot; LEVEL ${level}`, id);
 }
 
@@ -675,7 +675,7 @@ resize();
 document.fonts?.ready.then(resize);
 updateHud();
 requestAnimationFrame(frame);
-if (location.hash === "#play") { history.replaceState(null, "", location.pathname); board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score; startGame(); }
+if (location.hash === "#play") { history.replaceState(null, "", location.pathname); fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) hiscore = scores[0].score; }); startGame(); }
 
 // a back swipe pauses the game instead of leaving the page
 guardBack(() => ["play", "ready", "dying", "clear"].includes(state), () => { if (state === "play" || state === "ready") togglePause(); });

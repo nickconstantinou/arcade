@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b1530">
 <title>CRITTER KART</title>
 <script>if (location.hash !== "#play") location.replace("/?game=critterkart");</script>
@@ -145,7 +145,7 @@
 
 <script type="module">
 import * as THREE from "three";
-import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { offerScore, guardBack, showPause, returnToMenu } from "../arcade.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "critterkart";
@@ -664,7 +664,7 @@ function updateParts(dt) {
 }
 
 /* ================= Race state ================= */
-let state = "title", board = null, hiscore = 0;
+let state = "title", hiscore = 0;
 let charIdx = +(localStorage.getItem("kart-char") ?? 0) % CHARS.length;
 let diffIdx = +(localStorage.getItem("kart-diff") ?? 1) % DIFFS.length;
 let karts = [], player = null, raceIdx = 0, raceT = 0, countT = 0, endT = 0, finishOrder = [];
@@ -1159,9 +1159,8 @@ async function cupOver() {
 }
 async function finishCup(score) {
   gp = null;
-  board = await fetchBoard(GAME_ID);
-  if (qualifies(board, score)) { const id = await enterName(score); returnToMenu(GAME_ID, `CUP SCORE: <b>${pad(score, 5)}</b>`, id); }
-  else returnToMenu(GAME_ID, `CUP SCORE: <b>${pad(score, 5)}</b>`);
+  const id = await offerScore(GAME_ID, score);
+  returnToMenu(GAME_ID, `CUP SCORE: <b>${pad(score, 5)}</b>`, id);
 }
 
 /* ================= Arcade screens ================= */
@@ -1189,9 +1188,6 @@ function togglePause() {
   if (state === "race" || state === "countdown" || state === "finish") { prevState = state; state = "paused"; engine(0, false); releaseInputs(); showPauseMenu(); }
 }
 $("pauseBtn").onclick = togglePause;
-function enterName(score) {
-  return submitScore(GAME_ID, score);
-}
 
 /* ================= Input ================= */
 const keys = new Set();

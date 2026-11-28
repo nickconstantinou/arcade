@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#07120d">
 <title>DINO PINBALL 3D</title>
 <script>if (location.hash !== "#play") location.replace("/?game=dinopinball");</script>
@@ -131,7 +131,7 @@
 
 <script type="module">
 import * as THREE from "three";
-import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { offerScore, fetchBoard, guardBack, showPause, returnToMenu } from "../arcade.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "dinopinball";
@@ -710,7 +710,6 @@ let nudgeShake = 0, nudgeCount = 0, nudgeCool = 0, tilted = false;
 let pendingSpawns = 0;
 let state = "title"; // "title" | "play" | "paused" | "over"
 let balls = [];
-let board = null;
 let bannerTimer = null;
 
 function showBanner(txt, dur = 1600) {
@@ -1269,7 +1268,12 @@ const endPtr = e => {
   if (plungerCharging && e.pointerId === plungerPtrId) { plungerPtrId = null; firePlunger(); }
 };
 addEventListener("pointerup", endPtr);
-addEventListener("pointercancel", endPtr);
+const cancelPtr = e => {
+  if (activePointers.delete(e.pointerId)) syncTouchFlips();
+  if (e.pointerId === plungerPtrId) { plungerCharging = false; plungerPtrId = null; }
+};
+addEventListener("pointercancel", cancelPtr);
+addEventListener("lostpointercapture", cancelPtr);
 
 let plungerPtrId = null;
 const lb = $("launchBtn");
@@ -1300,12 +1304,13 @@ addEventListener("keyup", e => {
   if (["ArrowRight", "d", "D", "m", "M", "/"].includes(e.key) || e.code === "ShiftRight") setFlip(1, false);
   if (e.key === " " || e.key === "ArrowDown" || e.key === "Enter") { if (plungerCharging) firePlunger(); }
 });
-addEventListener("blur", () => { activePointers.clear(); setFlip(0, false); setFlip(1, false); plungerCharging = false; plungerPtrId = null; });
+function releaseInputs() { activePointers.clear(); setFlip(0, false); setFlip(1, false); plungerCharging = false; plungerPtrId = null; }
+addEventListener("blur", releaseInputs);
 
 let prevState = null;
 function togglePause() {
   if (state === "paused") { state = prevState; $("arcade").classList.remove("show"); return; }
-  if (state === "play") { prevState = state; state = "paused"; showPauseMenu(); }
+  if (state === "play") { prevState = state; releaseInputs(); state = "paused"; showPauseMenu(); }
 }
 $("pauseBtn").onclick = togglePause;
 
@@ -1315,16 +1320,8 @@ function showPauseMenu() {
   showPause(GAME_ID, togglePause);
 }
 async function gameOver() {
-  board = await fetchBoard(GAME_ID);
-  if (qualifies(board, score)) {
-    const id = await enterName(score);
-    returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`, id);
-  } else {
-    returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`);
-  }
-}
-function enterName(score) {
-  return submitScore(GAME_ID, score);
+  const id = await offerScore(GAME_ID, score);
+  returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`, id);
 }
 
 /* ================= Main Loop ================= */
@@ -1346,7 +1343,7 @@ requestAnimationFrame(frame);
 
 if (location.hash === "#play") {
   window.history.replaceState(null, "", location.pathname + location.search);
-  board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score;
+  fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) hiscore = scores[0].score; });
   const table = Number(new URLSearchParams(location.search).get("table"));
   startNewGame(Number.isInteger(table) && table >= 0 && table < LEVELS.length ? table : 0);
 }

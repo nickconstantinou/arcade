@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#05060a">
 <title>PUFF CLIMB</title>
 <script>if (location.hash !== "#play") location.replace("/?game=puffclimb");</script>
@@ -102,7 +102,7 @@
 </div>
 
 <script type="module">
-import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { offerScore, fetchBoard, guardBack, showPause, returnToMenu } from "../arcade.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "puffclimb";
@@ -456,7 +456,8 @@ addEventListener("keydown", e => {
   if (e.key === "p" || e.key === "P" || e.key === "Escape") togglePause();
 });
 addEventListener("keyup", e => { if (KEYS[e.key]) input[KEYS[e.key]] = false; });
-addEventListener("blur", () => { input.left = input.right = false; });
+function releaseInputs() { input.left = input.right = false; fingers.clear(); syncFinger(); }
+addEventListener("blur", releaseInputs);
 // touch (or mouse drag): Puff follows your finger
 const fingers = new Map();
 function fingerToWorld(clientX) { const r = cv.getBoundingClientRect(); return (clientX - r.left) / r.width * WW; }
@@ -482,25 +483,20 @@ addEventListener("deviceorientation", onTilt);
 let prevState = null;
 function togglePause() {
   if (state === "paused") { state = prevState; $("banner").textContent = ""; return; }
-  if (state === "play" || state === "ready") { prevState = state; setState("paused"); showPauseMenu(); }
+  if (state === "play" || state === "ready") { prevState = state; releaseInputs(); setState("paused"); showPauseMenu(); }
 }
 $("pauseBtn").onclick = togglePause;
 document.addEventListener("visibilitychange", () => { if (document.hidden && (state === "play" || state === "ready")) togglePause(); });
 
 
 /* ================= arcade screens ================= */
-let board = null;
+
 
 function showPauseMenu() {
   showPause(GAME_ID, togglePause);
 }
-function enterName(score) {
-  return submitScore(GAME_ID, score);
-}
 async function gameOver() {
-  board = await fetchBoard(GAME_ID);
-  let id = null;
-  if (qualifies(board, score)) id = await enterName(score);
+  const id = await offerScore(GAME_ID, score);
   returnToMenu(GAME_ID, `YOU SCORED <b>${pad(score)}</b> &middot; ${best}M HIGH`, id);
 }
 
@@ -522,7 +518,7 @@ newWorld(); camY = -VH * 0.7;
 document.fonts?.ready.then(resize);
 updateHud();
 requestAnimationFrame(frame);
-if (location.hash === "#play") { history.replaceState(null, "", location.pathname); board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score; startGame(); }
+if (location.hash === "#play") { history.replaceState(null, "", location.pathname); fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) hiscore = scores[0].score; }); startGame(); }
 
 // a back swipe pauses the game instead of leaving the page
 guardBack(() => ["play", "ready"].includes(state), () => { if (state === "play" || state === "ready") togglePause(); });

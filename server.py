@@ -16,26 +16,14 @@ PUBLIC_ORIGIN = "https://svc-f9ef972d4a7f2445cf82.farstax.com"
 with open(Path(ROOT) / "social.json", encoding="utf-8") as social_file:
     SOCIAL_CARDS = json.load(social_file)
 SOCIAL_ROUTES = {f"/{card[1]}/": key for key, card in SOCIAL_CARDS.items() if card[1]}
-# one leaderboard file per game (shutbox keeps its original file)
-GAMES = {"shutbox": "scores.json", "pacnpaint": "scores-pacnpaint.json",
-         "honeyheist": "scores-honeyheist.json",
-         "sockhunt": "scores-sockhunt.json",
-         "puffclimb": "scores-puffclimb.json",
-         "hedgehoghop": "scores-hedgehoghop.json",
-         "bubblereef": "scores-bubblereef.json",
-         "potionpour": "scores-potionpour.json",
-         "starjet": "scores-starjet.json",
-         "yachtroll": "scores-yachtroll.json",
-         "regrummy": "scores-regrummy.json",
-         "dinopinball": "scores-dinopinball.json",
-         "critterkart": "scores-critterkart.json",
-         "splatattack": "scores-splatattack.json",
-         "hiddenatlas": "scores-hiddenatlas.json",
-         "mahjong": "scores-mahjong.json"}
+# Keep per-game score files stable; publishable game IDs come from the route registry.
+GAMES = {key: ("scores.json" if key == "shutbox" else f"scores-{key}.json")
+         for key, card in SOCIAL_CARDS.items() if card[1]}
 LOW_GAMES = {"regrummy"}
 KEEP = 100          # entries stored
 SHOW = 10           # entries shown
 MAX_SCORE = 9999999
+SCORE_CAPS = {"mahjong": 14200}
 NAME_RE = re.compile(r"^[A-Z0-9 .!?'&_-]{1,10}$")
 
 lock = threading.Lock()
@@ -69,6 +57,13 @@ def ranked(scores, game=None):
     return sorted(scores, key=lambda s: (-s["score"], s["t"]))
 
 
+NO_CACHE_PATHS = {
+    "/", "/index.html", "/classic.html", "/arcade.js", "/music.js", "/menu.js", "/pwa.js",
+    "/find/game.js", "/find/style.css", "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",
+    *{path for route in SOCIAL_ROUTES for path in (route, f"{route}index.html")},
+}
+
+
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
@@ -76,7 +71,7 @@ class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         if self.path.startswith("/api/"):
             self.send_header("Cache-Control", "no-store")
-        elif self.path.split("?")[0] in ("/", "/index.html", "/classic.html", "/arcade.js", "/music.js", "/menu.js", "/box/", "/box/index.html", "/paint/", "/paint/index.html", "/honey/", "/honey/index.html", "/sock/", "/sock/index.html", "/puff/", "/puff/index.html", "/hog/", "/hog/index.html", "/reef/", "/reef/index.html", "/potion/", "/potion/index.html", "/jet/", "/jet/index.html", "/yacht/", "/yacht/index.html", "/rummy/", "/rummy/index.html", "/pinball/", "/pinball/index.html", "/kart/", "/kart/index.html", "/splat/", "/splat/index.html", "/find/", "/find/index.html", "/find/game.js", "/find/style.css", "/mahjong/", "/mahjong/index.html", "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css"):
+        elif self.path.split("?")[0] in NO_CACHE_PATHS:
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
@@ -151,7 +146,7 @@ class Handler(SimpleHTTPRequestHandler):
         recent[ip] = hits + [now]
         try:
             n = int(self.headers.get("Content-Length", 0))
-            if n > 1024:
+            if not 0 < n <= 1024:
                 raise ValueError
             data = json.loads(self.rfile.read(n))
             name = str(data["name"]).strip().upper()
@@ -159,7 +154,7 @@ class Handler(SimpleHTTPRequestHandler):
             game = data.get("game", "shutbox")
             if game not in GAMES:
                 raise ValueError
-            if not NAME_RE.match(name) or not isinstance(score, int) or not 0 <= score <= MAX_SCORE:
+            if not NAME_RE.match(name) or type(score) is not int or not 0 <= score <= SCORE_CAPS.get(game, MAX_SCORE):
                 raise ValueError
         except Exception:
             return self.send_json(400, {"error": "bad entry"})

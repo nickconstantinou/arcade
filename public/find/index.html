@@ -18,7 +18,8 @@
     <button type="button" id="pause" aria-label="Pause">Ⅱ</button>
   </header>
   <section id="viewport" aria-label="Search scene">
-    <canvas id="picture" aria-label="Illustrated search scene"></canvas>
+    <canvas id="picture" tabindex="0" aria-label="Illustrated search scene. Move the crosshair with arrow keys, use plus or minus to zoom, and Enter to guess."></canvas>
+    <div id="searchTarget" aria-hidden="true"></div>
     <div id="effects" aria-hidden="true"></div>
     <div class="zoom" aria-label="Zoom controls">
       <button type="button" id="fit">Fit</button>
