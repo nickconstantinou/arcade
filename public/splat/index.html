@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101830">
+<title>SPLAT ATTACK</title>
+<script>if (location.hash !== "#play") location.replace("/?game=splatattack");</script>
+<style>
+  @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #101830; color: #fff; font-family: "PS2P", monospace; }
+  body { touch-action: none; user-select: none; -webkit-user-select: none; }
+  #stage { position: fixed; inset: 0; z-index: 1; }
+  #stage canvas { display: block; width: 100%; height: 100%; }
+  #gun, #splatFx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; z-index: 3; pointer-events: none; display: none; }
+  #cross::before, #cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); box-shadow: 0 0 2px #000; }
+  #cross::before { left: 8px; top: 0; width: 2px; height: 18px; } #cross::after { top: 8px; left: 0; height: 2px; width: 18px; }
+  body.playing #cross { display: block; }
+  #bar { pointer-events: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: none; justify-content: space-between; align-items: center; gap: 6px;
+    padding: 5px max(8px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    background: linear-gradient(180deg, #3b2a6b, #1d1440); border-top: 3px solid #ffcc33; font-size: clamp(8px, 2.1vw, 12px); line-height: 1.5; }
+  body.playing #bar, body.paused #bar { display: flex; }
+  #bar .lbl { color: #ffcc33; font-size: .8em; }
+  #bar .cell { text-align: center; min-width: 0; }
+  #face { width: clamp(34px, 9vw, 52px); height: clamp(34px, 9vw, 52px); image-rendering: pixelated; border: 2px solid #ffcc33; border-radius: 6px; background: #241a4d; }
+  #keys span { display: inline-block; width: 12px; height: 16px; margin: 0 2px; border-radius: 3px; border: 2px solid #555; vertical-align: middle; }
+  #keys span.r.on { background: #ff4040; border-color: #fff; } #keys span.u.on { background: #3a8bff; border-color: #fff; }
+  #wpns span { color: #555; margin: 0 2px; } #wpns span.have { color: #fff; } #wpns span.cur { color: #ffcc33; text-decoration: underline; }
+  #top { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: none; justify-content: space-between; align-items: flex-start;
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left)); font-size: clamp(8px, 2vw, 11px); text-shadow: 2px 2px 0 #000; pointer-events: none; }
+  body.playing #top { display: flex; }
+  #pauseBtn { pointer-events: auto; font-family: inherit; font-size: 12px; background: rgba(20,16,50,.85); color: #ffcc33; border: 2px solid #ffcc33; width: 38px; height: 34px; border-radius: 6px; cursor: pointer; }
+  #msg { position: fixed; left: 0; right: 0; top: 22%; text-align: center; z-index: 6; pointer-events: none; font-size: clamp(12px, 3.6vw, 22px);
+    color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 14px rgba(0,0,0,.7); padding: 0 10px; line-height: 1.5; }
+  #msg.big { font-size: clamp(20px, 6.5vw, 44px); }
+  #msg.pop { animation: bpop .4s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes bpop { from { transform: scale(.3); opacity: 0; } }
+  #hint { position: fixed; top: 30px; left: 0; right: 0; text-align: center; font-size: 9px; color: rgba(255,255,255,.6); z-index: 4; pointer-events: none; display: none; text-shadow: 1px 1px 0 #000; }
+  body.playing:not(.touch) #hint { display: block; }
+  /* touch controls */
+  #touch { position: fixed; inset: 0; z-index: 4; display: none; }
+  #touch, #touch * { touch-action: none !important; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.touch.playing #touch { display: block; }
+  #moveZone { position: absolute; left: 0; top: 0; width: 45%; bottom: 0; }
+  #lookZone { position: absolute; right: 0; top: 15%; width: 55%; bottom: 0; }
+  #stick { position: absolute; width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%; border: 3px solid rgba(255,255,255,.4); background: rgba(20,16,50,.25); pointer-events: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #8fe8ff 45%, #2f8fd1); }
+  .tbtn { position: absolute; border-radius: 50%; font-family: inherit; color: #fff; border: 3px solid rgba(255,255,255,.75); display: flex; align-items: center; justify-content: center; text-align: center; text-shadow: 1px 1px 0 #000; }
+  .tbtn.on { transform: scale(.93); filter: brightness(1.3); }
+  #fireBtn { width: 92px; height: 92px; right: calc(max(14px, env(safe-area-inset-right)) + 4px); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 74px); background: radial-gradient(circle at 35% 30%, #ff8ad0, #d11f7a); font-size: 11px; }
+  #swapBtn { width: 58px; height: 58px; right: calc(max(14px, env(safe-area-inset-right)) + 104px); bottom: calc(max(10px, env(safe-area-inset-bottom)) + 70px); background: radial-gradient(circle at 35% 30%, #ffe07a, #e08a00); font-size: 8px; }
+  /* Arcade CRT screens */
+  .arcade { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.78); padding: 12px; }
+  .arcade.show { display: flex; }
+  .crt { font-family: "PS2P", monospace; color: #fff; text-align: center; width: min(580px, 100%); max-height: 100%; overflow: auto; padding: 16px 12px; border: 4px solid #ff5ab4; border-radius: 14px; background: #05060a; position: relative;
+    box-shadow: 0 0 30px rgba(255,90,180,.45), inset 0 0 60px rgba(0,0,0,.9); font-size: clamp(9px, 2.6vw, 13px); line-height: 1.85; touch-action: pan-y; }
+  .crt::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 10px; background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+  .logo { font-size: clamp(17px, 5.6vw, 28px); color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 14px rgba(255,200,50,.6); margin: 4px 0; letter-spacing: 2px; font-weight: normal; }
+  .tag { color: #5dff8f; margin-bottom: 6px; }
+  .crt h2 { font-size: 1.05em; color: #3cf; margin: 10px 0 6px; font-weight: normal; }
+  table.hs { margin: 0 auto; border-collapse: collapse; } table.hs td { padding: 1px 8px; white-space: pre; } table.hs td.r { text-align: right; }
+  .c0 { color: #ff5a5a } .c1 { color: #ffa64d } .c2 { color: #ffee4d } .c3 { color: #5dff8f } .c4 { color: #4dd2ff } .c5 { color: #c77dff }
+  .hi, .blink { animation: blink 1s steps(2, start) infinite; } @keyframes blink { to { visibility: hidden; } }
+  .amsg { min-height: 1em; margin: 4px 0; } .amsg b { color: #ffcc33; font-weight: normal; }
+  .foot { color: #888; margin-top: 8px; font-size: .85em; }
+  .abtn { font-family: inherit; font-size: .92em; background: #111; color: #fff; border: 3px solid #fff; padding: 8px 10px; margin: 4px 3px; cursor: pointer; }
+  .abtn.primary { border-color: #ffcc33; color: #ffcc33; }
+  .abtn.start { display: block; margin: 8px auto 4px; font-size: 1.3em; padding: 12px 26px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 22px #ffcc33; } }
+  .entry .yellow { color: #ffcc33; }
+  .entry input { font-family: inherit; font-size: 17px; width: 12ch; text-align: center; background: #000; color: #ffcc33; border: none; border-bottom: 3px solid #ffcc33; outline: none; padding: 6px; margin: 6px 0; text-transform: uppercase; }
+  .howto { color: #aaa; font-size: .8em; margin: 5px 0; }
+  table.tally { margin: 6px auto; border-collapse: collapse; } table.tally td { padding: 2px 8px; text-align: left; white-space: pre; } table.tally td.r { text-align: right; color: #ffcc33; }
+</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="manifest" href="/splat/app.webmanifest">
+<link rel="apple-touch-icon" href="/splat/app-192.png">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<canvas id="gun"></canvas>
+<canvas id="splatFx"></canvas>
+<div id="cross"></div>
+<div id="top"><div id="lvlName">LEVEL 1</div><div id="foes">SPLATTED 0/0</div><button id="pauseBtn" aria-label="Pause">II</button></div>
+<div id="msg"></div>
+<div id="hint">WASD MOVE &middot; MOUSE / ARROWS TURN &middot; CLICK / SPACE FIRE &middot; 1 2 3 SWAP &middot; P PAUSE</div>
+<div id="bar">
+  <div class="cell"><span class="lbl">DRY</span><br><span id="hpVal">100%</span></div>
+  <div class="cell"><span class="lbl">AMMO</span><br><span id="ammoVal">&infin;</span></div>
+  <div class="cell" id="wpns"><span data-w="0">1</span><span data-w="1">2</span><span data-w="2">3</span><br><span class="lbl" id="wName">PISTOL</span></div>
+  <canvas id="face" width="32" height="32"></canvas>
+  <div class="cell"><span class="lbl">KEYS</span><br><span id="keys"><span class="r"></span><span class="u"></span></span></div>
+  <div class="cell"><span class="lbl">SCORE</span><br><span id="scoreVal">000000</span></div>
+  <div class="cell"><span class="lbl">LIVES</span><br><span id="livesVal">3</span></div>
+</div>
+<div id="touch">
+  <div id="moveZone"></div><div id="lookZone"></div>
+  <div id="stick"><div id="knob"></div></div>
+  <div class="tbtn" id="fireBtn">FIRE</div>
+  <div class="tbtn" id="swapBtn">SWAP</div>
+</div>
+<div class="arcade" id="arcade">
+  <div class="crt" id="crt">
+    <h1 class="logo" id="logo">SPLAT ATTACK</h1>
+    <div class="amsg" id="arcadeMsg"></div>
+    <div class="entry" id="entry" hidden>
+      <div class="blink yellow">NEW HIGH SCORE!</div>
+      <div id="entryInfo"></div>
+      <div>ENTER YOUR NAME</div>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><br>
+      <button class="abtn primary" id="entrySave">SAVE</button><button class="abtn" id="entrySkip">SKIP</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { music } from "../music.js";
+const $ = id => document.getElementById(id);
+const GAME_ID = "splatattack";
+const TOUCH = matchMedia("(pointer: coarse)").matches
+  || (navigator.maxTouchPoints > 1 && navigator.platform === "MacIntel")
+  || new URLSearchParams(location.search).has("touch");
+if (TOUCH) document.body.classList.add("touch");
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const wrapA = a => { a %= Math.PI * 2; if (a > Math.PI) a -= Math.PI * 2; if (a < -Math.PI) a += Math.PI * 2; return a; };
+const pad = (n, w) => String(n).padStart(w, "0");
+const PAINT = [0xff3b8d, 0x3bd1ff, 0x7dff4d, 0xffd23b, 0xb35dff, 0xff8a1f];
+
+/* ================= Levels ================= */
+// # wall  D door  R/U red/blue locked door  r/u keys  P start  X exit
+// g snow gremlin  m paint mite  t toy trooper  Z King Frostbeard
+// h cocoa  a snowballs  p paint pods  w snowball launcher  x paint blaster  $ sweets  T tree  o barrel/blocks
+const LEVELS = [
+  { name: "FROSTY FORT", map: [
+    "##########################",
+    "#P....#......a....#......#",
+    "#.....#..g........#..g...#",
+    "#..a..D....T..T...D......#",
+    "#.....#...........#...h..#",
+    "###D###...g...m...####D###",
+    "#.....#####D#######.....$#",
+    "#.m...#.....#.....#..g...#",
+    "#.....D..h..#..w..D......#",
+    "#..g..#.....#..g..#####D##",
+    "#.....###D###.....#......#",
+    "##D####.....###D###..m...#",
+    "#.....#..g..#.....#..T...#",
+    "#.$...D.....D..r..D......#",
+    "#..m..#..m..#.....##R#####",
+    "#.h...#.....#..g..#..g..a#",
+    "#######.....###D###..X...#",
+    "#$....D..a..#..$..#......#",
+    "##########################"] },
+  { name: "PAINT FACTORY", map: [
+    "################################",
+    "#P...#.......o.....#...........#",
+    "#....D...t.......t.D....g...$..#",
+    "#....#..o.....o....#...........#",
+    "##D###.............###D#####D###",
+    "#....#####D#####...#.....#.....#",
+    "#.x..#.........#...#..t..#..m..#",
+    "#....#..m...m..#...#.....D.....#",
+    "#..p.D.........D...#..h..#..u..#",
+    "#....#....t....#...#######.....#",
+    "###D##.........#...#.....#.t...#",
+    "#....###D#######...D..m..###D###",
+    "#..t.#.........#...#.....#.....#",
+    "#....#..o...o..#...#..p..#.....#",
+    "#....D....r....#...##U####..h..#",
+    "#.h..#..t...m..#...#.....#.....#",
+    "###D##.........#...#.....#..t..#",
+    "#$...#...p.....#...#..t..#.....#",
+    "#....###############.....#.....#",
+    "#....D.......#.....#..o..###D###",
+    "#..m.#...t...#..X..#.....#.....#",
+    "#....#.......#.....R.....#..$..#",
+    "################################"] },
+  { name: "TOY CASTLE", map: [
+    "##################################",
+    "#P....#.........#.......#........#",
+    "#.....D....g....D...t...D...m....#",
+    "#..a..#..o...o..#.......#....$...#",
+    "##D####.........###D#####.....h..#",
+    "#.....###D#######.......###D######",
+    "#..m..#.......#....p....#........#",
+    "#.....#...g...#.........#..g...t.#",
+    "#..t..D.......D...m.m...D........#",
+    "#.....#...h...#.........#...a....#",
+    "###D###########....u....#####D####",
+    "#.......#.....###U###...#........#",
+    "#..g....D..t..#.....#...#..m..m..#",
+    "#.......#.....#..r..#...D........#",
+    "#...p...#..m..#.....#...#....h...#",
+    "####D########D###U###...###U######",
+    "#.......#.......#.........#......#",
+    "#..t....#...g...#..o...o..#..p...#",
+    "#.......D.......D.........D..a...#",
+    "#..h....#...t...#....$....#......#",
+    "####R#############################",
+    "#..........o.........o..........$#",
+    "#....g.........Z.........t.......#",
+    "#..a.......o....X....o.......h...#",
+    "#................................#",
+    "##################################"] }
+];
+const LV_META = [
+  { theme: "snow", par: 150, intro: "FROSTY FORT", sub: "FIND THE RED KEY & REACH THE EXIT" },
+  { theme: "paint", par: 220, intro: "PAINT FACTORY", sub: "BEWARE THE TOY TROOPERS!" },
+  { theme: "castle", par: 260, intro: "TOY CASTLE", sub: "SPLAT KING FROSTBEARD!" },
+];
+const S = 2, WALL_H = 2.6, EYE = 1.25, PR = 0.36;
+const WEAPONS = [
+  { id: "pistol", name: "SPLAT PISTOL", cd: 0.36, dmg: 1, speed: 30, ammo: null, spread: 0.01 },
+  { id: "snow", name: "SNOWBALL LAUNCHER", cd: 0.75, dmg: 3, speed: 19, ammo: "snow", spread: 0, splash: 2.4 },
+  { id: "blaster", name: "PAINT BLASTER", cd: 0.11, dmg: 1, speed: 36, ammo: "paint", spread: 0.05 },
+];
+const FOES = {
+  g: { name: "SNOW GREMLIN", hp: 3, speed: 2.7, h: 1.7, r: 0.55, pts: 100, range: 16, cd: [1.6, 2.6], shot: { dmg: 7, speed: 9, col: 0xffffff, size: 0.42 } },
+  m: { name: "PAINT MITE", hp: 2, speed: 4.8, h: 1.05, r: 0.45, pts: 75, melee: { dmg: 6, cd: 0.8 } },
+  t: { name: "TOY TROOPER", hp: 5, speed: 2.2, h: 1.95, r: 0.55, pts: 150, range: 18, cd: [2.0, 2.8], shot: { dmg: 4, speed: 15, col: 0x3bd1ff, size: 0.26, burst: 3 } },
+  Z: { name: "KING FROSTBEARD", hp: 50, speed: 1.7, h: 3.8, r: 1.1, pts: 2500, range: 26, cd: [1.4, 2.0], shot: { dmg: 12, speed: 10, col: 0xe8f6ff, size: 0.75, fan: 3 } },
+};
+
+/* ================= Sound ================= */
+let actx = null, muted = localStorage.getItem("splat-muted") === "1";
+const ac = () => { try { actx ||= new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch {} return actx; };
+addEventListener("pointerdown", ac, true); addEventListener("keydown", ac, true);
+function beep(freq, dur = 0.06, type = "square", vol = 0.05, slide = 0) {
+  if (muted) return; const c = ac(); if (!c) return;
+  try {
+    const o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch {}
+}
+function noise(dur = 0.1, vol = 0.08, hp = 800) {
+  if (muted) return; const c = ac(); if (!c) return;
+  try {
+    const b = c.createBuffer(1, Math.floor(c.sampleRate * dur), c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = b; f.type = "highpass"; f.frequency.value = hp; g.gain.value = vol;
+    s.connect(f).connect(g).connect(c.destination); s.start();
+  } catch {}
+}
+const seq = (fs, gap, d, type, vol) => fs.forEach((f, i) => setTimeout(() => beep(f, d, type, vol), i * gap));
+const sfx = {
+  pistol: () => { beep(520, 0.07, "square", 0.045, -260); noise(0.04, 0.04, 2000); },
+  blaster: () => { beep(700, 0.04, "square", 0.035, -300); },
+  snow: () => { beep(150, 0.18, "triangle", 0.08, -60); noise(0.12, 0.06, 300); },
+  splatWall: () => noise(0.06, 0.035, 1200),
+  hitFoe: () => beep(880, 0.05, "square", 0.04, 200),
+  pop: () => { seq([523, 784, 1046, 1568], 40, 0.07, "square", 0.05); noise(0.15, 0.06, 1500); },
+  hurt: () => { beep(200, 0.15, "sawtooth", 0.06, -80); noise(0.1, 0.05, 600); },
+  throwSnow: () => beep(260, 0.12, "triangle", 0.04, 120),
+  throwPaint: () => beep(620, 0.05, "square", 0.03, -100),
+  pick: () => seq([660, 990], 50, 0.07, "square", 0.05),
+  health: () => seq([523, 659, 784], 50, 0.08, "triangle", 0.06),
+  weapon: () => seq([392, 523, 659, 784, 1046], 55, 0.09, "square", 0.06),
+  key: () => seq([784, 1046, 1318, 1568], 60, 0.1, "triangle", 0.06),
+  door: () => { beep(110, 0.35, "sawtooth", 0.035, 60); },
+  locked: () => seq([200, 160], 90, 0.1, "square", 0.05),
+  squeak: () => beep(1400, 0.06, "sine", 0.03, 400),
+  empty: () => beep(180, 0.05, "square", 0.04),
+  win: () => seq([523, 659, 784, 1046, 784, 1046, 1318], 90, 0.13, "square", 0.06),
+  soaked: () => seq([440, 392, 349, 294, 262], 110, 0.14, "square", 0.06),
+};
+
+/* ================= Canvas art ================= */
+function cv(w, h, draw) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); return c; }
+function tex(c, rep = false) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }
+const circ = (g, x, y, r, fill, stroke, lw = 3) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.lineWidth = lw; g.strokeStyle = stroke; g.stroke(); } };
+const ell = (g, x, y, rx, ry, fill, stroke, lw = 3, rot = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.lineWidth = lw; g.strokeStyle = stroke; g.stroke(); } };
+const rr = (g, x, y, w, h, r, fill, stroke, lw = 3) => { g.beginPath(); g.roundRect(x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.lineWidth = lw; g.strokeStyle = stroke; g.stroke(); } };
+function eyesAt(g, x, y, r, look = 0, brow = 0) {
+  for (const s of [-1, 1]) {
+    ell(g, x + s * r * 1.15, y, r, r * 1.15, "#fff", "#222", 2.5);
+    circ(g, x + s * r * 1.15 + look * r * 0.35, y + r * 0.2, r * 0.48, "#111");
+    circ(g, x + s * r * 1.15 + look * r * 0.35 - r * 0.15, y, r * 0.15, "#fff");
+    if (brow) { g.strokeStyle = "#223"; g.lineWidth = 4; g.beginPath(); g.moveTo(x + s * r * 0.4, y - r * 1.25 + brow * 3); g.lineTo(x + s * r * 2, y - r * 1.6); g.stroke(); }
+  }
+}
+function drawGremlin(g, f) {   // f: 0,1 walk  2 throw
+  const W = 128;
+  g.clearRect(0, 0, W, 128);
+  const fy = f === 1 ? -3 : 0;
+  ell(g, 46, 118, 13, 7, "#cfe8ff", "#5a7ab0"); ell(g, 82, 118, 13, 7, "#cfe8ff", "#5a7ab0");
+  for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; circ(g, 64 + Math.cos(a) * 34, 74 + fy + Math.sin(a) * 34, 12, "#e9f4ff"); }
+  circ(g, 64, 74 + fy, 36, "#f4faff");
+  ell(g, 64, 86 + fy, 22, 14, "#d6ebff");
+  // ears
+  for (const s of [-1, 1]) { g.beginPath(); g.moveTo(64 + s * 22, 46 + fy); g.lineTo(64 + s * 44, 22 + fy); g.lineTo(64 + s * 36, 52 + fy); g.fillStyle = "#e9f4ff"; g.fill(); g.strokeStyle = "#8fb3e0"; g.lineWidth = 2; g.stroke(); }
+  eyesAt(g, 64, 66 + fy, 9, 0, 1);
+  // cheeky grin with one tooth
+  g.beginPath(); g.arc(64, 80 + fy, 13, 0.15, Math.PI - 0.15); g.fillStyle = "#2b3a66"; g.fill();
+  g.fillStyle = "#fff"; g.fillRect(58, 80 + fy, 7, 6);
+  circ(g, 64, 76 + fy, 4, "#7fb8ff");
+  // arms + snowball
+  if (f === 2) { g.strokeStyle = "#cfe8ff"; g.lineWidth = 10; g.lineCap = "round"; g.beginPath(); g.moveTo(92, 72); g.lineTo(106, 36); g.stroke(); circ(g, 108, 28, 13, "#fff", "#9cc3ee"); }
+  else { g.strokeStyle = "#cfe8ff"; g.lineWidth = 10; g.lineCap = "round"; g.beginPath(); g.moveTo(96, 80 + fy); g.lineTo(110, 92 + fy); g.stroke(); circ(g, 112, 96 + fy, 10, "#fff", "#9cc3ee"); }
+  g.beginPath(); g.moveTo(32, 80 + fy); g.lineTo(18, 94 - fy); g.stroke();
+}
+function drawMite(g, f, col = "#ff4fa8") {
+  g.clearRect(0, 0, 128, 128);
+  const sq = f === 1 ? 1.12 : 0.92, h = 40 / sq, w = 46 * sq;
+  // paint drips
+  g.fillStyle = col;
+  for (const [x, l] of [[40, 22], [64, 30], [88, 18]]) { rr(g, x - 6, 110 - h * 0.3, 12, l + 8, 6, col); }
+  ell(g, 64, 112 - h, w, h, col, "#5a1038", 3);
+  ell(g, 50, 96 - h * 1.4, 12, 8, "rgba(255,255,255,.5)");
+  eyesAt(g, 64, 108 - h * 1.1, 10, f ? 0.6 : -0.6);
+  g.beginPath(); g.arc(64, 118 - h * 0.7, 12, 0.1, Math.PI - 0.1); g.fillStyle = "#5a1038"; g.fill();
+  ell(g, 68, 128 - h * 0.62, 7, 5, "#ff9ad0");
+}
+function drawTrooper(g, f) {   // 0,1 walk 2 shoot
+  g.clearRect(0, 0, 128, 128);
+  const lx = f === 1 ? 6 : f === 0 ? -6 : 0;
+  rr(g, 46 + lx, 92, 14, 32, 4, "#1d2a6b"); rr(g, 68 - lx, 92, 14, 32, 4, "#1d2a6b");
+  rr(g, 44 + lx, 118, 18, 8, 3, "#111"); rr(g, 66 - lx, 118, 18, 8, 3, "#111");
+  rr(g, 40, 52, 48, 46, 8, "#d8262e", "#6b0d12");
+  g.strokeStyle = "#fff"; g.lineWidth = 6; g.beginPath(); g.moveTo(44, 56); g.lineTo(84, 94); g.moveTo(84, 56); g.lineTo(44, 94); g.stroke();
+  for (const y of [62, 74, 86]) circ(g, 64, y, 3, "#ffd23b");
+  circ(g, 64, 38, 17, "#ffe0c4", "#7a4a2a", 2);
+  circ(g, 54, 44, 4, "#ff9a9a"); circ(g, 74, 44, 4, "#ff9a9a");
+  circ(g, 58, 36, 3, "#111"); circ(g, 70, 36, 3, "#111");
+  g.strokeStyle = "#7a3a1a"; g.lineWidth = 2; g.beginPath(); g.arc(64, 42, 5, 0.2, Math.PI - 0.2); g.stroke();
+  rr(g, 47, 2, 34, 26, 10, "#111"); rr(g, 46, 22, 36, 6, 2, "#ffd23b");
+  circ(g, 64, 6, 4, "#d8262e");
+  // paintball rifle
+  const up = f === 2 ? -8 : 0;
+  rr(g, 70, 66 + up, 46, 10, 3, "#2f8fd1", "#0d3a66", 2); rr(g, 84, 54 + up, 14, 12, 4, "#7dff4d", "#2a6b10", 2);
+  if (f === 2) { circ(g, 120, 71 + up, 7, "#3bd1ff"); circ(g, 124, 64 + up, 4, "#ff3b8d"); }
+}
+function drawBoss(g, f) {   // big snowman king
+  g.clearRect(0, 0, 256, 256);
+  circ(g, 128, 196, 58, "#f4faff", "#9cc3ee", 4);
+  circ(g, 128, 120, 44, "#f8fcff", "#9cc3ee", 4);
+  circ(g, 128, 62, 34, "#fff", "#9cc3ee", 4);
+  for (const y of [104, 124, 144]) circ(g, 128, y, 5, "#223");
+  // icy beard
+  g.beginPath(); g.moveTo(98, 70); g.lineTo(158, 70); g.lineTo(140, 104); g.lineTo(128, 96); g.lineTo(116, 108); g.closePath(); g.fillStyle = "#bfe6ff"; g.fill(); g.strokeStyle = "#5aa0e0"; g.lineWidth = 2; g.stroke();
+  eyesAt(g, 128, 52, 9, 0, 1);
+  g.beginPath(); g.moveTo(128, 60); g.lineTo(154, 66); g.lineTo(128, 68); g.fillStyle = "#ff8a1f"; g.fill();
+  // crown
+  g.beginPath(); g.moveTo(100, 34); g.lineTo(104, 4); g.lineTo(116, 22); g.lineTo(128, 0); g.lineTo(140, 22); g.lineTo(152, 4); g.lineTo(156, 34); g.closePath(); g.fillStyle = "#ffd23b"; g.fill(); g.strokeStyle = "#b37a00"; g.lineWidth = 3; g.stroke();
+  for (const x of [112, 128, 144]) circ(g, x, 26, 4, ["#ff3b8d", "#3bd1ff", "#7dff4d"][(x / 16) % 3 | 0]);
+  // stick arms
+  g.strokeStyle = "#6b4423"; g.lineWidth = 7; g.lineCap = "round";
+  const up = f === 2;
+  g.beginPath(); g.moveTo(86, 118); g.lineTo(36, up ? 60 : 100); g.lineTo(22, up ? 50 : 86); g.moveTo(170, 118); g.lineTo(220, up ? 60 : 100); g.lineTo(236, up ? 48 : 90); g.stroke();
+  if (up) { circ(g, 28, 44, 18, "#fff", "#9cc3ee"); circ(g, 228, 42, 18, "#fff", "#9cc3ee"); }
+  // cape
+  g.fillStyle = "rgba(160,40,200,.85)"; g.beginPath(); g.moveTo(92, 92); g.lineTo(60, 250); g.lineTo(78, 250); g.lineTo(100, 110); g.fill(); g.beginPath(); g.moveTo(164, 92); g.lineTo(196, 250); g.lineTo(178, 250); g.lineTo(156, 110); g.fill();
+}
+const ICONS = {
+  h: g => { rr(g, 34, 46, 52, 62, 10, "#fff", "#7a4a2a", 4); rr(g, 38, 50, 44, 12, 4, "#6b3a1a"); g.lineWidth = 7; g.strokeStyle = "#fff"; g.beginPath(); g.arc(88, 74, 13, -1.4, 1.4); g.stroke(); g.lineWidth = 3; g.strokeStyle = "#7a4a2a"; g.stroke();
+        for (const x of [46, 60, 72]) rr(g, x, 40, 12, 12, 3, "#ffe6f2", "#d69ab8", 2); g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 3; for (const x of [48, 66]) { g.beginPath(); g.moveTo(x, 34); g.bezierCurveTo(x - 8, 24, x + 8, 18, x, 6); g.stroke(); } g.fillStyle = "#d8262e"; g.fillRect(44, 76, 32, 6); },
+  a: g => { for (const [x, y] of [[44, 98], [84, 98], [64, 96], [54, 76], [74, 76], [64, 56]]) circ(g, x, y, 17, "#fff", "#8fb3e0", 3); },
+  p: g => { rr(g, 28, 56, 72, 54, 8, "#3a2a7a", "#fff", 3); for (let i = 0; i < 9; i++) circ(g, 42 + (i % 3) * 22, 40 + Math.floor(i / 3) * 14, 9, "#" + PAINT[i % 6].toString(16).padStart(6, "0"), "#222", 2); g.fillStyle = "#ffcc33"; g.font = "bold 18px sans-serif"; g.textAlign = "center"; g.fillText("PAINT", 64, 92); },
+  w: g => { rr(g, 14, 58, 96, 26, 12, "#2f8fd1", "#0d3a66", 3); rr(g, 30, 80, 18, 28, 4, "#ffcc33", "#7a5a00", 3); circ(g, 108, 71, 15, "#fff", "#8fb3e0", 3); rr(g, 40, 46, 40, 14, 6, "#8fe8ff", "#0d3a66", 2); },
+  x: g => { rr(g, 12, 62, 100, 24, 8, "#7d3aff", "#2a0d6b", 3); rr(g, 30, 82, 16, 26, 4, "#ffcc33", "#7a5a00", 3); circ(g, 64, 48, 20, "rgba(255,255,255,.4)", "#2a0d6b", 3); for (let i = 0; i < 5; i++) circ(g, 54 + (i % 3) * 10, 44 + (i > 2 ? 10 : 0), 6, "#" + PAINT[i].toString(16).padStart(6, "0")); rr(g, 108, 66, 12, 16, 3, "#ff3b8d"); },
+  r: g => drawKey(g, "#ff4040"),
+  u: g => drawKey(g, "#3a8bff"),
+  $: g => { g.fillStyle = "#ff4fa8"; g.beginPath(); g.moveTo(18, 52); g.lineTo(40, 64); g.lineTo(18, 78); g.fill(); g.beginPath(); g.moveTo(110, 52); g.lineTo(88, 64); g.lineTo(110, 78); g.fill(); ell(g, 64, 64, 30, 22, "#ffd23b", "#b37a00", 3); g.strokeStyle = "#ff4fa8"; g.lineWidth = 5; for (const x of [52, 64, 76]) { g.beginPath(); g.moveTo(x, 44); g.lineTo(x - 6, 84); g.stroke(); } },
+  X: g => { rr(g, 18, 20, 92, 46, 8, "#1f9e44", "#fff", 4); g.fillStyle = "#fff"; g.font = "bold 30px sans-serif"; g.textAlign = "center"; g.fillText("EXIT", 64, 54); g.fillStyle = "#7dff4d"; g.beginPath(); g.moveTo(44, 80); g.lineTo(84, 80); g.lineTo(84, 70); g.lineTo(104, 92); g.lineTo(84, 114); g.lineTo(84, 104); g.lineTo(44, 104); g.fill(); },
+};
+function drawKey(g, col) { circ(g, 44, 64, 22, col, "#fff", 4); circ(g, 44, 64, 9, "#222"); rr(g, 62, 58, 52, 12, 4, col, "#fff", 3); rr(g, 92, 68, 8, 16, 2, col); rr(g, 104, 68, 8, 12, 2, col); }
+const DECOR = {
+  T: g => { rr(g, 56, 96, 16, 32, 3, "#6b4423"); for (const [y, w] of [[96, 56], [72, 46], [48, 34], [26, 22]]) { g.beginPath(); g.moveTo(64 - w, y); g.lineTo(64, y - 34); g.lineTo(64 + w, y); g.fillStyle = "#2f7a4a"; g.fill(); g.beginPath(); g.moveTo(64 - w * 0.7, y - 12); g.lineTo(64, y - 34); g.lineTo(64 + w * 0.7, y - 12); g.fillStyle = "#fff"; g.fill(); } },
+  o_paint: g => { rr(g, 30, 30, 68, 96, 10, "#3a5aff", "#111", 4); for (const y of [44, 108]) rr(g, 28, y, 72, 8, 3, "#9aa"); g.fillStyle = "#ff4fa8"; g.beginPath(); g.moveTo(30, 34); for (let x = 30; x <= 98; x += 10) g.lineTo(x, 34 + (x % 20 ? 22 : 8)); g.lineTo(98, 30); g.fill(); g.fillStyle = "#fff"; g.font = "bold 14px sans-serif"; g.textAlign = "center"; g.fillText("PAINT", 64, 84); },
+  o_castle: g => { const c = ["#ff4040", "#3a8bff", "#ffd23b", "#7dff4d"]; [[24, 84, 0], [64, 84, 1], [44, 44, 2], [84, 44, 3]].forEach(([x, y, i]) => { if (x + 40 > 128) x = 84; rr(g, x - 20, y, 40, 40, 4, c[i], "#222", 3); g.fillStyle = "#fff"; g.font = "bold 24px sans-serif"; g.textAlign = "center"; g.fillText("ABCD"[i], x, y + 29); }); },
+};
+function wallCanvas(theme, alt) {
+  return cv(128, 128, (g, w, h) => {
+    if (theme === "snow") {
+      g.fillStyle = "#cfe6ff"; g.fillRect(0, 0, w, h);
+      for (let r = 0; r < 4; r++) for (let c = -1; c < 3; c++) { const x = c * 64 + (r % 2) * 32; rr(g, x + 3, r * 32 + 3, 58, 26, 6, `hsl(205,70%,${82 + Math.random() * 10}%)`, "#8fb3e0", 2); }
+      g.fillStyle = "#fff"; g.fillRect(0, 0, w, 10); for (let x = 0; x < w; x += 16) circ(g, x + 8, 10, 8, "#fff");
+      if (alt) { for (let i = 0; i < 6; i++) { g.fillStyle = "rgba(255,255,255,.8)"; rr(g, 20 + i * 16, 10, 5, 18 + (i % 3) * 10, 2, "#e8f6ff"); } }
+    } else if (theme === "paint") {
+      g.fillStyle = "#8a6a5a"; g.fillRect(0, 0, w, h);
+      for (let r = 0; r < 8; r++) for (let c = -1; c < 5; c++) rr(g, c * 32 + (r % 2) * 16 + 1, r * 16 + 1, 30, 14, 2, `hsl(15,35%,${38 + Math.random() * 10}%)`);
+      for (let i = 0; i < (alt ? 7 : 3); i++) { const col = "#" + PAINT[(Math.random() * 6) | 0].toString(16).padStart(6, "0"); const x = rnd(10, 118), y = rnd(10, 90); circ(g, x, y, rnd(8, 18), col); for (let k = 0; k < 5; k++) circ(g, x + rnd(-22, 22), y + rnd(-22, 22), rnd(2, 5), col); rr(g, x - 3, y, 6, rnd(16, 40), 3, col); }
+    } else {
+      g.fillStyle = "#77778a"; g.fillRect(0, 0, w, h);
+      for (let r = 0; r < 4; r++) for (let c = -1; c < 3; c++) rr(g, c * 64 + (r % 2) * 32 + 2, r * 32 + 2, 60, 28, 4, `hsl(240,8%,${48 + Math.random() * 12}%)`, "#4a4a5a", 2);
+      if (alt) { g.fillStyle = Math.random() < 0.5 ? "#c0263a" : "#2a4ac0"; g.beginPath(); g.moveTo(40, 8); g.lineTo(88, 8); g.lineTo(88, 100); g.lineTo(64, 84); g.lineTo(40, 100); g.fill(); circ(g, 64, 40, 12, "#ffd23b"); }
+    }
+  });
+}
+function floorCanvas(theme) {
+  return cv(128, 128, (g, w, h) => {
+    if (theme === "snow") { g.fillStyle = "#eef6ff"; g.fillRect(0, 0, w, h); for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(150,190,240,${Math.random() * 0.3})`; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); } }
+    else if (theme === "paint") { g.fillStyle = "#6a6e78"; g.fillRect(0, 0, w, h); g.strokeStyle = "#555962"; g.lineWidth = 3; g.strokeRect(0, 0, w, h); for (let i = 0; i < 3; i++) circ(g, rnd(10, 118), rnd(10, 118), rnd(5, 12), "#" + PAINT[(Math.random() * 6) | 0].toString(16).padStart(6, "0")); }
+    else { for (let i = 0; i < 4; i++) { g.fillStyle = `hsl(28,45%,${36 + (i % 2) * 6}%)`; g.fillRect(0, i * 32, w, 32); g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(0, i * 32 + 30, w, 2); g.fillRect((i * 53) % w, i * 32, 2, 32); } }
+  });
+}
+function ceilCanvas(theme) {
+  return cv(64, 64, (g, w, h) => { g.fillStyle = theme === "paint" ? "#3a3d48" : "#4a3a2a"; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(0,0,0,.35)"; g.lineWidth = 2; g.strokeRect(0, 0, w, h); if (theme === "paint") { rr(g, 20, 26, 24, 12, 3, "#fff6c8"); } });
+}
+function doorCanvas(type, theme) {
+  return cv(128, 128, (g, w, h) => {
+    const base = type === "R" ? "#c0262e" : type === "U" ? "#2a5ac0" : theme === "paint" ? "#7a7f8a" : theme === "snow" ? "#8a5a32" : "#6b4423";
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    g.strokeStyle = "rgba(0,0,0,.35)"; g.lineWidth = 4; for (let x = 16; x < w; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    rr(g, 4, 4, w - 8, h - 8, 6, null, "#ffd23b", 5);
+    if (type !== "D") { circ(g, 64, 64, 26, "rgba(255,255,255,.9)"); g.save(); g.translate(24, 34); g.scale(0.6, 0.6); drawKey(g, base); g.restore(); }
+    else circ(g, 100, 70, 6, "#ffd23b", "#7a5a00", 2);
+  });
+}
+function blobCanvas() {
+  return cv(64, 64, g => { g.fillStyle = "#fff"; circ(g, 32, 32, 17, "#fff"); for (let i = 0; i < 9; i++) { const a = Math.random() * 6.28, d = rnd(14, 24); circ(g, 32 + Math.cos(a) * d, 32 + Math.sin(a) * d, rnd(3, 7), "#fff"); } });
+}
+
+/* ================= Renderer ================= */
+const renderer = new THREE.WebGLRenderer({ antialias: !TOUCH, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, TOUCH ? 1.5 : 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+$("stage").appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 200);
+camera.rotation.order = "YXZ";
+const hemi = new THREE.HemisphereLight(0xffffff, 0x666688, 1.6); scene.add(hemi);
+const amb = new THREE.AmbientLight(0xffffff, 0.6); scene.add(amb);
+const lamp = new THREE.PointLight(0xfff0d8, 9, 14, 1.4); scene.add(lamp);
+const world = new THREE.Group(); scene.add(world);
+const blobTex = tex(blobCanvas());
+
+/* ================= Sprite textures (cached) ================= */
+const spriteTex = {};
+function getTex(key, size, draw) { return spriteTex[key] ||= tex(cv(size, size, draw)); }
+const foeTex = (t, f, col) => t === "g" ? getTex("g" + f, 128, g => drawGremlin(g, f))
+  : t === "m" ? getTex("m" + f + col, 128, g => drawMite(g, f, col))
+  : t === "t" ? getTex("t" + f, 128, g => drawTrooper(g, f))
+  : getTex("Z" + f, 256, g => drawBoss(g, f));
+
+/* ================= Level state ================= */
+let L = null;          // current level runtime
+let state = "title", board = null, levelIdx = 0, score = 0, lives = 3, levelT = 0, stateT = 0;
+const P = { x: 0, z: 0, a: 0, hp: 100, weapons: [true, false, false], cur: 0, ammo: { snow: 0, paint: 0 }, keys: { r: false, u: false }, cd: 0, bob: 0, recoil: 0, hurtT: 0, inv: 0 };
+
+function buildLevel(i) {
+  world.clear();
+  const def = LEVELS[i], meta = LV_META[i], map = def.map.map(r => [...r]), H = map.length, W = map[0].length;
+  L = { def, meta, map, W, H, doors: [], foes: [], items: [], shots: [], decals: [], solids: new Set(), flow: null, flowT: 0, totalFoes: 0, splatted: 0, totalSweets: 0, sweets: 0 };
+  const theme = meta.theme;
+  // sky / fog
+  if (theme === "snow") { scene.background = tex(cv(4, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#4a7fd9"); gr.addColorStop(1, "#cfe6ff"); g.fillStyle = gr; g.fillRect(0, 0, w, h); })); scene.fog = new THREE.Fog(0xcfe6ff, 10, 46); hemi.intensity = 1.8; lamp.intensity = 2; }
+  else if (theme === "paint") { scene.background = new THREE.Color(0x2a2d38); scene.fog = new THREE.Fog(0x2a2d38, 8, 38); hemi.intensity = 1.25; lamp.intensity = 10; }
+  else { scene.background = new THREE.Color(0x1d1430); scene.fog = new THREE.Fog(0x1d1430, 8, 36); hemi.intensity = 1.1; lamp.intensity = 12; }
+  // walls: one merged geometry per material, only faces that can be seen
+  const wallMats = [false, true].map(alt => new THREE.MeshLambertMaterial({ map: tex(wallCanvas(theme, alt)) }));
+  const geo = [[], []], uv = [[], []];
+  const isWall = (x, y) => x < 0 || y < 0 || x >= W || y >= H || map[y][x] === "#";
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (map[y][x] !== "#") continue;
+    const m = ((x * 7 + y * 13) % 9 === 0) ? 1 : 0;
+    const x0 = x * S, x1 = x0 + S, z0 = y * S, z1 = z0 + S;
+    const quad = (ax, az, bx, bz) => { geo[m].push(ax, 0, az, bx, 0, bz, bx, WALL_H, bz, ax, 0, az, bx, WALL_H, bz, ax, WALL_H, az); uv[m].push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1); };
+    if (!isWall(x, y + 1)) quad(x0, z1, x1, z1);
+    if (!isWall(x, y - 1)) quad(x1, z0, x0, z0);
+    if (!isWall(x + 1, y)) quad(x1, z1, x1, z0);
+    if (!isWall(x - 1, y)) quad(x0, z0, x0, z1);
+  }
+  [0, 1].forEach(m => { if (!geo[m].length) return; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(geo[m], 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv[m], 2)); g.computeVertexNormals(); world.add(new THREE.Mesh(g, wallMats[m])); });
+  const ft = tex(floorCanvas(theme), true); ft.repeat.set(W, H);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W * S, H * S), new THREE.MeshLambertMaterial({ map: ft }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(W * S / 2, 0, H * S / 2); world.add(floor);
+  if (theme !== "snow") {
+    const ct = tex(ceilCanvas(theme), true); ct.repeat.set(W, H);
+    const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W * S, H * S), new THREE.MeshLambertMaterial({ map: ct }));
+    ceil.rotation.x = Math.PI / 2; ceil.position.set(W * S / 2, WALL_H, H * S / 2); world.add(ceil);
+  }
+  // cells
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = map[y][x], cx = x * S + S / 2, cz = y * S + S / 2;
+    if (c === "P") { P.sx = cx; P.sz = cz; map[y][x] = "."; }
+    else if ("DRU".includes(c)) {
+      const horiz = isWall(x - 1, y) && isWall(x + 1, y);   // door spans across x, you walk through along z
+      const m = new THREE.Mesh(horiz ? new THREE.BoxGeometry(S, WALL_H, 0.35) : new THREE.BoxGeometry(0.35, WALL_H, S), new THREE.MeshLambertMaterial({ map: tex(doorCanvas(c, theme)) }));
+      m.position.set(cx, WALL_H / 2, cz); world.add(m);
+      L.doors.push({ x, y, type: c, open: 0, opening: false, m });
+    } else if (FOES[c]) {
+      map[y][x] = ".";
+      const t = FOES[c], col = "#" + PAINT[(x + y) % 6].toString(16).padStart(6, "0");
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: foeTex(c, 0, col), transparent: true, alphaTest: 0.3 }));
+      const w = c === "Z" ? t.h : t.h * 1.0; sp.scale.set(w, t.h, 1); sp.position.set(cx, t.h / 2, cz); world.add(sp);
+      L.foes.push({ type: c, def: t, x: cx, z: cz, hp: t.hp, sp, col, awake: false, cd: rnd(0.5, 1.5), frame: 0, animT: Math.random(), flash: 0, burst: 0, attackT: 0, alive: true, stuckT: 0 });
+      L.totalFoes++;
+    } else if ("hapwxru$X".includes(c)) {
+      map[y][x] = c === "X" ? "X" : ".";
+      const size = c === "X" ? 1.5 : c === "$" ? 0.7 : 0.85;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: getTex("i" + c, 128, ICONS[c]), transparent: true, alphaTest: 0.2 }));
+      sp.scale.set(size, size, 1); sp.position.set(cx, c === "X" ? 1.4 : 0.55, cz); world.add(sp);
+      L.items.push({ c, x: cx, z: cz, sp, taken: false, ph: Math.random() * 6 });
+      if (c === "$") L.totalSweets++;
+      if (c === "X") { const pad = new THREE.Mesh(new THREE.CircleGeometry(0.9, 24), new THREE.MeshBasicMaterial({ color: 0x7dff4d, transparent: true, opacity: 0.6 })); pad.rotation.x = -Math.PI / 2; pad.position.set(cx, 0.02, cz); world.add(pad); L.exitPad = pad; }
+    } else if (c === "T" || c === "o") {
+      const key = c === "T" ? "T" : theme === "paint" ? "o_paint" : "o_castle";
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: getTex("d" + key, 128, DECOR[key]), transparent: true, alphaTest: 0.3 }));
+      const sz = c === "T" ? 2.4 : 1.5; sp.scale.set(sz, sz, 1); sp.position.set(cx, sz / 2, cz); world.add(sp);
+    }
+  }
+  // falling snow outdoors
+  if (theme === "snow") {
+    const n = 700, pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) pos.set([rnd(0, W * S), rnd(0, 8), rnd(0, H * S)], i * 3);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    L.snow = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.09, transparent: true, opacity: 0.9 }));
+    world.add(L.snow);
+  }
+  // confetti particles
+  const CN = 500, cpos = new Float32Array(CN * 3), ccol = new Float32Array(CN * 3);
+  const cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.BufferAttribute(cpos, 3)); cg.setAttribute("color", new THREE.BufferAttribute(ccol, 3));
+  L.conf = { pts: new THREE.Points(cg, new THREE.PointsMaterial({ size: 0.12, vertexColors: true })), v: new Float32Array(CN * 3), life: new Float32Array(CN), n: CN, next: 0 };
+  L.conf.pts.frustumCulled = false; world.add(L.conf.pts);
+  for (let k = 0; k < CN; k++) cpos[k * 3 + 1] = -50;
+  respawn(true);
+}
+function respawn(fresh) {
+  P.x = P.sx; P.z = P.sz; P.a = 0; P.hp = 100; P.inv = 1.5; P.cd = 0;
+  // face along the open corridor
+  let best = 0, bestN = -1;
+  for (const [k, ang] of [[0, 0], [1, Math.PI / 2], [2, Math.PI], [3, -Math.PI / 2]]) { let n = 0; for (let d = 1; d < 6; d++) { if (solidAt(P.x + Math.cos(ang) * d * S, P.z + Math.sin(ang) * d * S)) break; n++; } if (n > bestN) { bestN = n; best = ang; } }
+  P.a = best;
+  if (fresh) { P.keys.r = P.keys.u = false; }
+  L.shots = L.shots.filter(s => { if (s.enemy) { world.remove(s.sp); return false; } return true; });
+}
+
+/* ================= Grid helpers ================= */
+const cellOf = v => Math.floor(v / S);
+function doorAt(x, y) { return L.doors.find(d => d.x === x && d.y === y); }
+function blockedCell(x, y, forFoe = false) {
+  if (x < 0 || y < 0 || x >= L.W || y >= L.H) return true;
+  const c = L.map[y][x];
+  if (c === "#" || c === "T" || c === "o") return true;
+  if ("DRU".includes(c)) { const d = doorAt(x, y); if (forFoe && d.type === "D") return false; return d.open < 0.85; }
+  return false;
+}
+function solidAt(wx, wz, forFoe) { return blockedCell(cellOf(wx), cellOf(wz), forFoe); }
+function sightBlocked(x, y) {
+  if (x < 0 || y < 0 || x >= L.W || y >= L.H) return true;
+  const c = L.map[y][x];
+  if (c === "#") return true;
+  if ("DRU".includes(c)) return doorAt(x, y).open < 0.7;
+  return false;
+}
+function los(ax, az, bx, bz) {
+  const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / (S * 0.25));
+  for (let i = 1; i < n; i++) { const t = i / n; if (sightBlocked(cellOf(ax + (bx - ax) * t), cellOf(az + (bz - az) * t))) return false; }
+  return true;
+}
+function moveCircle(o, dx, dz, r, forFoe) {
+  const tryAxis = (nx, nz) => !(solidAt(nx - r, nz - r, forFoe) || solidAt(nx + r, nz - r, forFoe) || solidAt(nx - r, nz + r, forFoe) || solidAt(nx + r, nz + r, forFoe));
+  let moved = false;
+  if (tryAxis(o.x + dx, o.z)) { o.x += dx; moved = true; }
+  if (tryAxis(o.x, o.z + dz)) { o.z += dz; moved = true; }
+  return moved;
+}
+// breadth-first "flow field" from the player for enemy pathing
+function computeFlow() {
+  const W = L.W, H = L.H, dist = new Int16Array(W * H).fill(-1), q = [];
+  const sx = cellOf(P.x), sy = cellOf(P.z); dist[sy * W + sx] = 0; q.push(sx, sy);
+  for (let h = 0; h < q.length; h += 2) {
+    const x = q[h], y = q[h + 1], d = dist[y * W + x];
+    if (d > 40) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (blockedCell(nx, ny, true) || dist[ny * W + nx] >= 0) continue; dist[ny * W + nx] = d + 1; q.push(nx, ny); }
+  }
+  L.flow = dist;
+}
+
+/* ================= Effects ================= */
+function confetti(x, y, z, n = 40, cols = PAINT, spd = 4) {
+  const C = L.conf, pos = C.pts.geometry.attributes.position.array, col = C.pts.geometry.attributes.color.array, c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const k = C.next; C.next = (C.next + 1) % C.n;
+    pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
+    const a = Math.random() * Math.PI * 2, s = rnd(0.3, 1) * spd;
+    C.v[k * 3] = Math.cos(a) * s; C.v[k * 3 + 1] = rnd(1, 5); C.v[k * 3 + 2] = Math.sin(a) * s;
+    c.setHex(cols[(Math.random() * cols.length) | 0]); col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    C.life[k] = rnd(0.6, 1.4);
+  }
+  C.pts.geometry.attributes.color.needsUpdate = true;
+}
+function updateConfetti(dt) {
+  const C = L.conf, pos = C.pts.geometry.attributes.position.array;
+  for (let k = 0; k < C.n; k++) {
+    if (C.life[k] <= 0) continue;
+    C.life[k] -= dt;
+    C.v[k * 3 + 1] -= 9 * dt;
+    pos[k * 3] += C.v[k * 3] * dt; pos[k * 3 + 1] += C.v[k * 3 + 1] * dt; pos[k * 3 + 2] += C.v[k * 3 + 2] * dt;
+    if (pos[k * 3 + 1] < 0.02) { pos[k * 3 + 1] = 0.02; C.v[k * 3] *= 0.5; C.v[k * 3 + 2] *= 0.5; C.v[k * 3 + 1] = 0; }
+    if (C.life[k] <= 0) pos[k * 3 + 1] = -50;
+  }
+  C.pts.geometry.attributes.position.needsUpdate = true;
+}
+const decalMats = {};
+function decal(x, y, z, nx, nz, color, size) {
+  const m = decalMats[color] ||= new THREE.MeshBasicMaterial({ map: blobTex, color, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: true });
+  const d = new THREE.Mesh(new THREE.PlaneGeometry(size, size), m);
+  d.position.set(x, y, z);
+  if (nx === 0 && nz === 0) { d.rotation.x = -Math.PI / 2; d.position.y = 0.015; } else d.lookAt(x + nx, y, z + nz);
+  d.rotation.z = rnd(0, 6.28) * (nx === 0 && nz === 0 ? 0 : 1);
+  world.add(d); L.decals.push(d);
+  if (L.decals.length > 140) { const o = L.decals.shift(); world.remove(o); o.geometry.dispose(); }
+}
+// screen splats when you get hit
+const fx = $("splatFx"), fg = fx.getContext("2d");
+let screenBlobs = [];
+function screenSplat(color, n = 3) {
+  for (let i = 0; i < n; i++) screenBlobs.push({ x: rnd(0.1, 0.9), y: rnd(0.1, 0.7), r: rnd(0.05, 0.11), col: color, life: 1.6 });
+}
+function drawScreenFx(dt) {
+  fg.clearRect(0, 0, fx.width, fx.height);
+  if (!screenBlobs.length && P.hurtT <= 0) return;
+  const W = fx.width, H = fx.height, m = Math.min(W, H);
+  for (const b of screenBlobs) {
+    b.life -= dt; b.y += dt * 0.03;
+    fg.globalAlpha = Math.min(0.85, b.life);
+    fg.fillStyle = b.col;
+    fg.beginPath(); fg.arc(b.x * W, b.y * H, b.r * m, 0, 7); fg.fill();
+    for (let k = 0; k < 6; k++) { fg.beginPath(); fg.arc(b.x * W + Math.cos(k + b.r * 50) * b.r * m * 1.3, b.y * H + Math.sin(k * 1.7 + b.r * 30) * b.r * m * 1.2, b.r * m * 0.3, 0, 7); fg.fill(); }
+    fg.fillRect(b.x * W - b.r * m * 0.15, b.y * H, b.r * m * 0.3, b.r * m * (2.2 - b.life));
+  }
+  fg.globalAlpha = 1;
+  screenBlobs = screenBlobs.filter(b => b.life > 0);
+}
+
+/* ================= Weapon view-model (2D) ================= */
+const gunCv = $("gun"), gg = gunCv.getContext("2d");
+let muzzleT = 0;
+function drawGun(dt) {
+  const W = gunCv.width, H = gunCv.height;
+  gg.clearRect(0, 0, W, H);
+  if (state !== "play" && state !== "intro") return;
+  const sc = Math.min(W, H) / 400 * (TOUCH ? 0.9 : 1);
+  const bx = W / 2 + Math.cos(P.bob) * 10 * sc + (TOUCH ? 0 : 40 * sc), by = H - (TOUCH ? 70 : 52) * sc + Math.abs(Math.sin(P.bob)) * 8 * sc + P.recoil * 26 * sc;
+  gg.save(); gg.translate(bx, by); gg.scale(sc, sc);
+  const w = WEAPONS[P.cur].id;
+  // hands / sleeves (bobble-hat kid in a red jumper)
+  rr(gg, -70, 40, 50, 60, 18, "#d8262e", "#6b0d12", 4); circ(gg, -45, 34, 22, "#ffd2a8", "#a06a40", 3);
+  if (w === "pistol") {
+    rr(gg, -40, -40, 80, 70, 18, "#ff8a1f", "#7a3a00", 5);
+    rr(gg, -22, -110, 44, 90, 14, "#ffb347", "#7a3a00", 5);
+    rr(gg, -30, -60, 60, 26, 10, "#7d3aff", "#2a0d6b", 4);
+    circ(gg, 0, -112, 16, "#2a0d6b");
+    circ(gg, 0, -22, 12, "#3bd1ff", "#0d3a66", 3);
+  } else if (w === "snow") {
+    rr(gg, -50, -20, 100, 70, 20, "#2f8fd1", "#0d3a66", 5);
+    rr(gg, -38, -150, 76, 150, 30, "#5ab0ff", "#0d3a66", 5);
+    ell(gg, 0, -150, 38, 16, "#0d3a66");
+    circ(gg, 0, -150 + P.recoil * 30, 26, "#fff", "#8fb3e0", 4);
+    rr(gg, 26, -110, 34, 60, 10, "#8fe8ff", "#0d3a66", 4);
+    for (let i = 0; i < Math.min(3, P.ammo.snow); i++) circ(gg, 43, -98 + i * 18, 8, "#fff");
+  } else {
+    rr(gg, -46, -30, 92, 70, 18, "#7d3aff", "#2a0d6b", 5);
+    rr(gg, -20, -150, 40, 140, 12, "#b35dff", "#2a0d6b", 5);
+    circ(gg, 34, -70, 40, "rgba(255,255,255,.35)", "#2a0d6b", 4);
+    for (let i = 0; i < 7; i++) circ(gg, 20 + (i % 3) * 14, -84 + Math.floor(i / 3) * 14, 7, "#" + PAINT[(i + Math.floor(performance.now() / 120)) % 6].toString(16).padStart(6, "0"));
+    circ(gg, 0, -152, 13, "#2a0d6b");
+  }
+  if (muzzleT > 0) {
+    muzzleT -= dt;
+    const col = w === "snow" ? "#ffffff" : "#" + PAINT[Math.floor(performance.now() / 50) % 6].toString(16).padStart(6, "0");
+    const y = w === "pistol" ? -120 : -165;
+    gg.globalAlpha = Math.min(1, muzzleT * 10); for (let k = 0; k < 7; k++) circ(gg, Math.cos(k) * 22, y - 10 + Math.sin(k * 2) * 14, 9, col); gg.globalAlpha = 1;
+  }
+  gg.restore();
+}
+
+/* ================= HUD ================= */
+const faceCv = $("face"), fcg = faceCv.getContext("2d");
+let lastFaceKey = "";
+function drawFace() {
+  const mood = P.hp > 70 ? 0 : P.hp > 40 ? 1 : P.hp > 15 ? 2 : 3, hurt = P.hurtT > 0, key = mood + "" + hurt + Math.floor(performance.now() / 1500) % 4;
+  if (key === lastFaceKey) return; lastFaceKey = key;
+  const g = fcg; g.clearRect(0, 0, 32, 32);
+  circ(g, 16, 18, 11, "#ffd2a8"); rr(g, 4, 4, 24, 9, 4, "#d8262e"); circ(g, 16, 3, 3.5, "#fff");
+  const look = [-1, 0, 1, 0][Number(key.at(-1))];
+  if (hurt) { g.fillStyle = "#111"; g.fillRect(10, 16, 4, 1.5); g.fillRect(18, 16, 4, 1.5); }
+  else { circ(g, 12 + look, 17, 1.6, "#111"); circ(g, 20 + look, 17, 1.6, "#111"); }
+  g.strokeStyle = "#7a3a1a"; g.lineWidth = 1.5; g.beginPath();
+  if (hurt || mood === 3) circ(g, 16, 24, 2.4, "#7a3a1a"); else if (mood <= 1) { g.arc(16, 22, 4, 0.3, Math.PI - 0.3); g.stroke(); } else { g.moveTo(12, 24); g.lineTo(20, 24); g.stroke(); }
+  for (let i = 0; i < mood; i++) circ(g, [8, 24, 14][i], [12, 22, 28][i], 3, ["#ff3b8d", "#3bd1ff", "#7dff4d"][i]);
+}
+let hudKey = "";
+function updateHud() {
+  const w = WEAPONS[P.cur], am = w.ammo ? P.ammo[w.ammo] : "∞";
+  const k = [Math.ceil(P.hp), am, P.cur, P.weapons.join(), P.keys.r, P.keys.u, score, lives, L?.splatted, L?.totalFoes].join("|");
+  drawFace();
+  if (k === hudKey) return; hudKey = k;
+  $("hpVal").textContent = Math.max(0, Math.ceil(P.hp)) + "%";
+  $("hpVal").style.color = P.hp > 50 ? "#fff" : P.hp > 25 ? "#ffcc33" : "#ff5a5a";
+  $("ammoVal").textContent = am;
+  document.querySelectorAll("#wpns [data-w]").forEach(s => { const i = +s.dataset.w; s.className = (P.weapons[i] ? "have" : "") + (i === P.cur ? " cur" : ""); });
+  $("wName").textContent = w.name.split(" ").at(-1);
+  document.querySelector("#keys .r").classList.toggle("on", P.keys.r); document.querySelector("#keys .u").classList.toggle("on", P.keys.u);
+  $("scoreVal").textContent = pad(score, 6); $("livesVal").textContent = lives;
+  if (L) { $("lvlName").textContent = `LEVEL ${levelIdx + 1}: ${L.meta.intro}`; $("foes").textContent = `SPLATTED ${L.splatted}/${L.totalFoes}`; }
+}
+let msgT = 0;
+function say(txt, dur = 1.6, big = false) { const m = $("msg"); m.innerHTML = txt; m.classList.toggle("big", big); m.classList.remove("pop"); void m.offsetWidth; m.classList.add("pop"); msgT = dur; }
+
+/* ================= Player actions ================= */
+function selectWeapon(i) {
+  if (!P.weapons[i] || i === P.cur) return;
+  P.cur = i; P.recoil = 0.6; beep(400, 0.05, "triangle", 0.04, 200);
+}
+function cycleWeapon() { for (let k = 1; k <= 3; k++) { const i = (P.cur + k) % 3; if (P.weapons[i] && (WEAPONS[i].ammo == null || P.ammo[WEAPONS[i].ammo] > 0)) { selectWeapon(i); return; } } }
+function fire() {
+  const w = WEAPONS[P.cur];
+  if (P.cd > 0) return;
+  if (w.ammo && P.ammo[w.ammo] <= 0) { sfx.empty(); P.cd = 0.3; cycleWeapon(); return; }
+  if (w.ammo) P.ammo[w.ammo]--;
+  P.cd = w.cd; P.recoil = 1; muzzleT = 0.08;
+  // gentle aim assist (no vertical aiming in this game)
+  let aim = P.a, bestD = 1e9;
+  const tol = TOUCH ? 0.13 : 0.07;
+  for (const f of L.foes) {
+    if (!f.alive) continue;
+    const dx = f.x - P.x, dz = f.z - P.z, d = Math.hypot(dx, dz), ang = Math.atan2(dz, dx), diff = Math.abs(wrapA(ang - P.a));
+    if (diff < tol + Math.atan2(f.def.r, d) * 0.5 && d < 40 && d < bestD && los(P.x, P.z, f.x, f.z)) { bestD = d; aim = ang; }
+  }
+  aim += rnd(-w.spread, w.spread);
+  const col = w.id === "snow" ? 0xffffff : PAINT[(Math.random() * 6) | 0];
+  const size = w.id === "snow" ? 0.38 : 0.16;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: blobTex, color: col }));
+  sp.scale.set(size, size, 1);
+  const ox = P.x + Math.cos(P.a) * 0.5 + Math.cos(P.a + Math.PI / 2) * 0.12, oz = P.z + Math.sin(P.a) * 0.5 + Math.sin(P.a + Math.PI / 2) * 0.12;
+  sp.position.set(ox, EYE - 0.25, oz); world.add(sp);
+  L.shots.push({ x: ox, z: oz, y: EYE - 0.25, vx: Math.cos(aim) * w.speed, vz: Math.sin(aim) * w.speed, dmg: w.dmg, splash: w.splash || 0, col, sp, life: 2.2, enemy: false, snow: w.id === "snow" });
+  sfx[w.id]();
+  alertFoes(14);
+}
+function alertFoes(radiusCells) {
+  for (const f of L.foes) if (f.alive && !f.awake && Math.hypot(f.x - P.x, f.z - P.z) < radiusCells * S) f.awake = true;
+}
+function hurtPlayer(dmg, col) {
+  if (P.inv > 0 || state !== "play") return;
+  P.hp -= dmg; P.hurtT = 0.35; sfx.hurt();
+  screenSplat("#" + col.toString(16).padStart(6, "0"), dmg > 10 ? 5 : 2);
+  if (P.hp <= 0) { P.hp = 0; soaked(); }
+}
+function soaked() {
+  state = "soaked"; stateT = 2.2; sfx.soaked(); lives--;
+  say(lives > 0 ? "SOAKED!<br><span style='font-size:.5em'>DRYING OFF...</span>" : "SOAKED!", 2.2, true);
+  screenSplat("#ff3b8d", 4); screenSplat("#3bd1ff", 4); screenSplat("#ffffff", 4);
+}
+
+/* ================= Update ================= */
+const input = { fwd: 0, strafe: 0, turn: 0, fire: false, stickX: 0, stickY: 0, lookDX: 0 };
+const keys = new Set();
+function update(dt, now) {
+  if (msgT > 0) { msgT -= dt; if (msgT <= 0) $("msg").innerHTML = ""; }
+  if (!L) return;
+  // ambient animation
+  for (const it of L.items) if (!it.taken) it.sp.position.y = (it.c === "X" ? 1.4 : 0.55) + Math.sin(now * 3 + it.ph) * 0.08;
+  if (L.exitPad) L.exitPad.material.opacity = 0.4 + Math.sin(now * 4) * 0.25;
+  if (L.snow) { const a = L.snow.geometry.attributes.position.array; for (let i = 1; i < a.length; i += 3) { a[i] -= dt * 1.2; if (a[i] < 0) a[i] += 8; } L.snow.geometry.attributes.position.needsUpdate = true; }
+  updateConfetti(dt);
+  if (state === "intro") { stateT -= dt; if (stateT <= 0) { state = "play"; document.body.classList.add("playing"); } }
+  if (state === "soaked") {
+    stateT -= dt;
+    if (stateT <= 0) { if (lives > 0) { respawn(false); state = "play"; say("BACK IN THE GAME!", 1.2); } else gameOver(); }
+  }
+  if (state !== "play") { placeCamera(); return; }
+  levelT += dt;
+  // --- player movement ---
+  const kf = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0);
+  const ks = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0);
+  const kt = (keys.has("arrowright") || keys.has("e") ? 1 : 0) - (keys.has("arrowleft") || keys.has("q") ? 1 : 0);
+  const fwd = clamp(kf - input.stickY, -1, 1), str = clamp(ks + input.stickX, -1, 1);
+  P.a = wrapA(P.a + kt * 2.6 * dt + input.lookDX); input.lookDX = 0;
+  const spd = 6.2, len = Math.hypot(fwd, str) > 1 ? Math.hypot(fwd, str) : 1;
+  const mx = (Math.cos(P.a) * fwd - Math.sin(P.a) * str) / len * spd * dt, mz = (Math.sin(P.a) * fwd + Math.cos(P.a) * str) / len * spd * dt;
+  moveCircle(P, mx, mz, PR, false);
+  const moving = Math.hypot(mx, mz) > 0.001;
+  if (moving) P.bob += dt * 9;
+  P.recoil = Math.max(0, P.recoil - dt * 6); P.cd -= dt; P.inv -= dt; P.hurtT -= dt;
+  if (input.fire || keys.has(" ") || keys.has("control") || mouseFire) fire();
+  // doors open as you approach (locked ones need the key)
+  for (const d of L.doors) {
+    const cx = d.x * S + S / 2, cz = d.y * S + S / 2, near = Math.hypot(P.x - cx, P.z - cz) < S * 1.05;
+    if (near && !d.opening) {
+      if (d.type === "D" || (d.type === "R" && P.keys.r) || (d.type === "U" && P.keys.u)) { d.opening = true; sfx.door(); }
+      else if (!d.warned || now - d.warned > 2) { d.warned = now; say(`YOU NEED THE ${d.type === "R" ? "<span style='color:#ff5a5a'>RED</span>" : "<span style='color:#5aa8ff'>BLUE</span>"} KEY`, 1.6); sfx.locked(); }
+    }
+    if (d.opening && d.open < 1) { d.open = Math.min(1, d.open + dt * 2.2); d.m.position.y = WALL_H / 2 + d.open * (WALL_H - 0.15); }
+  }
+  // pickups
+  for (const it of L.items) {
+    if (it.taken || Math.hypot(P.x - it.x, P.z - it.z) > 0.95) continue;
+    const c = it.c; let took = true;
+    if (c === "h") { if (P.hp >= 100) took = false; else { P.hp = Math.min(100, P.hp + 30); say("HOT COCOA! +30 DRY", 1.2); sfx.health(); } }
+    else if (c === "a") { P.ammo.snow += 8; say("SNOWBALLS +8", 1); sfx.pick(); }
+    else if (c === "p") { P.ammo.paint += 40; say("PAINT PODS +40", 1); sfx.pick(); }
+    else if (c === "w") { P.weapons[1] = true; P.ammo.snow += 10; selectWeapon(1); say("SNOWBALL LAUNCHER!<br><span style='font-size:.6em'>BIG SPLASH - SPLATS GROUPS</span>", 2.2); sfx.weapon(); }
+    else if (c === "x") { P.weapons[2] = true; P.ammo.paint += 60; selectWeapon(2); say("PAINT BLASTER!<br><span style='font-size:.6em'>RAPID-FIRE PAINTBALLS</span>", 2.2); sfx.weapon(); }
+    else if (c === "r" || c === "u") { P.keys[c] = true; say(c === "r" ? "<span style='color:#ff5a5a'>RED KEY!</span>" : "<span style='color:#5aa8ff'>BLUE KEY!</span>", 1.6); sfx.key(); }
+    else if (c === "$") { L.sweets++; score += 50; say("SWEETS! +50", 1); sfx.pick(); }
+    else if (c === "X") { took = false; levelDone(); return; }
+    if (took) { it.taken = true; world.remove(it.sp); confetti(it.x, 0.6, it.z, 14, [0xffd23b, 0xffffff]); }
+  }
+  // --- enemies ---
+  L.flowT -= dt; if (L.flowT <= 0) { computeFlow(); L.flowT = 0.25; }
+  for (const f of L.foes) {
+    if (!f.alive) continue;
+    const dx = P.x - f.x, dz = P.z - f.z, dist = Math.hypot(dx, dz), D = f.def;
+    f.flash -= dt; f.cd -= dt; f.attackT -= dt;
+    if (!f.awake && dist < 22 * S && f.cd < 0 && los(f.x, f.z, P.x, P.z)) { const ang = Math.atan2(dz, dx); if (dist < 7 * S || Math.abs(wrapA(ang - P.a + Math.PI)) < 1.3 || dist < 3 * S) f.awake = true; f.cd = 0.4; }
+    if (!f.awake) continue;
+    const sees = dist < (D.range || 30) * S && los(f.x, f.z, P.x, P.z);
+    // ranged attack
+    if (D.shot && sees && f.cd <= 0) {
+      f.cd = rnd(...D.cd); f.attackT = 0.35; f.burst = D.shot.burst || 1;
+      enemyShoot(f);
+    }
+    if (f.burstT > 0) { f.burstT -= dt; if (f.burstT <= 0 && f.burst > 0) enemyShoot(f); }
+    // melee
+    if (D.melee && dist < D.r + PR + 0.25 && f.cd <= 0) { f.cd = D.melee.cd; f.attackT = 0.25; hurtPlayer(D.melee.dmg, PAINT[0]); sfx.squeak(); }
+    // move: ranged foes keep some distance when they can see you
+    const keepAway = D.shot && sees && dist < (f.type === "Z" ? 5 : 4) * S;
+    if (!keepAway && f.attackT <= 0 && dist > D.r + PR + 0.1) {
+      let tx = P.x, tz = P.z;
+      if (!sees || dist > 3 * S) {
+        const cx = cellOf(f.x), cy = cellOf(f.z), W = L.W, fl = L.flow;
+        let best = fl[cy * W + cx], bx = cx, by = cy;
+        for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const v = fl[(cy + oy) * W + cx + ox]; if (v >= 0 && (best < 0 || v < best)) { best = v; bx = cx + ox; by = cy + oy; } }
+        if (bx !== cx || by !== cy) { tx = bx * S + S / 2; tz = by * S + S / 2; const dd = doorAt(bx, by); if (dd && dd.type === "D" && !dd.opening) { dd.opening = true; } }
+      }
+      const a = Math.atan2(tz - f.z, tx - f.x), sp = D.speed * dt;
+      moveCircle(f, Math.cos(a) * sp, Math.sin(a) * sp, Math.min(D.r, 0.55), true);
+      f.animT += dt * (D.speed > 4 ? 10 : 6);
+    }
+    // keep foes from stacking on each other
+    for (const o of L.foes) { if (o === f || !o.alive) continue; const ex = f.x - o.x, ez = f.z - o.z, ed = Math.hypot(ex, ez), md = 0.8; if (ed < md && ed > 0.001) moveCircle(f, ex / ed * (md - ed) * 0.5, ez / ed * (md - ed) * 0.5, 0.4, true); }
+    // sprite frame
+    const fr = f.attackT > 0 && f.type !== "m" ? 2 : Math.floor(f.animT) % 2;
+    if (fr !== f.frame) { f.frame = fr; f.sp.material.map = foeTex(f.type, fr, f.col); }
+    f.sp.position.set(f.x, D.h / 2 + (f.type === "m" ? Math.abs(Math.sin(f.animT * 1.6)) * 0.25 : 0), f.z);
+    f.sp.material.color.setHex(f.flash > 0 ? 0xff8080 : 0xffffff);
+  }
+  // --- shots ---
+  for (const s of L.shots) {
+    const n = 3;
+    for (let k = 0; k < n && s.life > 0; k++) {
+      const px = s.x, pz = s.z;
+      s.x += s.vx * dt / n; s.z += s.vz * dt / n;
+      if (s.arc) { s.vy -= 6 * dt / n; s.y += s.vy * dt / n; }
+      if (sightBlocked(cellOf(s.x), cellOf(s.z))) {
+        // which face did we hit?
+        const nx = cellOf(px) !== cellOf(s.x) ? -Math.sign(s.vx) : 0, nz = cellOf(pz) !== cellOf(s.z) ? -Math.sign(s.vz) : 0;
+        const wx = nx ? (nx > 0 ? (cellOf(s.x) + 1) * S + 0.01 : cellOf(s.x) * S - 0.01) : s.x, wz = nz ? (nz > 0 ? (cellOf(s.z) + 1) * S + 0.01 : cellOf(s.z) * S - 0.01) : s.z;
+        decal(nx ? wx : px, s.y, nz ? wz : pz, nx, nx ? 0 : nz || 1, s.col, s.snow ? 0.9 : s.enemy ? 0.45 : 0.5);
+        if (!s.enemy) { sfx.splatWall(); if (s.splash) splash(px, pz, s); }
+        s.life = 0; break;
+      }
+      if (s.enemy) {
+        if (Math.hypot(s.x - P.x, s.z - P.z) < PR + s.size * 0.5) { hurtPlayer(s.dmg, s.col); s.life = 0; break; }
+      } else {
+        for (const f of L.foes) {
+          if (!f.alive) continue;
+          if (Math.hypot(s.x - f.x, s.z - f.z) < f.def.r + 0.12) { hitFoe(f, s.dmg); if (s.splash) splash(s.x, s.z, s, f); s.life = 0; confetti(s.x, s.y, s.z, 6, [s.col]); break; }
+        }
+      }
+    }
+    s.life -= dt;
+    if (s.y < 0.05) { decal(s.x, 0, s.z, 0, 0, s.col, 0.6); s.life = 0; }
+    s.sp.position.set(s.x, s.y, s.z);
+    if (s.life <= 0) world.remove(s.sp);
+  }
+  L.shots = L.shots.filter(s => s.life > 0);
+  placeCamera();
+}
+function splash(x, z, s, skip) {
+  for (const f of L.foes) if (f.alive && f !== skip && Math.hypot(f.x - x, f.z - z) < s.splash) hitFoe(f, 2);
+  confetti(x, 0.8, z, 24, [0xffffff, 0xdff1ff]);
+  decal(x, 0, z, 0, 0, 0xffffff, 1.6);
+}
+function enemyShoot(f) {
+  const sh = f.def.shot, a0 = Math.atan2(P.z - f.z, P.x - f.x);
+  const fan = sh.fan || 1;
+  for (let i = 0; i < fan; i++) {
+    const a = a0 + (fan > 1 ? (i - (fan - 1) / 2) * 0.22 : 0) + rnd(-0.05, 0.05);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: blobTex, color: sh.col }));
+    sp.scale.set(sh.size, sh.size, 1);
+    const y = f.type === "Z" ? 2.6 : f.def.h * 0.6;
+    const s = { x: f.x + Math.cos(a) * (f.def.r + 0.2), z: f.z + Math.sin(a) * (f.def.r + 0.2), y, vx: Math.cos(a) * sh.speed, vz: Math.sin(a) * sh.speed, dmg: sh.dmg, col: sh.col, sp, life: 4, enemy: true, size: sh.size };
+    // lob slightly so snowballs look thrown
+    if (f.type === "g" || f.type === "Z") { const t = Math.hypot(P.x - f.x, P.z - f.z) / sh.speed; s.arc = true; s.vy = (EYE - 0.3 - y + 3 * t * t) / Math.max(0.2, t); }
+    sp.position.set(s.x, s.y, s.z); world.add(sp); L.shots.push(s);
+  }
+  f.burst--; f.burstT = f.burst > 0 ? 0.14 : 0;
+  if (f.type === "t") sfx.throwPaint(); else sfx.throwSnow();
+}
+function hitFoe(f, dmg) {
+  if (!f.alive) return;
+  f.hp -= dmg; f.flash = 0.12; f.awake = true; sfx.hitFoe();
+  if (f.hp <= 0) {
+    f.alive = false; world.remove(f.sp); L.splatted++;
+    const pts = f.def.pts; score += pts;
+    confetti(f.x, f.def.h * 0.6, f.z, f.type === "Z" ? 200 : 60, PAINT, f.type === "Z" ? 7 : 4);
+    decal(f.x, 0, f.z, 0, 0, PAINT[(Math.random() * 6) | 0], f.type === "Z" ? 4 : 1.8);
+    sfx.pop();
+    if (f.type === "Z") say("KING FROSTBEARD<br>IS SPLATTED! +2500", 3);
+    else if (L.splatted === L.totalFoes) say("EVERYONE SPLATTED!", 1.8);
+  }
+}
+function placeCamera() {
+  const bob = Math.sin(P.bob * 2) * 0.04;
+  camera.position.set(P.x, EYE + bob, P.z);
+  camera.rotation.set(0, -P.a - Math.PI / 2, 0);
+  lamp.position.set(P.x, WALL_H - 0.4, P.z);
+}
+
+/* ================= Flow ================= */
+function startGame() {
+  score = 0; lives = 3; levelIdx = 0;
+  Object.assign(P, { weapons: [true, false, false], cur: 0, ammo: { snow: 0, paint: 0 } });
+  startLevel(0);
+}
+function startLevel(i) {
+  levelIdx = i; buildLevel(i); levelT = 0;
+  $("arcade").classList.remove("show");
+  document.body.classList.add("playing"); document.body.classList.remove("paused");
+  state = "intro"; stateT = 2.2;
+  say(`LEVEL ${i + 1}<br>${LV_META[i].intro}<br><span style="font-size:.55em;color:#fff">${LV_META[i].sub}</span>`, 2.4, true);
+  hudKey = ""; updateHud(); placeCamera(); lockPointer();
+}
+function levelDone() {
+  state = "tally"; sfx.win(); unlockPointer();
+  document.body.classList.remove("playing");
+  const meta = L.meta, t = levelT;
+  const timeB = Math.max(0, Math.round((meta.par - t) * 5)), allF = L.splatted === L.totalFoes ? 500 : 0, allS = L.sweets === L.totalSweets && L.totalSweets ? 300 : 0;
+  const bonus = 1000 + timeB + allF + allS; score += bonus;
+  const last = levelIdx === LEVELS.length - 1;
+  showArcade({ msg: `LEVEL ${levelIdx + 1} COMPLETE: <b>${meta.intro}</b>` });
+  actions([
+    { html: `<table class="tally"><tr><td>TIME</td><td class="r">${Math.floor(t / 60)}:${pad(Math.floor(t % 60), 2)}</td></tr><tr><td>SPLATTED</td><td class="r">${L.splatted}/${L.totalFoes}</td></tr><tr><td>SWEETS</td><td class="r">${L.sweets}/${L.totalSweets}</td></tr>
+      <tr><td>LEVEL BONUS</td><td class="r">+1000</td></tr><tr><td>TIME BONUS</td><td class="r">+${timeB}</td></tr>${allF ? `<tr><td>ALL SPLATTED</td><td class="r">+500</td></tr>` : ""}${allS ? `<tr><td>ALL SWEETS</td><td class="r">+300</td></tr>` : ""}
+      <tr><td>SCORE</td><td class="r">${pad(score, 6)}</td></tr></table>${last ? `<div class="logo" style="font-size:1.3em">YOU SAVED THE<br>TOY CASTLE!</div>` : ""}` },
+    { label: last ? "▶ FINISH" : "▶ NEXT LEVEL", primary: true, start: true, fn: () => { if (last) gameOver(true); else startLevel(levelIdx + 1); } },
+  ]);
+  if (last) music.jingle("fanfare"); else music.jingle("clear");
+}
+async function gameOver(won = false) {
+  state = "over"; unlockPointer(); document.body.classList.remove("playing");
+  if (!won) music.jingle("over");
+  board = await fetchBoard(GAME_ID);
+  const msg = `${won ? "YOU WIN! " : "GAME OVER - "}SCORE: <b>${pad(score, 6)}</b>`;
+  if (qualifies(board, score)) { const id = await enterName(score); returnToMenu(GAME_ID, msg, id); } else returnToMenu(GAME_ID, msg);
+}
+
+/* ================= Arcade screens ================= */
+function showArcade({ msg = "" } = {}) {
+  $("entry").hidden = true;
+  $("arcadeMsg").innerHTML = msg;
+  $("arcade").classList.add("show");
+}
+function actions(list) {
+  const box = $("arcadeActions"); box.innerHTML = "";
+  for (const a of list) {
+    if ("html" in a) { box.insertAdjacentHTML("beforeend", a.html); continue; }
+    const b = document.createElement("button"); b.className = "abtn" + (a.primary ? " primary" : "") + (a.start ? " start" : "");
+    b.textContent = a.label; b.onclick = a.fn; box.appendChild(b);
+  }
+}
+
+function showPauseMenu() {
+  showPause(GAME_ID, togglePause);
+}
+let prevState = null;
+function togglePause() {
+  if (state === "paused") { state = prevState; $("arcade").classList.remove("show"); document.body.classList.remove("paused"); document.body.classList.add("playing"); last = null; lockPointer(); return; }
+  if (["play", "intro", "soaked"].includes(state)) { prevState = state; state = "paused"; releaseAll(); unlockPointer(); document.body.classList.remove("playing"); document.body.classList.add("paused"); showPauseMenu(); }
+}
+$("pauseBtn").onclick = togglePause;
+function enterName(score) {
+  return submitScore(GAME_ID, score);
+}
+
+/* ================= Input ================= */
+let mouseFire = false;
+const canvasEl = renderer.domElement;
+function lockPointer() { if (TOUCH) return; try { const p = canvasEl.requestPointerLock?.(); p?.catch?.(() => {}); } catch {} }
+function unlockPointer() { if (document.pointerLockElement) document.exitPointerLock?.(); mouseFire = false; }
+canvasEl.addEventListener("mousedown", e => {
+  if (TOUCH || state !== "play" && state !== "intro") return;
+  if (document.pointerLockElement !== canvasEl) { lockPointer(); return; }
+  if (e.button === 0) mouseFire = true;
+});
+addEventListener("mouseup", () => { mouseFire = false; });
+addEventListener("mousemove", e => { if (document.pointerLockElement === canvasEl && (state === "play" || state === "intro")) input.lookDX += e.movementX * 0.0026; });
+addEventListener("wheel", e => { if (state === "play") cycleWeapon(); }, { passive: true });
+document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement && state === "play" && !TOUCH && wasLocked) togglePause(); wasLocked = !!document.pointerLockElement; });
+let wasLocked = false;
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if ($("arcade").classList.contains("show")) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("arcadeActions").querySelector(".primary")?.click(); }
+    else if ((e.key === "p" || e.key === "P") && state === "paused") togglePause();
+    return;
+  }
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") { togglePause(); return; }
+  if (["1", "2", "3"].includes(e.key)) { selectWeapon(+e.key - 1); return; }
+  if (e.key.startsWith("Arrow") || e.key === " ") e.preventDefault();
+  keys.add(e.key.toLowerCase());
+});
+addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+// Native touch events retain their original target when a thumb crosses zones.
+function touchControl(element, {start, move, stop}) {
+  let id = null;
+  const release = () => {
+    if (id === null) return;
+    id = null;
+    stop?.();
+  };
+  element.addEventListener("touchstart", event => {
+    if (event.cancelable) event.preventDefault();
+    if (id !== null || !["intro", "play", "soaked"].includes(state)) return;
+    const contact = event.changedTouches[0];
+    id = contact.identifier;
+    start(contact);
+  }, {passive: false});
+  element.addEventListener("touchmove", event => {
+    if (event.cancelable) event.preventDefault();
+    const contact = Array.from(event.changedTouches).find(touch => touch.identifier === id);
+    if (contact) move?.(contact);
+  }, {passive: false});
+  for (const type of ["touchend", "touchcancel"]) {
+    element.addEventListener(type, event => {
+      if (Array.from(event.changedTouches).some(touch => touch.identifier === id)) release();
+    });
+  }
+  return release;
+}
+
+const stickEl = $("stick"), knob = $("knob");
+let sx0 = 0, sy0 = 0, lookX = 0, fireX = 0;
+stickEl.style.display = "none";
+const releaseStick = touchControl($("moveZone"), {
+  start(contact) {
+    sx0 = contact.clientX;
+    sy0 = contact.clientY;
+    stickEl.style.display = "block";
+    stickEl.style.left = sx0 + "px";
+    stickEl.style.top = sy0 + "px";
+    knob.style.transform = "";
+  },
+  move(contact) {
+    let dx = contact.clientX - sx0, dy = contact.clientY - sy0;
+    const radius = 50, distance = Math.hypot(dx, dy);
+    if (distance > radius) { dx *= radius / distance; dy *= radius / distance; }
+    const deadZone = value => Math.abs(value) < .15 ? 0 : (value - Math.sign(value) * .15) / .85;
+    input.stickX = deadZone(dx / radius);
+    input.stickY = deadZone(dy / radius);
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  },
+  stop() {
+    input.stickX = input.stickY = 0;
+    stickEl.style.display = "none";
+  },
+});
+
+const releaseLook = touchControl($("lookZone"), {
+  start(contact) { lookX = contact.clientX; },
+  move(contact) {
+    input.lookDX += (contact.clientX - lookX) * .0075;
+    lookX = contact.clientX;
+  },
+});
+
+const fireButton = $("fireBtn");
+const releaseFire = touchControl(fireButton, {
+  start(contact) {
+    fireX = contact.clientX;
+    input.fire = true;
+    fireButton.classList.add("on");
+  },
+  move(contact) {
+    input.lookDX += (contact.clientX - fireX) * .0075;
+    fireX = contact.clientX;
+  },
+  stop() {
+    input.fire = false;
+    fireButton.classList.remove("on");
+  },
+});
+const releaseSwap = touchControl($("swapBtn"), {start: cycleWeapon});
+
+function releaseAll() {
+  keys.clear();
+  mouseFire = false;
+  input.lookDX = 0;
+  releaseStick();
+  releaseLook();
+  releaseFire();
+  releaseSwap();
+}
+addEventListener("blur", releaseAll);
+document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
+
+/* ================= Loop ================= */
+function fit() {
+  renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / Math.max(1, innerHeight);
+  camera.fov = innerHeight > innerWidth ? 82 : 70; camera.updateProjectionMatrix();
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  for (const c of [gunCv, fx]) { c.width = innerWidth * dpr; c.height = innerHeight * dpr; }
+}
+addEventListener("resize", fit); fit();
+let last = null;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const active = ["intro", "play", "soaked"].includes(state);
+  music.play(state === "title" ? "attract" : active ? "splat" : null);
+  const dt = last === null ? 0 : Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now;
+  try {
+    if (state === "title" && L) { P.a += dt * 0.15; placeCamera(); update(dt, now / 1000); }
+    else if (state !== "paused") update(dt, now / 1000);
+    if (state !== "title") updateHud();
+    drawGun(dt); drawScreenFx(dt);
+    renderer.render(scene, camera);
+  } catch (err) { console.error("frame error", err); }
+}
+requestAnimationFrame(frame);
+guardBack(() => ["play", "intro", "soaked"].includes(state), () => togglePause());
+
+if (location.hash === "#play") { history.replaceState(null, "", location.pathname + location.search); startGame(); }
+
+// test hooks
+window.__splat = {
+  get state() { return state; }, get P() { return P; }, get L() { return L; }, get score() { return score; }, get lives() { return lives; },
+  input, keys, startGame, startLevel, fire, hitFoe, levelDone, selectWeapon,
+  hurt: d => hurtPlayer(d, 0xff3b8d),
+  step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt, performance.now() / 1000); },
+  tp(cx, cy) { P.x = cx * S + S / 2; P.z = cy * S + S / 2; },
+};
+</script>
+</body>
+</html>

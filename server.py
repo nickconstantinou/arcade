@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Shut the Box: static file server + shared high-score API (stdlib only)."""
+import json, os, re, sys, threading, time
+from html import escape
+from io import BytesIO
+from pathlib import Path
+from datetime import datetime, timezone
+from functools import partial
+from urllib.parse import parse_qs, urlparse
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+PUBLIC = os.path.join(ROOT, "public")
+DATA_DIR = os.path.join(ROOT, "data")
+PUBLIC_ORIGIN = "https://svc-f9ef972d4a7f2445cf82.farstax.com"
+with open(Path(ROOT) / "social.json", encoding="utf-8") as social_file:
+    SOCIAL_CARDS = json.load(social_file)
+SOCIAL_ROUTES = {f"/{card[1]}/": key for key, card in SOCIAL_CARDS.items() if card[1]}
+# one leaderboard file per game (shutbox keeps its original file)
+GAMES = {"shutbox": "scores.json", "pacnpaint": "scores-pacnpaint.json",
+         "honeyheist": "scores-honeyheist.json",
+         "sockhunt": "scores-sockhunt.json",
+         "puffclimb": "scores-puffclimb.json",
+         "hedgehoghop": "scores-hedgehoghop.json",
+         "bubblereef": "scores-bubblereef.json",
+         "potionpour": "scores-potionpour.json",
+         "starjet": "scores-starjet.json",
+         "yachtroll": "scores-yachtroll.json",
+         "regrummy": "scores-regrummy.json",
+         "dinopinball": "scores-dinopinball.json",
+         "critterkart": "scores-critterkart.json",
+         "splatattack": "scores-splatattack.json",
+         "hiddenatlas": "scores-hiddenatlas.json"}
+LOW_GAMES = {"regrummy"}
+KEEP = 100          # entries stored
+SHOW = 10           # entries shown
+MAX_SCORE = 9999999
+NAME_RE = re.compile(r"^[A-Z0-9 .!?'&_-]{1,10}$")
+
+lock = threading.Lock()
+recent = {}         # ip -> [timestamps] for simple rate limiting
+
+
+def path_for(game):
+    return os.path.join(DATA_DIR, GAMES[game])
+
+
+def load(game):
+    try:
+        with open(path_for(game)) as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+
+
+def save(game, scores):
+    os.makedirs(DATA_DIR, exist_ok=True)
+    tmp = path_for(game) + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(scores, f)
+    os.replace(tmp, path_for(game))
+
+
+def ranked(scores, game=None):
+    # lowest wins for LOW_GAMES (e.g. Regimental Rummy); otherwise higher wins; ties keep earlier entry ahead
+    if game in LOW_GAMES:
+        return sorted(scores, key=lambda s: (s["score"], s["t"]))
+    return sorted(scores, key=lambda s: (-s["score"], s["t"]))
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
+
+    def end_headers(self):
+        if self.path.startswith("/api/"):
+            self.send_header("Cache-Control", "no-store")
+        elif self.path.split("?")[0] in ("/", "/index.html", "/classic.html", "/arcade.js", "/music.js", "/menu.js", "/box/", "/box/index.html", "/paint/", "/paint/index.html", "/honey/", "/honey/index.html", "/sock/", "/sock/index.html", "/puff/", "/puff/index.html", "/hog/", "/hog/index.html", "/reef/", "/reef/index.html", "/potion/", "/potion/index.html", "/jet/", "/jet/index.html", "/yacht/", "/yacht/index.html", "/rummy/", "/rummy/index.html", "/pinball/", "/pinball/index.html", "/kart/", "/kart/index.html", "/splat/", "/splat/index.html", "/find/", "/find/index.html", "/find/game.js", "/find/style.css"):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def send_json(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def public_list(self, scores, game=None):
+        return [{"name": s["name"], "score": s["score"], "date": s["date"], "id": s["id"]}
+                for s in ranked(scores, game)[:SHOW]]
+
+    def send_head(self):
+        url = urlparse(self.path)
+        route = url.path.removesuffix("index.html")
+        if route == "/":
+            selected = parse_qs(url.query).get("game", ["arcade"])[0]
+            key = selected if selected in SOCIAL_CARDS else "arcade"
+        else:
+            key = SOCIAL_ROUTES.get(route)
+        if key is None:
+            return super().send_head()
+
+        # Social previews must be in the HTML that crawlers receive before scripts run.
+        title, _, description, _, _ = SOCIAL_CARDS[key]
+        page = "/" if key == "arcade" else f"/?game={key}"
+        image_path = "/find/social-card.jpg" if key == "hiddenatlas" else f"/social/{key}.jpg"
+        image = PUBLIC_ORIGIN + image_path
+        alt = ("The Hidden Atlas title beside a sunlit illustrated glasshouse."
+               if key == "hiddenatlas" else f"{title}, with artwork from the arcade.")
+        tags = {
+            "og:type": "website", "og:title": title, "og:description": description,
+            "og:url": PUBLIC_ORIGIN + page, "og:image": image, "og:image:type": "image/jpeg",
+            "og:image:width": "1200", "og:image:height": "630", "og:image:alt": alt,
+            "twitter:card": "summary_large_image", "twitter:title": title,
+            "twitter:description": description, "twitter:image": image, "twitter:image:alt": alt,
+        }
+        metadata = []
+        for name, value in tags.items():
+            attribute = "property" if name.startswith("og:") else "name"
+            metadata.append(f'<meta {attribute}="{name}" content="{escape(value, quote=True)}">')
+        html = (Path(PUBLIC) / route.lstrip("/") / "index.html").read_text(encoding="utf-8")
+        html = re.sub(r"<title>[^<]*</title>", f"<title>{escape(title)}</title>", html, count=1)
+        body = html.replace("</head>", "\n".join(metadata) + "\n</head>", 1).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        return BytesIO(body)
+
+    def do_GET(self):
+        if self.path.split("?")[0] == "/api/scores":
+            qs = parse_qs(urlparse(self.path).query)
+            game = qs.get("game", ["shutbox"])[0]
+            if game not in GAMES:
+                return self.send_json(404, {"error": "unknown game"})
+            with lock:
+                return self.send_json(200, {"scores": self.public_list(load(game), game)})
+        return super().do_GET()
+
+    def do_POST(self):
+        if self.path.split("?")[0] != "/api/scores":
+            return self.send_json(404, {"error": "not found"})
+        ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+        now = time.time()
+        hits = [t for t in recent.get(ip, []) if now - t < 60]
+        if len(hits) >= 10:
+            return self.send_json(429, {"error": "slow down"})
+        recent[ip] = hits + [now]
+        try:
+            n = int(self.headers.get("Content-Length", 0))
+            if n > 1024:
+                raise ValueError
+            data = json.loads(self.rfile.read(n))
+            name = str(data["name"]).strip().upper()
+            score = data["score"]
+            game = data.get("game", "shutbox")
+            if game not in GAMES:
+                raise ValueError
+            if not NAME_RE.match(name) or not isinstance(score, int) or not 0 <= score <= MAX_SCORE:
+                raise ValueError
+        except Exception:
+            return self.send_json(400, {"error": "bad entry"})
+        with lock:
+            scores = load(game)
+            entry = {"id": "%x%04x" % (int(now * 1000), len(scores)), "name": name, "score": score,
+                     "t": now, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
+            scores = ranked(scores + [entry], game)[:KEEP]
+            save(game, scores)
+            rank = next((i + 1 for i, s in enumerate(scores) if s["id"] == entry["id"]), None)
+            return self.send_json(200, {"scores": self.public_list(scores, game), "rank": rank, "id": entry["id"]})
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "8080"))
+    ThreadingHTTPServer(("0.0.0.0", port), partial(Handler, directory=PUBLIC)).serve_forever()

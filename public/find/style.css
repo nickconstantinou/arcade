@@ -1,0 +1,59 @@
+:root {color-scheme:dark; font:16px system-ui,sans-serif; color:#fff1d4; background:#121d1b; --gold:#f8cc7c; --edge:#85633f}
+* {box-sizing:border-box}
+body {margin:0; overflow:hidden}
+button {font:inherit; color:inherit; cursor:pointer; border:1px solid var(--edge); border-radius:8px; background:#26322a; min-width:44px; min-height:44px; padding:4px 10px}
+button:focus-visible, ul:focus-visible {outline:2px solid #ffe39a; outline-offset:-3px}
+button:disabled {opacity:.42; cursor:default}
+[hidden] {display:none!important}
+#game {height:100vh; height:100dvh; display:grid; grid-template-rows:auto minmax(0,1fr) auto}
+header,footer {background:#1a2923; padding-inline:max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right))}
+header {display:flex; align-items:center; gap:12px; padding-top:max(6px, env(safe-area-inset-top)); padding-bottom:6px; border-bottom:1px solid var(--edge)}
+.place {flex:1; min-width:0}
+h1,h2 {font:700 clamp(19px,5vw,32px)/1.1 Georgia,serif; margin:2px 0}
+small,.tray-title {color:var(--gold); text-transform:uppercase; font-size:11px; font-weight:700; letter-spacing:.1em}
+.tally {text-align:right}
+.tally strong {display:block; font-size:19px; font-variant-numeric:tabular-nums}
+#viewport {position:relative; min-height:0; overflow:hidden; background:radial-gradient(ellipse,#273c32,#111c19)}
+canvas {width:100%; height:100%; display:block; cursor:grab}
+canvas:active {cursor:grabbing}
+#effects {position:absolute; inset:0; pointer-events:none; overflow:hidden}
+.zoom {position:absolute; right:max(8px,env(safe-area-inset-right)); bottom:8px; display:flex; gap:4px}
+.zoom button {background:#18281fee; font-weight:700}
+#notice {position:absolute; left:50%; top:8px; transform:translateX(-50%); pointer-events:none; text-align:center; background:#1a2923ec; border-radius:22px; font-size:13px; max-width:calc(100% - 24px); padding:6px 13px; width:max-content}
+#notice:empty {display:none}
+footer {padding-top:5px; padding-bottom:max(4px,env(safe-area-inset-bottom)); border-top:1px solid var(--edge); min-width:0}
+.tray-title {display:flex; justify-content:space-between; gap:8px; margin-bottom:4px}
+.tray-title #count {white-space:nowrap}
+.touch-instruction {display:none}
+@media (pointer:coarse) {
+  .mouse-instruction {display:none}
+  .touch-instruction {display:inline}
+}
+#objects {margin:0; padding:0 0 3px; list-style:none; display:flex; gap:5px; overflow-x:auto; scrollbar-width:thin; touch-action:pan-x; scrollbar-color:#a68356 transparent}
+.token {background:#231f19; border:1px solid #67533b; border-radius:7px; display:grid; grid-template-columns:29px auto; align-items:center; gap:5px; padding:4px 6px; flex:none; min-height:44px; font-size:12px}
+.token img {width:29px; height:29px; object-fit:contain}
+.token strong {display:block; color:var(--gold); font-size:11px}
+.token.found {opacity:.55; border-style:dashed}
+.token.found span {text-decoration:line-through}
+#chapterEnd,.arcade {position:absolute; inset:0; background:#0f1a17bd; display:grid; place-items:center; z-index:3; overflow:auto}
+.arcade {position:fixed; display:none; z-index:5}
+.arcade.show {display:grid}
+.chapter-card,#crt {text-align:center; background:#1a2923; border:1px solid var(--edge); border-radius:14px; padding:12px 18px; max-width:calc(100% - 20px)}
+.chapter-card p {margin:6px 0 9px}
+.primary,#next {background:#e8bd77; color:#231f19; font-weight:700}
+#entry {display:grid; gap:6px}
+#entry input {width:100%; min-height:44px; font:inherit}
+.spark {position:absolute; width:var(--size); aspect-ratio:1; background:var(--color); clip-path:polygon(50% 0,62% 39%,100% 50%,62% 61%,50% 100%,38% 61%,0 50%,38% 39%); animation:spark .8s ease-out both}
+@keyframes spark {from{transform:translate(-50%,-50%) scale(.2)} 26%{opacity:1} to{transform:translate(var(--dx),var(--dy)) rotate(130deg) scale(.2);opacity:0}}
+.ring {position:absolute; width:44px; aspect-ratio:1; border:2px solid #ffe6a1; border-radius:50%; box-shadow:0 0 14px #ffc365,inset 0 0 10px #ffc365; animation:ring .65s ease-out both}
+@keyframes ring {from{transform:translate(-50%,-50%) scale(.4)} to{transform:translate(-50%,-50%) scale(2.5);opacity:0}}
+.reward {position:absolute; white-space:nowrap; color:#ffeda8; font:700 21px Georgia,serif; text-shadow:0 2px 4px #151610,0 0 9px #151610; animation:reward 1s ease-out both}
+@keyframes reward {from{transform:translate(-50%,-15%)} to{transform:translate(-50%,-230%);opacity:0}}
+@media (max-height:450px) and (orientation:landscape) {
+  header {padding-bottom:3px;padding-top:3px}
+  h1 {font-size:20px}
+  footer {padding-top:2px}
+  .tray-title {margin-bottom:2px}
+  .token {min-height:35px}
+}
+@media (prefers-reduced-motion: reduce) {.spark,.ring{display:none}.reward{animation:none;transform:translate(-50%,-100%)}}

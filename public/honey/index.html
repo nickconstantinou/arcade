@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#05060a">
+<title>HONEY HEIST</title>
+<script>if (location.hash !== "#play") location.replace("/?game=honeyheist");</script>
+<style>
+
+  @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; color: #fff; font-family: "PS2P", monospace; }
+  body { touch-action: none; user-select: none; -webkit-user-select: none; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; font-size: clamp(9px, 2.6vw, 14px); gap: 8px; z-index: 3; }
+  #hud .lbl { color: #ff5a5a; } #hud .hud-hi .lbl { color: #4dd2ff; }
+  #hud .val { color: #fff; }
+  #lives { display: flex; gap: 4px; align-items: center; min-width: 60px; }
+  #lives canvas { width: 20px; height: 20px; }
+  #pauseBtn { font-family: inherit; font-size: 1em; background: #111; color: #ffcc33; border: 2px solid #ffcc33; width: 40px; height: 36px; cursor: pointer; }
+  #game { position: fixed; left: 0; top: 0; display: block; }
+  #banner { position: fixed; left: 0; right: 0; text-align: center; z-index: 4; pointer-events: none; font-size: clamp(14px, 4.5vw, 24px);
+    color: #ffcc33; text-shadow: 3px 3px 0 #c0392b; }
+  #banner.pop { animation: bpop .5s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes bpop { from { transform: scale(.3); opacity: 0; } }
+  #hint { position: fixed; bottom: 10px; left: 0; right: 0; text-align: center; font-size: clamp(8px, 2.2vw, 11px); color: #777; z-index: 3; pointer-events: none; }
+
+  .arcade { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.82); padding: 12px; }
+  .arcade.show { display: flex; }
+  .crt { font-family: "PS2P", monospace; color: #fff; text-align: center; width: min(580px, 100%); max-height: 100%; overflow: auto;
+    padding: 16px 12px; border: 4px solid #e0892b; border-radius: 14px; background: #05060a; position: relative;
+    box-shadow: 0 0 30px rgba(224,137,43,.45), inset 0 0 60px rgba(0,0,0,.9); font-size: clamp(9px, 2.7vw, 14px); line-height: 1.9; touch-action: pan-y; }
+  .crt::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 10px;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+  .logo { font-size: clamp(17px, 6vw, 30px); color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 14px rgba(255,200,50,.6); margin: 4px 0 4px; letter-spacing: 2px; font-weight: normal; }
+  .tag { color: #5dff8f; margin-bottom: 8px; }
+  .crt h2 { font-size: 1.1em; color: #3cf; margin: 10px 0 6px; font-weight: normal; }
+  table.hs { margin: 0 auto; border-collapse: collapse; }
+  table.hs td { padding: 1px 8px; white-space: pre; }
+  table.hs td.r { text-align: right; }
+  .c0 { color: #ff5a5a } .c1 { color: #ffa64d } .c2 { color: #ffee4d } .c3 { color: #5dff8f } .c4 { color: #4dd2ff } .c5 { color: #c77dff }
+  .hi, .blink { animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .amsg { min-height: 1em; margin: 4px 0; }
+  .amsg b { color: #ffcc33; font-weight: normal; }
+  .foot { color: #888; margin-top: 8px; font-size: .85em; }
+  .abtn { font-family: inherit; font-size: 1em; background: #111; color: #fff; border: 3px solid #fff; padding: 10px 12px; margin: 6px 3px; cursor: pointer; }
+  .abtn.primary { border-color: #ffcc33; color: #ffcc33; }
+  .abtn.start { display: block; margin: 8px auto 4px; font-size: 1.5em; padding: 14px 34px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 22px #ffcc33; } }
+  .entry .yellow { color: #ffcc33; }
+  .entry input { font-family: inherit; font-size: 17px; width: 12ch; text-align: center; background: #000; color: #ffcc33;
+    border: none; border-bottom: 3px solid #ffcc33; outline: none; padding: 6px; margin: 6px 0; text-transform: uppercase; }
+  .howto { color: #aaa; font-size: .85em; margin: 6px 0; }
+
+  #hud .bonus .lbl { color: #ffcc33; }
+  #pad { position: fixed; left: 0; right: 0; bottom: 0; display: none; justify-content: space-between; align-items: flex-end;
+    padding: 10px 14px max(14px, env(safe-area-inset-bottom)); z-index: 5; pointer-events: none; }
+  body.touch #pad { display: flex; }
+  body.touch #hint { display: none; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(2, 58px); gap: 6px; pointer-events: auto; }
+  .pbtn { font-family: "PS2P", monospace; font-size: 20px; color: #fff; background: rgba(255,255,255,.08); border: 3px solid rgba(255,255,255,.35);
+    border-radius: 14px; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; }
+  .pbtn.on { background: rgba(255,204,51,.35); border-color: #ffcc33; }
+  .pbtn.up { grid-column: 2; grid-row: 1; } .pbtn.left { grid-column: 1; grid-row: 2; }
+  .pbtn.down { grid-column: 2; grid-row: 2; } .pbtn.right { grid-column: 3; grid-row: 2; }
+  .pbtn.jump { width: 92px; height: 92px; border-radius: 50%; font-size: 13px; pointer-events: auto; border-color: #ffcc33; color: #ffcc33; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #pad { padding: 6px 10px; }
+    .dpad { grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(2, 50px); }
+    .pbtn.jump { width: 80px; height: 80px; }
+  }
+</style>
+<link rel="manifest" href="/honey/app.webmanifest">
+<link rel="apple-touch-icon" href="/honey/app-192.png">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<div id="hud">
+  <div><span class="lbl">SCORE</span><br><span class="val" id="score">000000</span></div>
+  <div class="hud-hi"><span class="lbl">HIGH</span><br><span class="val" id="hiscore">000000</span></div>
+  <div><span class="lbl">LEVEL</span><br><span class="val" id="level">1</span></div>
+  <div class="bonus"><span class="lbl">BONUS</span><br><span class="val" id="bonus">1500</span></div>
+  <div id="lives"></div>
+  <button id="pauseBtn" aria-label="Pause">II</button>
+</div>
+<canvas id="game"></canvas>
+<div id="banner"></div>
+<div id="hint">ARROWS / WASD TO MOVE &amp; CLIMB &middot; SPACE TO JUMP</div>
+<div id="pad">
+  <div class="dpad">
+    <div class="pbtn up" data-k="up">&#9650;</div>
+    <div class="pbtn left" data-k="left">&#9664;</div>
+    <div class="pbtn down" data-k="down">&#9660;</div>
+    <div class="pbtn right" data-k="right">&#9654;</div>
+  </div>
+  <div class="pbtn jump" data-k="jump">JUMP</div>
+</div>
+
+<div class="arcade" id="arcade">
+  <div class="crt" id="crt">
+    <h1 class="logo" id="logo">HONEY HEIST</h1>
+    <div class="amsg" id="arcadeMsg"></div>
+    <div class="entry" id="entry" hidden>
+      <div class="blink yellow">NEW HIGH SCORE!</div>
+      <div id="entryInfo"></div>
+      <div>ENTER YOUR NAME</div>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><br>
+      <button class="abtn primary" id="entrySave">SAVE</button><button class="abtn" id="entrySkip">SKIP</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+
+<script type="module">
+import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { music } from "../music.js";
+const $ = id => document.getElementById(id);
+const GAME_ID = "honeyheist";
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+if (TOUCH) document.body.classList.add("touch");
+
+/* ================= levels =================
+   Built from a spec so every ladder joins two platforms.
+   p: platforms [row, fromCol, toCol]   l: ladders [col, topRow, bottomRow]
+   h: honey jars [col, platformRow]     b: berries [col, platformRow]
+   e: beetles [col, platformRow]        s: start [col, row]   lift: shaft column (2 wide)   */
+const COLS = 28, ROWS = 20;
+const SPECS = [
+  { name: "THE MEADOW",
+    p: [[19,0,27],[15,2,12],[15,15,25],[11,0,9],[11,12,27],[7,3,14],[7,17,24],[3,6,21]],
+    l: [[4,15,19],[20,15,19],[7,11,15],[22,11,15],[8,7,11],[19,7,11],[12,3,7],[18,3,7]],
+    h: [[1,19],[26,19],[3,15],[24,15],[1,11],[26,11],[5,7],[22,7],[8,3],[20,3]],
+    b: [[14,19],[9,11],[15,3]], e: [[14,11],[11,15]], s: [3,19] },
+  { name: "LADDER LANE",
+    p: [[19,0,27],[15,0,8],[15,11,16],[15,19,27],[11,3,24],[7,0,10],[7,14,27],[3,4,23]],
+    l: [[2,15,19],[13,15,19],[25,15,19],[5,11,15],[14,11,15],[21,11,15],[8,7,11],[18,7,11],[6,3,7],[20,3,7]],
+    h: [[0,19],[27,19],[1,15],[15,15],[26,15],[4,11],[23,11],[1,7],[26,7],[5,3],[22,3],[13,3]],
+    b: [[10,19],[12,11],[16,7]], e: [[20,19],[10,11],[22,7]], s: [4,19] },
+  { name: "THE BIG LIFT",
+    p: [[19,0,11],[19,16,27],[15,0,10],[15,17,27],[11,2,11],[11,16,25],[7,0,10],[7,17,27],[3,3,11],[3,16,24]],
+    l: [[4,15,19],[8,11,15],[3,7,11],[6,3,7],[24,15,19],[19,11,15],[23,7,11],[20,3,7]],
+    h: [[1,19],[26,19],[9,15],[18,15],[3,11],[24,11],[1,7],[26,7],[4,3],[23,3],[10,3],[17,3]],
+    b: [[7,19],[21,11]], e: [[9,7],[18,19],[22,15]], s: [2,19], lift: 13 },
+];
+const LEVELS = [...SPECS, ...SPECS.map(s => ({ ...s, mirror: true, name: s.name + " II", hornet: true }))];
+
+function buildLevel(n) {
+  const sp = LEVELS[(n - 1) % LEVELS.length];
+  const m = c => sp.mirror ? COLS - 1 - c : c;
+  const grid = Array.from({ length: ROWS }, () => new Array(COLS).fill(" "));
+  for (const [r, a, b] of sp.p) for (let c = Math.min(m(a), m(b)); c <= Math.max(m(a), m(b)); c++) grid[r][c] = "=";
+  for (const [c0, top, bot] of sp.l) { const c = m(c0); grid[top][c] = "#"; for (let r = top + 1; r < bot; r++) grid[r][c] = "H"; }
+  const lift = sp.lift != null ? (sp.mirror ? COLS - 2 - sp.lift : sp.lift) : null;
+  return {
+    name: sp.name, grid, lift, hornet: !!sp.hornet || n > LEVELS.length,
+    honey: sp.h.map(([c, r]) => ({ c: m(c), r: r - 1 })),
+    berries: sp.b.map(([c, r]) => ({ c: m(c), r: r - 1 })),
+    beetles: sp.e.map(([c, r]) => ({ c: m(c), r })),
+    start: { c: m(sp.s[0]), r: sp.s[1] },
+  };
+}
+
+/* ================= geometry helpers ================= */
+let L;            // current level
+let segs = [];    // ladder segments per column: feet range [top, bot]
+const cell = (c, r) => (r < 0 || r >= ROWS || c < 0 || c >= COLS) ? " " : L.grid[r][c];
+const standable = (c, r) => "=#".includes(cell(c, r));
+const climbable = (c, r) => "H#".includes(cell(c, r));
+function computeSegs() {
+  segs = Array.from({ length: COLS }, () => []);
+  for (let c = 0; c < COLS; c++) {
+    let r = 0;
+    while (r < ROWS) {
+      if (climbable(c, r)) { const a = r; while (r < ROWS && climbable(c, r)) r++; segs[c].push({ top: a, bot: r, col: c }); }
+      else r++;
+    }
+  }
+}
+const EPS = 0.02;
+function ladderAt(x, y, dir) {          // dir -1: want to go up, +1: down
+  const c = Math.floor(x);
+  if (c < 0 || c >= COLS || Math.abs(x - (c + 0.5)) > 0.42) return null;
+  return segs[c].find(s => dir < 0 ? (y > s.top + EPS && y <= s.bot + EPS) : (y >= s.top - EPS && y < s.bot - EPS)) || null;
+}
+function platformUnder(x, r) { return standable(Math.floor(x - 0.24), r) || standable(Math.floor(x + 0.24), r); }
+
+/* ================= canvas ================= */
+const cv = $("game"), ctx = cv.getContext("2d");
+let T = 20, DPR = 1, bgLayer = null;
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  const top = $("hud").getBoundingClientRect().bottom + 4;
+  let bottom = innerHeight - 26, left = 4, right = innerWidth - 4;
+  if (TOUCH) {
+    const land = innerWidth > innerHeight;
+    if (land) { left = 200; right = innerWidth - 110; bottom = innerHeight - 6; }
+    else bottom = innerHeight - 160;
+  }
+  T = Math.max(8, Math.floor(Math.min((right - left) / COLS, (bottom - top) / ROWS)));
+  const w = T * COLS, h = T * ROWS;
+  const ox = Math.floor(left + (right - left - w) / 2), oy = Math.floor(top + (bottom - top - h) / 2);
+  Object.assign(cv.style, { left: ox + "px", top: oy + "px", width: w + "px", height: h + "px" });
+  cv.width = w * DPR; cv.height = h * DPR;
+  $("banner").style.top = (oy + h * 0.42) + "px";
+  buildBg();
+}
+addEventListener("resize", resize);
+
+function buildBg() {
+  if (!L) return;
+  bgLayer = document.createElement("canvas"); bgLayer.width = cv.width; bgLayer.height = cv.height;
+  const g = bgLayer.getContext("2d"); g.scale(DPR, DPR);
+  const w = COLS * T, h = ROWS * T;
+  const hue = [[ "#0b1d3a", "#2a3f6b" ], [ "#2a0f2f", "#6b2f4f" ], [ "#0b2a24", "#2f6b55" ]][(level - 1) % 3];
+  const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, hue[0]); sky.addColorStop(1, hue[1]);
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  // stars + distant hills
+  const rnd = mulberry(level * 99);
+  g.fillStyle = "#ffffff55"; for (let i = 0; i < 60; i++) g.fillRect(rnd() * w, rnd() * h * 0.6, 1.5, 1.5);
+  g.fillStyle = "#00000033"; g.beginPath(); g.moveTo(0, h);
+  for (let x = 0; x <= w; x += T) g.lineTo(x, h * 0.72 + Math.sin(x / (T * 3)) * T * 1.2);
+  g.lineTo(w, h); g.fill();
+  // lift shaft
+  if (L.lift != null) {
+    g.fillStyle = "#00000044"; g.fillRect(L.lift * T, 0, 2 * T, h);
+    g.strokeStyle = "#8899aa66"; g.lineWidth = 2;
+    for (const dx of [0.15, 1.85]) { g.beginPath(); g.moveTo((L.lift + dx) * T, 0); g.lineTo((L.lift + dx) * T, h); g.stroke(); }
+    // crusher at the top of the shaft: don't ride the lift all the way up!
+    g.fillStyle = "#555e68"; g.fillRect((L.lift - 0.3) * T, 0, 2.6 * T, T * 0.35);
+    g.fillStyle = "#d9dee4";
+    for (let i = 0; i < 6; i++) { const x0 = (L.lift - 0.2 + i * 0.4) * T; g.beginPath(); g.moveTo(x0, T * 0.35); g.lineTo(x0 + T * 0.2, T * 0.75); g.lineTo(x0 + T * 0.4, T * 0.35); g.fill(); }
+    g.fillStyle = "#ffcc33"; for (let i = 0; i < 4; i++) g.fillRect((L.lift - 0.3 + i * 0.7) * T, T * 0.05, T * 0.35, T * 0.1);
+  }
+  // ladders
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (!climbable(c, r)) continue;
+    const x = c * T, y = r * T;
+    g.fillStyle = "#c58b4a";
+    g.fillRect(x + T * 0.18, y, T * 0.12, T); g.fillRect(x + T * 0.7, y, T * 0.12, T);
+    g.fillStyle = "#e0a865";
+    for (const k of [0.2, 0.7]) g.fillRect(x + T * 0.18, y + T * k, T * 0.64, T * 0.1);
+  }
+  // platforms: grassy top, soil below
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
+    if (!standable(c, r)) continue;
+    const x = c * T, y = r * T;
+    g.fillStyle = "#6b4423"; g.fillRect(x, y, T, T * 0.55);
+    g.fillStyle = "#4e2f16"; g.fillRect(x, y + T * 0.38, T, T * 0.17);
+    g.fillStyle = "#4fbf3a"; g.fillRect(x, y, T, T * 0.18);
+    g.fillStyle = "#7be05f"; g.fillRect(x + T * ((c * 37) % 7) / 8, y - T * 0.06, T * 0.08, T * 0.12);
+    if (cell(c, r) === "#") { // ladder hole through the platform
+      g.fillStyle = "#c58b4a"; g.fillRect(x + T * 0.18, y, T * 0.12, T * 0.55); g.fillRect(x + T * 0.7, y, T * 0.12, T * 0.55);
+    }
+  }
+  // the hornet's nest (only on hornet levels)
+  if (L.hornet) drawNest(g, 1.2 * T, 1.3 * T, T);
+}
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function drawNest(g, x, y, s) {
+  g.fillStyle = "#a07a3a"; g.beginPath(); g.ellipse(x, y, s * 0.8, s * 1.0, 0, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = "#6b4f22"; g.lineWidth = 2;
+  for (let i = -2; i <= 2; i++) { g.beginPath(); g.ellipse(x, y + i * s * 0.3, s * 0.78 * Math.cos(i * 0.4), s * 0.08, 0, 0, Math.PI * 2); g.stroke(); }
+  g.fillStyle = "#1a1208"; g.beginPath(); g.arc(x, y + s * 0.45, s * 0.18, 0, Math.PI * 2); g.fill();
+}
+
+/* ================= sound fx ================= */
+let actx = null, muted = localStorage.getItem("hh-muted") === "1";
+function beep(freq, dur = 0.06, type = "square", vol = 0.05, slide = 0) {
+  if (muted) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), gn = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch {}
+}
+const sfx = {
+  jump: () => beep(300, 0.15, "square", 0.04, 500),
+  honey: () => { beep(880, 0.07, "square", 0.05); setTimeout(() => beep(1320, 0.09, "square", 0.05), 60); },
+  berry: () => beep(660, 0.12, "triangle", 0.06, 300),
+  land: () => beep(120, 0.05, "triangle", 0.05),
+  die: () => beep(700, 0.9, "sawtooth", 0.06, -620),
+  life: () => { [784, 988, 1175].forEach((f, i) => setTimeout(() => beep(f, 0.09, "square", 0.05), i * 90)); },
+  buzz: () => beep(110, 0.4, "sawtooth", 0.04, 40),
+};
+
+/* ================= state ================= */
+let level = 1, score = 0, lives = 3, hiscore = 0, extraGiven = false;
+let player, beetles = [], lifts = [], hornet = null, honey = [], berries = [];
+let state = "title";   // title | ready | play | dying | clear | over | paused
+let stateT = 0, bonus = 1500, bonusTick = 0, freezeT = 0, popups = [];
+const input = { left: false, right: false, up: false, down: false, jump: false, jumpPressed: false };
+
+function speeds() {
+  const k = level - 1;
+  return { walk: 5, climb: 4, jumpV: 11.2, grav: 38, beetle: Math.min(2.2 + k * 0.3, 4.4), hornet: Math.min(1.7 + Math.max(0, level - 4) * 0.25, 3.6) };
+}
+function loadLevel() {
+  L = buildLevel(level); computeSegs();
+  honey = L.honey.map(h => ({ ...h })); berries = L.berries.map(b => ({ ...b }));
+  buildBg();
+}
+function resetActors() {
+  const s = L.start;
+  player = { x: s.c + 0.5, y: s.r, vx: 0, vy: 0, mode: "ground", face: 1, seg: null, anim: 0, lift: null, fallFrom: s.r };
+  const sp = speeds();
+  beetles = L.beetles.map((b, i) => ({ x: b.c + 0.5, y: b.r, dir: i % 2 ? -1 : 1, mode: "walk", seg: null, cdir: 0, lastCol: -1, eatT: 0, anim: Math.random() * 6, speed: sp.beetle }));
+  lifts = L.lift == null ? [] : [0, 1, 2].map(i => ({ x: L.lift, y: 3 + i * 6.7 }));
+  hornet = L.hornet ? { x: 1.2, y: 1.3, vx: 0, vy: 0, wake: 4, anim: 0 } : null;
+  bonus = Math.max(900, 1500 - (level - 1) * 50); bonusTick = 0; freezeT = 0;
+}
+function startGame() {
+  level = 1; score = 0; lives = 3; extraGiven = false;
+  loadLevel(); resetActors(); setState("ready"); updateHud();
+}
+function setState(s) {
+  state = s; stateT = 0;
+  const b = $("banner");
+  const text = { ready: `LEVEL ${level}  ${L ? L.name : ""}`, clear: "ALL THE HONEY!", over: "GAME OVER", paused: "PAUSED" }[s] || "";
+  b.textContent = text; b.classList.remove("pop"); void b.offsetWidth; if (text) b.classList.add("pop");
+  b.style.color = s === "over" ? "#ff5a5a" : "#ffcc33";
+}
+function addScore(n) {
+  score += n;
+  if (!extraGiven && score >= 10000) { extraGiven = true; lives++; sfx.life(); }
+  if (score > hiscore) hiscore = score;
+}
+
+/* ================= player physics ================= */
+function supported(p) {
+  if (p.lift) return true;
+  return Math.abs(p.y - Math.round(p.y)) < EPS && platformUnder(p.x, Math.round(p.y));
+}
+function liftUnder(x, prevY, y) {
+  return lifts.find(l => x + 0.24 > l.x && x - 0.24 < l.x + 2 && prevY <= l.y + 0.06 && y >= l.y - 0.02);
+}
+function updatePlayer(dt) {
+  const P = player, sp = speeds();
+  const h = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const jump = input.jumpPressed; input.jumpPressed = false;
+
+  if (P.mode === "climb") {
+    const v = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+    P.y = Math.min(P.seg.bot, Math.max(P.seg.top, P.y + v * sp.climb * dt));
+    if (v) P.anim += dt * 8;
+    if (h) {
+      const ry = Math.round(P.y);
+      if (Math.abs(P.y - ry) < 0.25 && (platformUnder(P.x + h * 0.6, ry) || platformUnder(P.x, ry))) { P.y = ry; P.mode = "ground"; P.face = h; }
+    }
+    return;
+  }
+  if (P.mode === "ground") {
+    if (input.up && !h) { const s = ladderAt(P.x, P.y, -1); if (s) { P.mode = "climb"; P.seg = s; P.x = s.col + 0.5; P.lift = null; return; } }
+    if (input.down && !h) { const s = ladderAt(P.x, P.y, 1); if (s) { P.mode = "climb"; P.seg = s; P.x = s.col + 0.5; P.lift = null; return; } }
+    P.vx = h * sp.walk; if (h) { P.face = h; P.anim += dt * 10; }
+    P.x = Math.min(COLS - 0.3, Math.max(0.3, P.x + P.vx * dt));
+    if (P.lift) {
+      const l = P.lift;
+      if (P.x + 0.24 < l.x || P.x - 0.24 > l.x + 2) P.lift = null; else P.y = l.y;
+    }
+    if (jump) { P.mode = "air"; P.vy = -sp.jumpV; P.lift = null; P.fallFrom = P.y; sfx.jump(); return; }
+    if (!supported(P)) { P.mode = "air"; P.vy = 0; P.vx = 0; P.fallFrom = P.y; }
+    return;
+  }
+  // in the air: no steering (a committed jump), but you can grab a ladder
+  if (input.up || input.down) {
+    const s = ladderAt(P.x, P.y, input.up ? -1 : 1);
+    if (s && P.y > s.top && P.y < s.bot) { P.mode = "climb"; P.seg = s; P.x = s.col + 0.5; P.vy = 0; return; }
+  }
+  const prevY = P.y;
+  P.vy = Math.min(P.vy + sp.grav * dt, 16);
+  P.y += P.vy * dt;
+  P.x += P.vx * dt;
+  if (P.x < 0.3 || P.x > COLS - 0.3) { P.x = Math.min(COLS - 0.3, Math.max(0.3, P.x)); P.vx = -P.vx * 0.3; }
+  if (P.vy > 0) {
+    const l = liftUnder(P.x, prevY, P.y);
+    if (l) { P.y = l.y; P.mode = "ground"; P.lift = l; P.vy = 0; sfx.land(); return; }
+    for (let k = Math.ceil(prevY - EPS); k <= Math.floor(P.y + EPS); k++) {
+      if (k >= prevY - EPS && platformUnder(P.x, k)) {
+        P.y = k; P.vy = 0; P.mode = "ground"; P.vx = 0; sfx.land();
+        if (k - P.fallFrom > 6.5) die();           // a long drop hurts
+        return;
+      }
+    }
+  }
+  if (P.y > ROWS + 1) die();
+}
+
+/* ================= enemies ================= */
+function updateBeetle(b, dt) {
+  b.anim += dt * 10;
+  if (b.eatT > 0) { b.eatT -= dt; return; }
+  if (b.mode === "climb") {
+    b.y += b.cdir * b.speed * 0.8 * dt;
+    if (b.y <= b.seg.top || b.y >= b.seg.bot) {
+      b.y = Math.min(b.seg.bot, Math.max(b.seg.top, b.y)); b.y = Math.round(b.y);
+      b.mode = "walk"; b.dir = Math.random() < 0.5 ? -1 : 1;
+      if (!platformUnder(b.x + b.dir * 0.6, b.y)) b.dir = -b.dir;
+    }
+    return;
+  }
+  const prevCol = Math.floor(b.x);
+  b.x += b.dir * b.speed * dt;
+  const c = Math.floor(b.x);
+  // at a ladder: sometimes take it
+  if (Math.abs(b.x - (c + 0.5)) < 0.12 && c !== b.lastCol) {
+    b.lastCol = c;
+    const up = ladderAt(b.x, b.y, -1), down = ladderAt(b.x, b.y, 1);
+    const opts = [up && ["up", up], down && ["down", down]].filter(Boolean);
+    if (opts.length && Math.random() < 0.45) {
+      const [d, s] = opts[Math.floor(Math.random() * opts.length)];
+      b.mode = "climb"; b.seg = s; b.cdir = d === "up" ? -1 : 1; b.x = c + 0.5; return;
+    }
+  }
+  if (!platformUnder(b.x + b.dir * 0.35, b.y) || b.x < 0.4 || b.x > COLS - 0.4) { b.dir = -b.dir; b.x += b.dir * 0.05; b.lastCol = -1; }
+  // beetles stop to munch berries
+  for (let i = berries.length - 1; i >= 0; i--) {
+    const f = berries[i];
+    if (Math.abs(b.x - (f.c + 0.5)) < 0.4 && Math.round(b.y) === f.r + 1) { berries.splice(i, 1); b.eatT = 1.6; }
+  }
+}
+function updateHornet(h, dt) {
+  h.anim += dt * 30;
+  if (h.wake > 0) { h.wake -= dt; if (h.wake <= 0) sfx.buzz(); return; }
+  const tx = player.x - h.x, ty = (player.y - 0.5) - h.y, d = Math.hypot(tx, ty) || 1, sp = speeds().hornet;
+  h.vx += (tx / d * sp - h.vx) * dt * 1.4; h.vy += (ty / d * sp - h.vy) * dt * 1.4;
+  h.x += h.vx * dt; h.y += h.vy * dt;
+}
+
+/* ================= update ================= */
+function update(dt) {
+  stateT += dt;
+  if (state === "ready") { if (stateT > 1.8) setState("play"); return; }
+  if (state === "dying") { player.vy += 30 * dt; player.y += player.vy * dt; if (stateT > 1.6) afterDeath(); return; }
+  if (state === "clear") {
+    // count the time bonus into the score
+    if (bonus > 0) { const n = Math.min(bonus, Math.ceil(dt * 900 / 10) * 10); bonus -= n; addScore(n); updateHud(); }
+    else if (stateT > 2.2) nextLevel();
+    return;
+  }
+  if (state !== "play") return;
+
+  for (const l of lifts) { l.y -= 2 * dt; if (l.y < 0.5) l.y = ROWS + 0.5; }
+  updatePlayer(dt);
+  if (state !== "play") return;
+  if (player.lift && player.y < 1.1) { die(); return; }   // squashed at the top of the lift shaft
+
+  // collect
+  const P = player;
+  for (let i = honey.length - 1; i >= 0; i--) {
+    const j = honey[i];
+    if (Math.abs(P.x - (j.c + 0.5)) < 0.6 && P.y > j.r + 0.1 && P.y - 0.9 < j.r + 1) {
+      honey.splice(i, 1); addScore(100 + (level - 1) * 10); sfx.honey();
+      popups.push({ x: j.c + 0.5, y: j.r, text: String(100 + (level - 1) * 10), t: 0, color: "#ffcc33" });
+    }
+  }
+  for (let i = berries.length - 1; i >= 0; i--) {
+    const f = berries[i];
+    if (Math.abs(P.x - (f.c + 0.5)) < 0.6 && P.y > f.r + 0.1 && P.y - 0.9 < f.r + 1) {
+      berries.splice(i, 1); addScore(50); freezeT = 4; sfx.berry();
+      popups.push({ x: f.c + 0.5, y: f.r, text: "50 TIME!", t: 0, color: "#ff6b8a" });
+    }
+  }
+  for (const b of beetles) updateBeetle(b, dt);
+  if (hornet) updateHornet(hornet, dt);
+
+  // collisions
+  for (const b of beetles) if (Math.abs(b.x - P.x) < 0.6 && Math.abs((b.y - 0.35) - (P.y - 0.45)) < 0.6) { die(); return; }
+  if (hornet && hornet.wake <= 0 && Math.hypot(hornet.x - P.x, hornet.y - (P.y - 0.5)) < 0.75) { die(); return; }
+
+  // bonus clock
+  if (freezeT > 0) freezeT -= dt;
+  else { bonusTick += dt; while (bonusTick >= 0.5) { bonusTick -= 0.5; bonus = Math.max(0, bonus - 10); } }
+  if (bonus <= 0) { die(); return; }
+
+  if (!honey.length) { setState("clear"); music.enabled ? music.jingle("clear") : sfx.honey(); }
+  for (const p of popups) p.t += dt;
+  popups = popups.filter(p => p.t < 1);
+  updateHud();
+}
+function die() { if (state !== "play") return; sfx.die(); player.vy = -9; setState("dying"); }
+function afterDeath() {
+  lives--; updateHud();
+  if (lives <= 0) { setState("over"); music.jingle("over"); setTimeout(gameOver, 1600); return; }
+  resetActors(); setState("ready");
+}
+function nextLevel() { level++; loadLevel(); resetActors(); setState("ready"); updateHud(); }
+
+/* ================= drawing ================= */
+function drawBear(g, x, y, face, mode, anim, s = T) {
+  // x centre, y feet (pixels)
+  g.save(); g.translate(x, y);
+  if (mode !== "climb") g.scale(face, 1);
+  const bob = mode === "ground" ? Math.abs(Math.sin(anim)) * s * 0.04 : 0;
+  const leg = mode === "ground" ? Math.sin(anim) * s * 0.12 : mode === "climb" ? Math.sin(anim) * s * 0.1 : s * 0.08;
+  g.fillStyle = "#5a3315";
+  g.fillRect(-s * 0.2 + leg, -s * 0.25, s * 0.15, s * 0.25); g.fillRect(s * 0.05 - leg, -s * 0.25, s * 0.15, s * 0.25);
+  g.fillStyle = "#8b5a2b";
+  g.beginPath(); g.ellipse(0, -s * 0.42 - bob, s * 0.27, s * 0.25, 0, 0, Math.PI * 2); g.fill();        // body
+  g.fillStyle = "#d9a066"; g.beginPath(); g.ellipse(s * 0.04, -s * 0.38 - bob, s * 0.14, s * 0.15, 0, 0, Math.PI * 2); g.fill(); // tummy
+  // arms
+  g.strokeStyle = "#8b5a2b"; g.lineWidth = s * 0.11; g.lineCap = "round";
+  const arm = mode === "climb" ? -s * 0.35 + leg : mode === "air" ? -s * 0.3 : s * 0.05 - leg * 0.5;
+  g.beginPath(); g.moveTo(s * 0.15, -s * 0.5 - bob); g.lineTo(s * 0.3, -s * 0.5 + arm * 0.6 - bob); g.stroke();
+  // head
+  const hy = -s * 0.78 - bob;
+  g.fillStyle = "#8b5a2b";
+  g.beginPath(); g.arc(-s * 0.15, hy - s * 0.16, s * 0.08, 0, Math.PI * 2); g.arc(s * 0.15, hy - s * 0.16, s * 0.08, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.arc(0, hy, s * 0.22, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#d9a066"; g.beginPath(); g.ellipse(s * 0.1, hy + s * 0.05, s * 0.1, s * 0.08, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#111"; g.beginPath(); g.arc(s * 0.17, hy + s * 0.02, s * 0.04, 0, Math.PI * 2); g.fill();     // nose
+  if (mode !== "climb") { g.beginPath(); g.arc(s * 0.06, hy - s * 0.06, s * 0.035, 0, Math.PI * 2); g.fill(); }
+  else { g.beginPath(); g.arc(-s * 0.07, hy - s * 0.05, s * 0.03, 0, Math.PI * 2); g.arc(s * 0.07, hy - s * 0.05, s * 0.03, 0, Math.PI * 2); g.fill(); }
+  // explorer's bandana
+  g.fillStyle = "#e23b3b"; g.fillRect(-s * 0.21, hy - s * 0.13, s * 0.42, s * 0.07);
+  g.restore();
+}
+function drawBeetle(g, b) {
+  const x = b.x * T, y = b.y * T, s = T;
+  g.save(); g.translate(x, y); g.scale(b.mode === "climb" ? 1 : b.dir, 1);
+  g.strokeStyle = "#111"; g.lineWidth = Math.max(1, s * 0.05);
+  for (let i = -1; i <= 1; i++) { const k = Math.sin(b.anim + i * 2) * s * 0.06; g.beginPath(); g.moveTo(i * s * 0.15, -s * 0.15); g.lineTo(i * s * 0.2 + k, 0); g.stroke(); }
+  g.fillStyle = "#1fb5a0"; g.beginPath(); g.ellipse(0, -s * 0.3, s * 0.32, s * 0.24, 0, Math.PI, 0); g.fill();
+  g.fillStyle = "#0e7a6b"; g.fillRect(-s * 0.32, -s * 0.31, s * 0.64, s * 0.12);
+  g.strokeStyle = "#0b5f53"; g.beginPath(); g.moveTo(0, -s * 0.54); g.lineTo(0, -s * 0.3); g.stroke();
+  g.fillStyle = "#ffffff99"; g.beginPath(); g.ellipse(-s * 0.1, -s * 0.44, s * 0.07, s * 0.04, -0.4, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#111"; g.beginPath(); g.arc(s * 0.33, -s * 0.28, s * 0.1, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(s * 0.36, -s * 0.31, s * 0.04, 0, Math.PI * 2); g.fill();
+  if (b.eatT > 0) { g.fillStyle = "#ff6b8a"; g.beginPath(); g.arc(s * 0.45, -s * 0.2, s * 0.06 * (1 + Math.sin(b.anim * 3) * 0.3), 0, 7); g.fill(); }
+  g.restore();
+}
+function drawHornet(g, h) {
+  const x = h.x * T, y = h.y * T, s = T * 1.5;
+  g.save(); g.translate(x, y); g.scale(h.vx < 0 ? -1 : 1, 1);
+  const flap = Math.sin(h.anim) * 0.5;
+  g.fillStyle = "#e8f4ffaa";
+  g.beginPath(); g.ellipse(-s * 0.05, -s * 0.3, s * 0.25, s * 0.12, -0.6 + flap, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(s * 0.08, -s * 0.28, s * 0.22, s * 0.1, -0.9 - flap, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#ffbe0b"; g.beginPath(); g.ellipse(-s * 0.15, 0, s * 0.3, s * 0.18, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#111"; for (const k of [-0.3, -0.12, 0.04]) g.fillRect(s * k - s * 0.04, -s * 0.17, s * 0.08, s * 0.34);
+  g.beginPath(); g.moveTo(-s * 0.45, 0); g.lineTo(-s * 0.6, s * 0.06); g.lineTo(-s * 0.44, s * 0.08); g.fill();  // stinger
+  g.fillStyle = "#ffbe0b"; g.beginPath(); g.arc(s * 0.22, -s * 0.02, s * 0.14, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#c00"; g.beginPath(); g.arc(s * 0.27, -s * 0.06, s * 0.05, 0, Math.PI * 2); g.fill();          // angry eye
+  g.strokeStyle = "#111"; g.lineWidth = s * 0.03; g.beginPath(); g.moveTo(s * 0.18, -s * 0.14); g.lineTo(s * 0.32, -s * 0.1); g.stroke();
+  g.restore();
+}
+function drawJar(g, c, r, t) {
+  const x = (c + 0.5) * T, y = (r + 1) * T, s = T, wob = Math.sin(t * 3 + c) * s * 0.03;
+  g.fillStyle = "#ffb20f"; g.beginPath(); g.roundRect(x - s * 0.28, y - s * 0.62 + wob, s * 0.56, s * 0.58, s * 0.14); g.fill();
+  g.fillStyle = "#fff3"; g.fillRect(x - s * 0.18, y - s * 0.55 + wob, s * 0.08, s * 0.4);
+  g.fillStyle = "#b5651d"; g.fillRect(x - s * 0.3, y - s * 0.72 + wob, s * 0.6, s * 0.14);
+  g.fillStyle = "#fff8"; g.fillRect(x - s * 0.15, y - s * 0.4 + wob, s * 0.3, s * 0.14);
+}
+function drawBerry(g, c, r, t) {
+  const x = (c + 0.5) * T, y = (r + 1) * T - T * 0.25;
+  g.fillStyle = "#4fbf3a"; g.fillRect(x - 1, y - T * 0.35, 2, T * 0.15);
+  g.fillStyle = "#e0245e";
+  for (const [dx, dy] of [[-0.12, 0], [0.12, 0], [0, -0.14], [0, 0.1]]) { g.beginPath(); g.arc(x + dx * T, y + dy * T, T * 0.11, 0, 7); g.fill(); }
+}
+function draw(t) {
+  const g = ctx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (bgLayer) g.drawImage(bgLayer, 0, 0); else { g.fillStyle = "#000"; g.fillRect(0, 0, cv.width, cv.height); }
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!L) return;
+  for (const l of lifts) {
+    g.fillStyle = "#9aa7b4"; g.fillRect(l.x * T + 2, l.y * T, 2 * T - 4, T * 0.25);
+    g.fillStyle = "#5c6773"; g.fillRect(l.x * T + 2, l.y * T + T * 0.25, 2 * T - 4, T * 0.08);
+  }
+  for (const j of honey) drawJar(g, j.c, j.r, t);
+  for (const f of berries) drawBerry(g, f.c, f.r, t);
+  for (const b of beetles) drawBeetle(g, b);
+  if (player && state !== "title") {
+    if (state === "dying") { g.save(); g.translate(player.x * T, player.y * T - T * 0.4); g.rotate(stateT * 8); drawBear(g, 0, T * 0.4, 1, "air", 0); g.restore(); }
+    else drawBear(g, player.x * T, player.y * T, player.face, player.mode, player.anim);
+  }
+  if (hornet) {
+    if (hornet.wake > 0 && state === "play") { g.fillStyle = "#ffcc33"; g.font = `${T * 0.5}px PS2P, monospace`; g.fillText("z", (hornet.x + 0.7) * T, (hornet.y - 0.6 - (t % 1) * 0.4) * T); }
+    drawHornet(g, hornet);
+  }
+  g.font = `${Math.max(8, T * 0.45)}px PS2P, monospace`; g.textAlign = "center";
+  for (const p of popups) { g.fillStyle = p.color; g.globalAlpha = 1 - p.t; g.fillText(p.text, p.x * T, (p.y - p.t) * T); }
+  g.globalAlpha = 1; g.textAlign = "left";
+  if (freezeT > 0 && state === "play") { g.fillStyle = "#ff6b8a"; g.font = `${Math.max(8, T * 0.5)}px PS2P, monospace`; g.fillText("CLOCK STOPPED", T * 0.4, T * 0.9); }
+}
+
+/* ================= HUD ================= */
+const pad = n => String(n).padStart(6, "0");
+let lastLives = -1;
+function updateHud() {
+  $("score").textContent = pad(score);
+  $("hiscore").textContent = pad(Math.max(hiscore, score));
+  $("level").textContent = level;
+  $("bonus").textContent = String(bonus).padStart(4, "0");
+  $("bonus").style.color = bonus <= 300 && state === "play" ? "#ff5a5a" : "#fff";
+  const shown = Math.max(0, lives - 1);
+  if (shown !== lastLives) {
+    lastLives = shown;
+    const box = $("lives"); box.innerHTML = "";
+    for (let i = 0; i < Math.min(shown, 5); i++) {
+      const c = document.createElement("canvas"); c.width = c.height = 40; box.appendChild(c);
+      drawBear(c.getContext("2d"), 20, 38, 1, "ground", 0, 34);
+    }
+  }
+}
+
+/* ================= input ================= */
+const KEYS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", a: "left", d: "right", w: "up", s: "down",
+  A: "left", D: "right", W: "up", S: "down", " ": "jump", z: "jump", Z: "jump", x: "jump", X: "jump" };
+function press(k, on) {
+  if (k === "jump" && on && !input.jump) input.jumpPressed = true;
+  input[k] = on;
+}
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if ($("arcade").classList.contains("show")) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("arcadeActions").querySelector(".primary")?.click(); }
+    return;
+  }
+  if (KEYS[e.key]) { e.preventDefault(); press(KEYS[e.key], true); }
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") togglePause();
+});
+addEventListener("keyup", e => { if (KEYS[e.key]) press(KEYS[e.key], false); });
+addEventListener("blur", () => { for (const k of ["left", "right", "up", "down", "jump"]) input[k] = false; });
+// on-screen buttons (multi-touch)
+const held = new Map();
+for (const el of document.querySelectorAll(".pbtn")) {
+  el.addEventListener("pointerdown", e => { e.preventDefault(); el.setPointerCapture(e.pointerId); held.set(e.pointerId, el); el.classList.add("on"); press(el.dataset.k, true); });
+  const up = e => { if (held.get(e.pointerId) !== el) return; held.delete(e.pointerId); el.classList.remove("on"); press(el.dataset.k, false); };
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+}
+
+let prevState = null;
+function togglePause() {
+  if (state === "paused") { state = prevState; $("banner").textContent = ""; return; }
+  if (state === "play" || state === "ready") { prevState = state; setState("paused"); showPauseMenu(); }
+}
+$("pauseBtn").onclick = togglePause;
+document.addEventListener("visibilitychange", () => { if (document.hidden && (state === "play" || state === "ready")) togglePause(); });
+
+/* ================= arcade screens ================= */
+let board = null;
+
+function showPauseMenu() {
+  showPause(GAME_ID, togglePause);
+}
+function enterName(score) {
+  return submitScore(GAME_ID, score);
+}
+async function gameOver() {
+  board = await fetchBoard(GAME_ID);
+  let id = null;
+  if (qualifies(board, score)) id = await enterName(score);
+  returnToMenu(GAME_ID, `YOU SCORED <b>${pad(score)}</b> &middot; LEVEL ${level}`, id);
+}
+
+/* ================= main loop ================= */
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  music.play(state === "title" ? "attract" : (state === "ready" || state === "play") ? (hornet && hornet.wake <= 0 ? "hornet" : "honey") : null);
+  const dt = Math.min((now - last) / 1000, 0.033); last = now;
+  try {
+    if (state !== "title" && state !== "paused") update(dt);
+    draw(now / 1000);
+  } catch (err) { console.error("frame error", err); }
+}
+
+loadLevel(); resetActors();
+resize();
+document.fonts?.ready.then(resize);
+updateHud();
+requestAnimationFrame(frame);
+if (location.hash === "#play") { history.replaceState(null, "", location.pathname); board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score; startGame(); }
+
+// a back swipe pauses the game instead of leaving the page
+guardBack(() => ["play", "ready", "dying", "clear"].includes(state), () => { if (state === "play" || state === "ready") togglePause(); });
+
+// test hooks
+window.__hh = { get state() { return state; }, get score() { return score; }, get level() { return level; }, get lives() { return lives; },
+  get player() { return player; }, get honey() { return honey; }, get beetles() { return beetles; }, get hornet() { return hornet; },
+  get lifts() { return lifts; }, get bonus() { return bonus; }, input, segs: () => segs, level_: n => { level = n; loadLevel(); resetActors(); setState("ready"); },
+  grid: () => L.grid.map(r => r.join("")), collectAll: () => { honey.length = 0; }, kill: () => die() };
+</script>
+</body>
+</html>

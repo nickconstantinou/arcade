@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arcade</title>
+<link rel="manifest" href="/arcade.webmanifest">
+<link rel="apple-touch-icon" href="/arcade-192.png">
+<meta name="theme-color" content="#07090e">
+<style>
+  @font-face { font-family: PS2P; src: url("/vendor/press-start-2p.woff2") format("woff2"); font-display: swap; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #07090e; color: white; }
+  #arcade { position: fixed; inset: 0; display: grid; place-items: center; padding: calc(60px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); grid-template-rows: minmax(0, 1fr); }
+  .crt { max-height: 100%; overflow: auto; text-align: center; font-family: PS2P, monospace;
+    border: 4px solid #e0892b; border-radius: 14px; background: #05060a; box-shadow: 0 0 30px #e0892b55; }
+  .logo { color: #ffcc33; text-shadow: 3px 3px #c0392b; font-weight: normal; }
+  h2 { color: #3cf; font-weight: normal; }
+  .hs { margin: 0 auto; border-collapse: collapse; white-space: pre; }
+  .hs td:last-child, .hs td:first-child { text-align: right; }
+  .hs td[colspan] { text-align: center; }
+  .c0 { color: #ff5a5a } .c1 { color: #ffa64d } .c2 { color: #ffee4d }
+  .c3 { color: #5dff8f } .c4 { color: #4dd2ff } .c5 { color: #c77dff }
+  .hi { background: #2c250b; }
+  #arcadeMsg { color: #ffcc33; }
+  #arcadeActions { align-content: start; padding: 4px; }
+  #play { min-height: 48px; padding: 8px 28px; font-size: clamp(15px, 5vw, 22px); border-width: 3px; }
+  #menuToggle { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left));
+    z-index: 1; width: 44px; height: 44px; font: 24px/1 system-ui, sans-serif; border-radius: 8px; color: #ffcc33; }
+  #share { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right));
+    z-index: 1; min-height: 44px; min-width: 76px; border-radius: 8px; color: #ffcc33; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #share { top: auto; bottom: calc(8px + env(safe-area-inset-bottom)); }
+    #arcade { padding-right: calc(92px + env(safe-area-inset-right)); }
+  }
+  #settings { position: fixed; inset: calc(8px + env(safe-area-inset-top)) auto auto calc(8px + env(safe-area-inset-left));
+    margin: 0; width: min(360px, calc(100% - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: auto;
+    padding: 12px; border: 2px solid #e0892b; border-radius: 12px; background: #10131a; color: white; font: 16px/1.4 system-ui, sans-serif; }
+  #settings::backdrop { background: #0009; }
+  #settings header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #settings h2 { margin: 0; font-size: 1.1rem; }
+  #settings button, #settings select, #settings summary { min-height: 44px; }
+  #settings summary { cursor: pointer; padding: 11px 0; }
+  @media (orientation: landscape) and (max-height: 500px) {
+    #arcade { padding-top: max(12px, env(safe-area-inset-top)); padding-left: calc(60px + env(safe-area-inset-left)); }
+  }
+  .abtn, select { cursor: pointer; font: inherit; color: white; background: #141822; border: 2px solid #666;
+    padding: 8px; line-height: 1.4; }
+  .abtn.primary { color: #ffcc33; border-color: #ffcc33; }
+  .abtn[aria-pressed="true"] { border-color: #5dff8f; }
+  .abtn:focus-visible, select:focus-visible { outline: 2px solid #3cf; outline-offset: 2px; }
+  #options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  #options:empty { display: none; }
+  #instructions { text-align: left; font: 15px/1.4 system-ui, sans-serif; margin: 0 0 10px; }
+  #instructions p { margin: 6px 0; }
+  #installDetails { font: 15px/1.4 system-ui, sans-serif; margin: 12px 0 0; }
+  #installDetails summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
+  #otherInstall { display: inline-block; color: #ffcc33; min-height: 44px; align-content: center; }
+</style>
+</head>
+<body>
+<button id="menuToggle" class="abtn" type="button" aria-label="Open arcade menu" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false">☰</button>
+<button id="share" class="abtn" type="button" aria-live="polite">Share</button>
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <header><h2 id="settingsTitle">Arcade menu</h2><button id="closeMenu" class="abtn" type="button" autofocus>Close</button></header>
+  <details id="howto">
+    <summary>How to play</summary>
+    <section id="instructions">
+      <p id="goal"></p>
+      <p><strong>Phone</strong> <span id="touch"></span></p>
+      <p><strong>Computer</strong> <span id="keyboard"></span></p>
+      <p>Use Pause in the game to resume or return to the leaderboard. On a keyboard, press P.</p>
+    </section>
+  </details>
+  <button id="music" class="abtn" type="button">MUSIC</button>
+  <div id="options"></div>
+  <details id="installDetails">
+    <summary id="installTitle">Install Arcade</summary>
+    <p>In your browser menu, choose <strong>Install app</strong>. In Safari on iPhone or iPad, use <strong>Share → Add to Home Screen</strong>.</p>
+    <a id="otherInstall" href="/">Install the whole arcade</a>
+  </details>
+</dialog>
+<main id="arcade">
+  <section id="crt" class="crt" aria-label="Arcade main menu">
+    <div id="gameSel"></div>
+    <h1 id="logo" class="logo"></h1>
+    <div id="tag"></div>
+    <h2>LEADERBOARD</h2>
+    <table id="hs" class="hs" aria-label="Leaderboard"></table>
+    <div id="arcadeMsg" role="status"></div>
+    <div id="arcadeActions">
+      <button id="play" class="abtn primary" type="button">▶ START</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="/menu.js"></script>
+</body>
+</html>

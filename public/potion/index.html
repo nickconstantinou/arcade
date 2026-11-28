@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#05060a">
+<title>POTION POUR 3D</title>
+<script>if (location.hash !== "#play") location.replace("/?game=potionpour");</script>
+<style>
+  @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0719; color: #fff; font-family: "PS2P", monospace; }
+  body { touch-action: none; user-select: none; -webkit-user-select: none; }
+  #stage { position: fixed; inset: 0; z-index: 1; touch-action: none; }
+  #stage canvas { display: block; width: 100%; height: 100%; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; font-size: clamp(9px, 2.6vw, 14px); line-height: 1.45; gap: 8px; z-index: 3;
+    background: linear-gradient(180deg, rgba(10,6,22,.82) 0%, rgba(10,6,22,0) 100%); pointer-events: none; }
+  #hud > * { pointer-events: auto; }
+  #hud .lbl { color: #ff5a5a; } #hud .hud-hi .lbl { color: #4dd2ff; }
+  #hud .val { color: #fff; }
+  #pauseBtn { font-family: inherit; font-size: 1em; background: rgba(17,12,32,.9); color: #ffcc33; border: 2px solid #ffcc33; width: 40px; height: 36px; cursor: pointer; border-radius: 6px; }
+  #banner { position: fixed; left: 0; right: 0; top: 12%; text-align: center; z-index: 4; pointer-events: none; font-size: clamp(14px, 4.5vw, 26px);
+    color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 18px rgba(255,204,51,.55); }
+  #banner.pop { animation: bpop .5s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes bpop { from { transform: scale(.3); opacity: 0; } }
+  #subBanner { position: fixed; left: 0; right: 0; top: calc(12% + 36px); text-align: center; z-index: 4; pointer-events: none;
+    font-size: clamp(12px, 3.2vw, 18px); color: #5dff8f; text-shadow: 2px 2px 0 #000; }
+
+  #tools { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center;
+    padding: 8px 8px max(12px, env(safe-area-inset-bottom)); z-index: 4;
+    background: linear-gradient(0deg, rgba(10,6,22,.86) 0%, rgba(10,6,22,0) 100%); }
+  #movesLbl { width: 100%; text-align: center; color: #c7b8e8; font-size: 11px; text-shadow: 0 1px 4px #000; }
+  .tbtn { font-family: "PS2P", monospace; font-size: clamp(10px, 2.8vw, 13px); background: rgba(18,12,34,.92); color: #fff; border: 3px solid #ffcc33;
+    padding: 10px 12px; border-radius: 8px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.45); }
+  .tbtn:disabled { opacity: .35; cursor: default; }
+  .tbtn:active { transform: translateY(2px); }
+
+  .arcade { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.82); padding: 12px; }
+  .arcade.show { display: flex; }
+  .crt { font-family: "PS2P", monospace; color: #fff; text-align: center; width: min(580px, 100%); max-height: 100%; overflow: auto;
+    padding: 16px 12px; border: 4px solid #e0892b; border-radius: 14px; background: #05060a; position: relative;
+    box-shadow: 0 0 30px rgba(224,137,43,.45), inset 0 0 60px rgba(0,0,0,.9); font-size: clamp(9px, 2.7vw, 14px); line-height: 1.9; touch-action: pan-y; }
+  .crt::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 10px;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+  .logo { font-size: clamp(17px, 6vw, 30px); color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 14px rgba(255,200,50,.6); margin: 4px 0 4px; letter-spacing: 2px; font-weight: normal; }
+  .tag { color: #5dff8f; margin-bottom: 8px; }
+  .crt h2 { font-size: 1.1em; color: #3cf; margin: 10px 0 6px; font-weight: normal; }
+  table.hs { margin: 0 auto; border-collapse: collapse; }
+  table.hs td { padding: 1px 8px; white-space: pre; }
+  table.hs td.r { text-align: right; }
+  .c0 { color: #ff5a5a } .c1 { color: #ffa64d } .c2 { color: #ffee4d } .c3 { color: #5dff8f } .c4 { color: #4dd2ff } .c5 { color: #c77dff }
+  .hi, .blink { animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .amsg { min-height: 1em; margin: 4px 0; }
+  .amsg b { color: #ffcc33; font-weight: normal; }
+  .foot { color: #888; margin-top: 8px; font-size: .85em; }
+  .abtn { font-family: inherit; font-size: 1em; background: #111; color: #fff; border: 3px solid #fff; padding: 10px 12px; margin: 6px 3px; cursor: pointer; }
+  .abtn.primary { border-color: #ffcc33; color: #ffcc33; }
+  .abtn.start { display: block; margin: 8px auto 4px; font-size: 1.5em; padding: 14px 34px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 22px #ffcc33; } }
+  .entry .yellow { color: #ffcc33; }
+  .entry input { font-family: inherit; font-size: 17px; width: 12ch; text-align: center; background: #000; color: #ffcc33;
+    border: none; border-bottom: 3px solid #ffcc33; outline: none; padding: 6px; margin: 6px 0; text-transform: uppercase; }
+  .howto { color: #aaa; font-size: .85em; margin: 6px 0; }
+</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="manifest" href="/potion/app.webmanifest">
+<link rel="apple-touch-icon" href="/potion/app-192.png">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hud">
+  <div><span class="lbl">SCORE</span><br><span class="val" id="score">000000</span></div>
+  <div class="hud-hi"><span class="lbl">HIGH</span><br><span class="val" id="hiscore">000000</span></div>
+  <div><span class="lbl">LEVEL</span><br><span class="val" id="level">1</span></div>
+  <button id="pauseBtn" aria-label="Pause">II</button>
+</div>
+<div id="banner"></div>
+<div id="subBanner"></div>
+<div id="tools">
+  <span id="movesLbl">MOVES 0</span>
+  <button class="tbtn" id="restartBtn">&#10227; RESTART</button>
+  <button class="tbtn" id="hintBtn">&#9733; HINT</button>
+  <button class="tbtn" id="tubeBtn">+ TUBE</button>
+</div>
+<div class="arcade" id="arcade">
+  <div class="crt" id="crt">
+    <h1 class="logo" id="logo">POTION POUR</h1>
+    <div class="amsg" id="arcadeMsg"></div>
+    <div class="entry" id="entry" hidden>
+      <div class="blink yellow">NEW HIGH SCORE!</div>
+      <div id="entryInfo"></div>
+      <div>ENTER YOUR NAME</div>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><br>
+      <button class="abtn primary" id="entrySave">SAVE</button><button class="abtn" id="entrySkip">SKIP</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { music } from "../music.js";
+const $ = id => document.getElementById(id);
+const GAME_ID = "potionpour";
+
+/* ================= puzzle ================= */
+const CAP = 4;
+const POTIONS = ["#ff4769", "#36c9ff", "#ffd43b", "#45f082", "#c36bff", "#ff8d38", "#ff6ed2", "#3a72ff", "#9ce848", "#a86c3d", "#e4edf7", "#1ec8b2"];
+const POTION_RGB = POTIONS.map(h => new THREE.Color(h));
+const topOf = t => t[t.length - 1];
+function runLen(t) { let n = 0; for (let i = t.length - 1; i >= 0 && t[i] === topOf(t); i--) n++; return n; }
+function canPour(ts, a, b) {
+  const A = ts[a], B = ts[b];
+  return a !== b && A.length && B.length < CAP && (!B.length || topOf(B) === topOf(A));
+}
+function doPour(ts, a, b) {
+  const A = ts[a], B = ts[b];
+  const n = Math.min(runLen(A), CAP - B.length);
+  for (let i = 0; i < n; i++) B.push(A.pop());
+  return n;
+}
+const solvedTube = t => !t.length || (t.length === CAP && t.every(c => c === t[0]));
+const solved = ts => ts.every(solvedTube);
+
+function solve(start, limit = 150000) {
+  const key = ts => ts.map(t => t.join(",")).sort().join("|");
+  const seen = new Set(); let nodes = 0;
+  const path = [];
+  function dfs(ts) {
+    if (solved(ts)) return true;
+    if (++nodes > limit) return false;
+    const k = key(ts); if (seen.has(k)) return false; seen.add(k);
+    const moves = [];
+    for (let a = 0; a < ts.length; a++) {
+      if (!ts[a].length || solvedTube(ts[a])) continue;
+      const uniform = ts[a].every(c => c === ts[a][0]);
+      let emptyTried = false;
+      for (let b = 0; b < ts.length; b++) {
+        if (!canPour(ts, a, b)) continue;
+        if (!ts[b].length) { if (uniform || emptyTried) continue; emptyTried = true; }
+        moves.push([a, b, ts[b].length ? 1 : 0]);
+      }
+    }
+    moves.sort((x, y) => y[2] - x[2]);
+    for (const [a, b] of moves) {
+      const next = ts.map(t => t.slice()); doPour(next, a, b);
+      path.push([a, b]);
+      if (dfs(next)) return true;
+      path.pop();
+    }
+    return false;
+  }
+  return dfs(start.map(t => t.slice())) ? path : null;
+}
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function makeLevel(n) {
+  const colours = Math.min(3 + Math.floor((n + 1) / 3), POTIONS.length);
+  const rnd = mulberry(n * 104729 + 7);
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const pool = [];
+    for (let c = 0; c < colours; c++) for (let i = 0; i < CAP; i++) pool.push(c);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const ts = [];
+    for (let c = 0; c < colours; c++) ts.push(pool.slice(c * CAP, c * CAP + CAP));
+    ts.push([], []);
+    if (ts.some(t => t.length === CAP && t.every(x => x === t[0]))) continue;
+    if (solve(ts, 60000)) return ts;
+  }
+  const ts = []; for (let c = 0; c < colours; c++) ts.push([c, c, c, (c + 1) % colours]);
+  ts.push([], []); return ts;
+}
+
+/* ================= sound fx ================= */
+let actx = null, muted = localStorage.getItem("potion-muted") === "1";
+function beep(freq, dur = 0.06, type = "square", vol = 0.05, slide = 0) {
+  if (muted) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), gn = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch {}
+}
+const sfx = {
+  pick: () => beep(660, 0.055, "triangle", 0.055, 110),
+  pour: n => {
+    const steps = 3 + n;
+    for (let i = 0; i < steps; i++) setTimeout(() => beep(320 + i * 38 + Math.random() * 65, 0.09, "sine", 0.04, 55), 140 + i * 75);
+  },
+  nope: () => beep(160, 0.14, "square", 0.04, -40),
+  full: () => { [784, 1047, 1319].forEach((f, i) => setTimeout(() => beep(f, 0.09, "triangle", 0.055), i * 60)); },
+  win: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => beep(f, 0.11, "square", 0.05), i * 85)); },
+};
+
+/* ================= Three.js 3D Lab ================= */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+$("stage").appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x130b24);
+scene.fog = new THREE.Fog(0x130b24, 34, 82);
+
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 160);
+
+// Warm magical alchemy lab lighting
+scene.add(new THREE.HemisphereLight(0xdcc8ff, 0x2a1840, 0.95));
+const keyLight = new THREE.DirectionalLight(0xfff1dc, 2.25);
+keyLight.position.set(-7, 15, 14);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1024, 1024);
+Object.assign(keyLight.shadow.camera, { left: -16, right: 16, top: 14, bottom: -14, near: 2, far: 45 });
+keyLight.shadow.bias = -0.0005;
+keyLight.shadow.normalBias = 0.03;
+scene.add(keyLight);
+
+const rimLight = new THREE.DirectionalLight(0x74c6ff, 0.95);
+rimLight.position.set(11, 8, -8);
+scene.add(rimLight);
+
+const warmGlow = new THREE.PointLight(0xffa952, 18, 28, 1.5);
+warmGlow.position.set(0, 2, -4.5);
+scene.add(warmGlow);
+
+// Textured stone backdrop + ambient floating magical motes
+function makeBackdropTex() {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 512;
+  const g = c.getContext("2d");
+  const gr = g.createRadialGradient(256, 220, 30, 256, 256, 320);
+  gr.addColorStop(0, "#38215c"); gr.addColorStop(0.55, "#21123a"); gr.addColorStop(1, "#0d0719");
+  g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+  // subtle stonework blocks
+  g.strokeStyle = "rgba(255,255,255,0.035)"; g.lineWidth = 2;
+  for (let r = 0; r < 10; r++) {
+    const y = r * 52; g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke();
+    for (let k = 0; k < 5; k++) { const x = k * 108 + (r % 2) * 54; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 52); g.stroke(); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function makeWoodTex() {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 128;
+  const g = c.getContext("2d");
+  g.fillStyle = "#6c4223"; g.fillRect(0, 0, 512, 128);
+  for (let i = 0; i < 90; i++) {
+    g.fillStyle = i % 2 ? "rgba(42,20,8,0.18)" : "rgba(180,122,70,0.12)";
+    g.fillRect(0, Math.random() * 128, 512, 1 + Math.random() * 4);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+const woodTex = makeWoodTex();
+const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.72, metalness: 0.06 });
+const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x3b2212, roughness: 0.85, metalness: 0.04 });
+const brassMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.32, metalness: 0.8 });
+const corkMat = new THREE.MeshStandardMaterial({ color: 0xc9935f, roughness: 0.88, metalness: 0.02 });
+const starMat = new THREE.MeshStandardMaterial({ color: 0xffd84a, emissive: 0xff9b1a, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.65 });
+
+const backdrop = new THREE.Mesh(
+  new THREE.PlaneGeometry(75, 48),
+  new THREE.MeshBasicMaterial({ map: makeBackdropTex(), depthWrite: false })
+);
+backdrop.position.set(0, 0, -10);
+scene.add(backdrop);
+
+// Ambient floating dust motes in the lab
+const moteCount = 42;
+const moteGeo = new THREE.BufferGeometry();
+const motePos = new Float32Array(moteCount * 3);
+const motePhase = new Float32Array(moteCount);
+for (let i = 0; i < moteCount; i++) {
+  motePos[i * 3] = (Math.random() - 0.5) * 18;
+  motePos[i * 3 + 1] = (Math.random() - 0.5) * 12;
+  motePos[i * 3 + 2] = -6 + Math.random() * 8;
+  motePhase[i] = Math.random() * Math.PI * 2;
+}
+moteGeo.setAttribute("position", new THREE.BufferAttribute(motePos, 3));
+const moteMat = new THREE.PointsMaterial({ color: 0xffe4a8, size: 0.12, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+scene.add(new THREE.Points(moteGeo, moteMat));
+
+/* ================= 3D Tube Geometry & Shaders ================= */
+// Tube local frame: mouth centre = (0, 0, 0); body goes down to y = -H
+const TUBE_R = 0.43;
+const LIQ_R = 0.375;
+const TUBE_H = 2.68;
+const CYL_H = TUBE_H - TUBE_R;       // straight cylindrical section height
+const FILL_H = CYL_H * 0.88 + LIQ_R; // total height of 4/4 liquid when upright
+
+function makeOpenTubeGeo(radius, height, segs = 32) {
+  const pts = [];
+  const cH = height - radius;
+  const hemi = 12;
+  for (let i = 0; i <= hemi; i++) {
+    const a = (i / hemi) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(Math.sin(a) * radius, -cH - Math.cos(a) * radius));
+  }
+  pts.push(new THREE.Vector2(radius, 0));
+  const geo = new THREE.LatheGeometry(pts, segs);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const glassBodyGeo = makeOpenTubeGeo(TUBE_R, TUBE_H, 32);
+const liquidBodyGeo = makeOpenTubeGeo(LIQ_R, TUBE_H - 0.045, 32);
+const rimGeo = new THREE.TorusGeometry(TUBE_R + 0.032, 0.042, 12, 36);
+rimGeo.rotateX(Math.PI / 2);
+const haloGeo = new THREE.TorusGeometry(TUBE_R + 0.095, 0.036, 10, 36);
+haloGeo.rotateX(Math.PI / 2);
+const meniscusPlaneGeo = new THREE.PlaneGeometry(TUBE_H * 2.1, LIQ_R * 2.3);
+meniscusPlaneGeo.rotateX(-Math.PI / 2);
+const hitGeo = new THREE.CylinderGeometry(TUBE_R * 1.48, TUBE_R * 1.48, TUBE_H + 0.55, 12);
+hitGeo.translate(0, -TUBE_H * 0.45, 0);
+const corkGeo = new THREE.CylinderGeometry(TUBE_R * 0.78, TUBE_R * 0.64, 0.44, 18);
+function makeStarGeo() {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const r = i % 2 === 0 ? 0.24 : 0.1;
+    i === 0 ? s.moveTo(Math.cos(a) * r, Math.sin(a) * r) : s.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 2 });
+  g.center(); return g;
+}
+const starGeo = makeStarGeo();
+
+// Glossy 3D Fresnel glass material
+const glassMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  side: THREE.FrontSide,
+  uniforms: {
+    uTint: { value: new THREE.Color(0xcce6ff) },
+  },
+  vertexShader: `
+    varying vec3 vNorm;
+    varying vec3 vView;
+    varying vec3 vLocal;
+    void main() {
+      vLocal = position;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vNorm = normalize(normalMatrix * normal);
+      vView = normalize(-mv.xyz);
+      gl_Position = projectionMatrix * mv;
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 uTint;
+    varying vec3 vNorm;
+    varying vec3 vView;
+    varying vec3 vLocal;
+    void main() {
+      vec3 N = normalize(vNorm);
+      vec3 V = normalize(vView);
+      float ndv = clamp(dot(N, V), 0.0, 1.0);
+      float fresnel = pow(1.0 - ndv, 2.4);
+      vec3 L1 = normalize(vec3(-0.45, 0.65, 0.75));
+      vec3 L2 = normalize(vec3(0.65, 0.25, 0.45));
+      float spec1 = pow(max(dot(N, normalize(L1 + V)), 0.0), 56.0);
+      float spec2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 28.0) * 0.45;
+      // crisp vertical glass highlight streak
+      float streak = smoothstep(0.11, 0.0, abs(vLocal.x + 0.19)) * smoothstep(0.0, 0.25, vLocal.z) * 0.34;
+      float streak2 = smoothstep(0.07, 0.0, abs(vLocal.x - 0.22)) * smoothstep(0.0, 0.25, vLocal.z) * 0.16;
+      vec3 col = mix(uTint * 0.75, vec3(1.0), clamp(fresnel * 0.65 + spec1 + spec2 + streak + streak2, 0.0, 1.0));
+      float alpha = clamp(0.08 + fresnel * 0.52 + spec1 * 0.85 + spec2 * 0.5 + streak + streak2, 0.0, 0.88);
+      gl_FragColor = vec4(col, alpha);
+    }
+  `,
+});
+
+const glassBackMat = new THREE.MeshBasicMaterial({
+  color: 0x9ec5ff, transparent: true, opacity: 0.07, side: THREE.BackSide, depthWrite: false
+});
+const rimMat = new THREE.MeshStandardMaterial({
+  color: 0xe2f2ff, roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0.82
+});
+
+function makeLiquidSideMat() {
+  return new THREE.ShaderMaterial({
+    transparent: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uCols: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()] },
+      uTops: { value: [0, 0, 0, 0] },
+      uCount: { value: 0 },
+      uTotal: { value: 0 },
+      uTilt: { value: 0 },
+      uMinWy: { value: -TUBE_H },
+      uSurfWy: { value: -TUBE_H },
+      uTime: { value: 0 },
+      uRipple: { value: 0 },
+      uSeed: { value: 0 },
+    },
+    vertexShader: `
+      varying vec3 vLocal;
+      varying vec3 vNorm;
+      varying vec3 vView;
+      void main() {
+        vLocal = position;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNorm = normalize(normalMatrix * normal);
+        vView = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uCols[4];
+      uniform float uTops[4];
+      uniform int uCount;
+      uniform float uTotal;
+      uniform float uTilt;
+      uniform float uMinWy;
+      uniform float uSurfWy;
+      uniform float uTime;
+      uniform float uRipple;
+      uniform float uSeed;
+      varying vec3 vLocal;
+      varying vec3 vNorm;
+      varying vec3 vView;
+      void main() {
+        if (uCount == 0 || uTotal <= 0.002) discard;
+        float s = sin(uTilt), c = cos(uTilt);
+        float wx = vLocal.x * c - vLocal.y * s;
+        float wy = vLocal.x * s + vLocal.y * c;
+        float wave = sin(wx * 10.0 + uTime * 8.0 + uSeed) * (0.006 + uRipple * 0.032)
+                   + cos(vLocal.z * 9.0 - uTime * 6.5 + uSeed) * (0.004 + uRipple * 0.02);
+        if (wy > uSurfWy + wave) discard;
+
+        float frac = clamp((wy - uMinWy) / max(0.001, uSurfWy - uMinWy), 0.0, 1.0);
+        float v = frac * uTotal;
+
+        vec3 base = uCols[0];
+        if (uCount > 1) base = mix(base, uCols[1], smoothstep(uTops[0] - 0.025, uTops[0] + 0.025, v));
+        if (uCount > 2) base = mix(base, uCols[2], smoothstep(uTops[1] - 0.025, uTops[1] + 0.025, v));
+        if (uCount > 3) base = mix(base, uCols[3], smoothstep(uTops[2] - 0.025, uTops[2] + 0.025, v));
+
+        vec3 N = normalize(gl_FrontFacing ? vNorm : -vNorm);
+        vec3 V = normalize(vView);
+        vec3 L1 = normalize(vec3(-0.45, 0.7, 0.72));
+        vec3 L2 = normalize(vec3(0.7, 0.15, 0.35));
+        float diff = max(dot(N, L1), 0.0);
+        float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0);
+        float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), 34.0);
+        // subtle translucent depth + cylindrical shading + inner glow
+        vec3 col = base * (0.58 + 0.56 * diff) + base * (0.22 * max(dot(N, L2), 0.0));
+        col = mix(col, base * 0.42, rim * 0.55);
+        col += vec3(1.0) * spec * 0.32;
+        // bright glowing rim right beneath the liquid surface
+        float topGlow = smoothstep(0.08, 0.0, abs((uSurfWy + wave) - wy));
+        col += mix(base, vec3(1.0), 0.45) * topGlow * 0.25;
+        // rising tiny bubbles
+        for (int b = 0; b < 3; b++) {
+          float fb = float(b);
+          float bx = sin(uSeed * 3.1 + fb * 2.4) * 0.18;
+          float by = uMinWy + fract(uTime * (0.14 + fb * 0.04) + uSeed + fb * 0.33) * max(0.05, uSurfWy - uMinWy);
+          float bd = length(vec2(wx - bx, wy - by));
+          col += vec3(0.45) * smoothstep(0.032, 0.01, bd) * step(0.0, vLocal.z);
+        }
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
+function makeMeniscusMat() {
+  return new THREE.ShaderMaterial({
+    transparent: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uCol: { value: new THREE.Color() },
+      uTilt: { value: 0 },
+      uSurfWy: { value: -TUBE_H },
+      uTime: { value: 0 },
+      uRipple: { value: 0 },
+      uSeed: { value: 0 },
+      uRI: { value: LIQ_R },
+      uCH: { value: CYL_H },
+    },
+    vertexShader: `
+      varying vec2 vPlane;
+      void main() {
+        vPlane = vec2(position.x, position.z);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uCol;
+      uniform float uTilt;
+      uniform float uSurfWy;
+      uniform float uTime;
+      uniform float uRipple;
+      uniform float uSeed;
+      uniform float uRI;
+      uniform float uCH;
+      varying vec2 vPlane;
+      void main() {
+        // point in rotated-mouth world-aligned frame: (wx, uSurfWy, wz)
+        float wx = vPlane.x;
+        float wz = vPlane.y;
+        float c = cos(uTilt), s = sin(uTilt);
+        // inverse rotate by -uTilt back to tube-local (lx, ly, lz)
+        float lx = wx * c + uSurfWy * s;
+        float ly = -wx * s + uSurfWy * c;
+        float lz = wz;
+        if (ly > -0.005) discard;
+        if (ly >= -uCH) {
+          if (lx * lx + lz * lz > uRI * uRI) discard;
+        } else {
+          float dy = ly + uCH;
+          if (lx * lx + dy * dy + lz * lz > uRI * uRI) discard;
+        }
+        float r = length(vec2(lx, lz)) / uRI;
+        float rip = sin(r * 16.0 - uTime * 12.0 + uSeed) * uRipple;
+        vec3 col = mix(uCol * 1.24, vec3(1.0), 0.22 + (1.0 - r) * 0.14 + max(0.0, rip) * 0.35);
+        col = mix(col, uCol * 0.82, smoothstep(0.75, 1.0, r));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+}
+
+/* ================= Scene Containers ================= */
+const rackGroup = new THREE.Group();
+const tubesGroup = new THREE.Group();
+const fxGroup = new THREE.Group();
+scene.add(rackGroup, tubesGroup, fxGroup);
+
+const raycaster = new THREE.Raycaster();
+const ptrNdc = new THREE.Vector2();
+
+let tubeObjs = [];   // per-tube 3D objects + layout slot
+let hitMeshes = [];
+let streamPool = []; // per-active-pour 3D curved stream meshes
+let particles = [];  // 3D sparkles & pour splash droplets
+
+const particleGeo = new THREE.SphereGeometry(0.055, 8, 6);
+
+function spawnBurst(pos, count = 16, col = null, speed = 2.8) {
+  for (let i = 0; i < count; i++) {
+    const c = col || POTION_RGB[Math.floor(Math.random() * POTION_RGB.length)];
+    const m = new THREE.Mesh(particleGeo, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 1 }));
+    m.position.copy(pos);
+    const ang = Math.random() * Math.PI * 2;
+    const sp = (0.4 + Math.random() * 0.9) * speed;
+    fxGroup.add(m);
+    particles.push({ mesh: m, vx: Math.cos(ang) * sp, vy: (0.6 + Math.random() * 1.1) * speed, vz: Math.sin(ang) * sp * 0.6, t: 0, life: 0.55 + Math.random() * 0.4, scale: 0.7 + Math.random() * 0.9 });
+  }
+}
+function spawnSplash(pos, col) {
+  const m = new THREE.Mesh(particleGeo, new THREE.MeshBasicMaterial({ color: col.clone().lerp(new THREE.Color(0xffffff), 0.35), transparent: true, opacity: 0.95 }));
+  m.position.copy(pos);
+  const ang = Math.random() * Math.PI * 2;
+  fxGroup.add(m);
+  particles.push({ mesh: m, vx: Math.cos(ang) * (0.45 + Math.random() * 0.55), vy: 0.9 + Math.random() * 0.9, vz: Math.sin(ang) * 0.4, t: 0, life: 0.28 + Math.random() * 0.16, scale: 0.55 + Math.random() * 0.45 });
+}
+
+/* ================= State & Progress ================= */
+const SAVE = "potion-progress";
+let prog = JSON.parse(localStorage.getItem(SAVE) || "null") || { level: 1, score: 0, submitted: 0 };
+let level = prog.level, score = prog.score, hiscore = 0;
+let tubes = [], sel = -1, moves = 0, extraUsed = false, hint = null;
+let state = "title", stateT = 0;
+let anims = [];
+let animSeq = 0;
+
+function saveProg() { prog.level = level; prog.score = score; localStorage.setItem(SAVE, JSON.stringify(prog)); }
+
+function clearGroup(g) {
+  while (g.children.length) {
+    const c = g.children.pop();
+    c.traverse?.(o => {
+      if (o.geometry && o._ownedGeo) o.geometry.dispose();
+      if (o.material && o._ownedMat) {
+        if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+        else o.material.dispose();
+      }
+    });
+  }
+}
+
+function buildTubeObj(i) {
+  const group = new THREE.Group();
+
+  const liqMat = makeLiquidSideMat();
+  liqMat.uniforms.uSeed.value = i * 1.73 + 0.5;
+  const liqMesh = new THREE.Mesh(liquidBodyGeo, liqMat);
+  liqMesh._ownedMat = true;
+  liqMesh.renderOrder = 2;
+  group.add(liqMesh);
+
+  const menMat = makeMeniscusMat();
+  menMat.uniforms.uSeed.value = i * 1.73 + 0.5;
+  const menMesh = new THREE.Mesh(meniscusPlaneGeo, menMat);
+  menMesh._ownedMat = true;
+  menMesh.renderOrder = 3;
+  menMesh.visible = false;
+  group.add(menMesh);
+
+  const backGlass = new THREE.Mesh(glassBodyGeo, glassBackMat);
+  backGlass.renderOrder = 1;
+  group.add(backGlass);
+
+  const frontGlass = new THREE.Mesh(glassBodyGeo, glassMat);
+  frontGlass.renderOrder = 5;
+  frontGlass.castShadow = true;
+  group.add(frontGlass);
+
+  const rim = new THREE.Mesh(rimGeo, rimMat);
+  rim.renderOrder = 6;
+  group.add(rim);
+
+  const haloMat = new THREE.MeshBasicMaterial({ color: 0xffcc33, transparent: true, opacity: 0 });
+  const halo = new THREE.Mesh(haloGeo, haloMat);
+  halo._ownedMat = true;
+  halo.position.y = 0.02;
+  halo.renderOrder = 7;
+  group.add(halo);
+
+  const cork = new THREE.Mesh(corkGeo, corkMat);
+  cork.position.y = 0.14;
+  cork.visible = false;
+  cork.castShadow = true;
+  group.add(cork);
+
+  const star = new THREE.Mesh(starGeo, starMat);
+  star.position.y = 0.66;
+  star.visible = false;
+  group.add(star);
+
+  const hit = new THREE.Mesh(hitGeo, new THREE.MeshBasicMaterial({ visible: false }));
+  hit._ownedMat = true;
+  hit.userData.tubeIndex = i;
+  group.add(hit);
+
+  tubesGroup.add(group);
+  return {
+    i, group, liqMat, menMat, menMesh, haloMat, cork, star, hit,
+    slot: { x: 0, y: 0, z: 0 },
+    lift: 0, corkPop: 0, ripple: 0,
+  };
+}
+
+function buildRackShelf(xMin, xMax, yBottom, zCenter, slotsX) {
+  const width = (xMax - xMin) + 1.85;
+  const cx = (xMin + xMax) / 2;
+  const shelf = new THREE.Group();
+
+  // Main wooden plank
+  const plankGeo = new THREE.BoxGeometry(width, 0.28, 1.42);
+  const plank = new THREE.Mesh(plankGeo, woodMat);
+  plank._ownedGeo = true;
+  plank.position.set(cx, yBottom - 0.14, zCenter);
+  plank.receiveShadow = true;
+  plank.castShadow = true;
+  shelf.add(plank);
+
+  // Front bevel trim
+  const trimGeo = new THREE.BoxGeometry(width + 0.06, 0.11, 0.14);
+  const trim = new THREE.Mesh(trimGeo, woodDarkMat);
+  trim._ownedGeo = true;
+  trim.position.set(cx, yBottom - 0.06, zCenter + 0.72);
+  shelf.add(trim);
+
+  // Wooden support rail at mid-height behind tubes + end posts
+  const postH = 1.65;
+  const postGeo = new THREE.BoxGeometry(0.22, postH, 0.26);
+  for (const sx of [cx - width / 2 + 0.22, cx + width / 2 - 0.22]) {
+    const post = new THREE.Mesh(postGeo, woodMat);
+    post._ownedGeo = true;
+    post.position.set(sx, yBottom + postH / 2 - 0.04, zCenter - 0.42);
+    post.castShadow = true; post.receiveShadow = true;
+    shelf.add(post);
+
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 8), brassMat);
+    cap._ownedGeo = true;
+    cap.position.set(sx, yBottom + postH - 0.02, zCenter - 0.42);
+    shelf.add(cap);
+  }
+  const railGeo = new THREE.BoxGeometry(width - 0.3, 0.12, 0.12);
+  const rail = new THREE.Mesh(railGeo, woodMat);
+  rail._ownedGeo = true;
+  rail.position.set(cx, yBottom + 1.25, zCenter - 0.44);
+  shelf.add(rail);
+
+  // Brass corner brackets beneath shelf
+  const brkGeo = new THREE.BoxGeometry(0.24, 0.36, 0.9);
+  for (const sx of [cx - width / 2 + 0.55, cx + width / 2 - 0.55]) {
+    const brk = new THREE.Mesh(brkGeo, brassMat);
+    brk._ownedGeo = true;
+    brk.position.set(sx, yBottom - 0.44, zCenter - 0.15);
+    shelf.add(brk);
+  }
+
+  // Dark recessed sockets under each tube
+  const sockGeo = new THREE.CylinderGeometry(TUBE_R * 0.92, TUBE_R * 0.72, 0.06, 20);
+  for (const sx of slotsX) {
+    const sock = new THREE.Mesh(sockGeo, woodDarkMat);
+    sock._ownedGeo = true;
+    sock.position.set(sx, yBottom + 0.015, zCenter);
+    sock.receiveShadow = true;
+    shelf.add(sock);
+  }
+
+  rackGroup.add(shelf);
+}
+
+function rebuildSceneObjects() {
+  clearGroup(tubesGroup);
+  clearGroup(rackGroup);
+  tubeObjs = [];
+  hitMeshes = [];
+  for (let i = 0; i < tubes.length; i++) {
+    const obj = buildTubeObj(i);
+    tubeObjs.push(obj);
+    hitMeshes.push(obj.hit);
+  }
+  layoutScene();
+}
+
+let fitBounds = [];
+function layoutScene() {
+  if (!tubes.length || !tubeObjs.length) return;
+  const w = innerWidth, h = innerHeight;
+  const n = tubes.length;
+  const aspect = w / Math.max(1, h);
+  const rows = (n > 7 && aspect < 1.35) || n > 10 ? 2 : 1;
+  const perRow = Math.ceil(n / rows);
+  const gapX = perRow > 7 ? 1.26 : 1.44;
+  const rowStepY = 4.15;
+
+  clearGroup(rackGroup);
+  fitBounds = [];
+
+  for (let r = 0; r < rows; r++) {
+    const start = r * perRow;
+    const end = Math.min(n, start + perRow);
+    const inRow = end - start;
+    const rowY = rows === 1 ? 1.25 : (r === 0 ? 3.25 : -0.9);
+    const rowZ = rows === 1 ? 0 : (r === 0 ? -0.55 : 0.35);
+    const slotsX = [];
+    for (let k = 0; k < inRow; k++) {
+      const idx = start + k;
+      const sx = (k - (inRow - 1) / 2) * gapX;
+      slotsX.push(sx);
+      tubeObjs[idx].slot = { x: sx, y: rowY, z: rowZ };
+      fitBounds.push(
+        new THREE.Vector3(sx - 0.85, rowY + 1.55, rowZ + 0.9),
+        new THREE.Vector3(sx + 0.85, rowY + 1.55, rowZ + 0.9),
+        new THREE.Vector3(sx - 0.85, rowY - TUBE_H - 0.55, rowZ - 0.5),
+        new THREE.Vector3(sx + 0.85, rowY - TUBE_H - 0.55, rowZ - 0.5)
+      );
+    }
+    buildRackShelf(slotsX[0], slotsX[slotsX.length - 1], rowY - TUBE_H - 0.04, rowZ, slotsX);
+  }
+  fitCamera();
+}
+
+function fitCamera() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / Math.max(1, h);
+  const topPx = $("hud").getBoundingClientRect().bottom + 8;
+  const botPx = $("tools").getBoundingClientRect().top - 8;
+  const usableCenterY = (topPx + botPx) / 2;
+  camera.setViewOffset(w, h, 0, -(usableCenterY - h / 2), w, h);
+  camera.updateProjectionMatrix();
+
+  if (!fitBounds.length) return;
+  const look = new THREE.Vector3(0, 0, 0);
+  for (const p of fitBounds) look.add(p);
+  look.divideScalar(fitBounds.length);
+  look.x = 0;
+
+  const pitch = 0.21; // ~12 deg elevation for clear 3D rims & menisci
+  const dir = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
+  const v = new THREE.Vector3();
+  const padX = Math.max(10, w * 0.025);
+  let lo = 4, hi = 90;
+  for (let iter = 0; iter < 26; iter++) {
+    const d = (lo + hi) / 2;
+    camera.position.copy(look).addScaledVector(dir, d);
+    camera.lookAt(look);
+    camera.updateMatrixWorld();
+    const ok = fitBounds.every(p => {
+      v.copy(p).project(camera);
+      const sx = (v.x + 1) * 0.5 * w, sy = (1 - v.y) * 0.5 * h;
+      return v.z < 1 && sx >= padX && sx <= w - padX && sy >= topPx && sy <= botPx;
+    });
+    if (ok) hi = d; else lo = d;
+  }
+  camera.position.copy(look).addScaledVector(dir, hi);
+  camera.lookAt(look);
+  camera.updateMatrixWorld();
+}
+addEventListener("resize", () => layoutScene());
+
+/* ================= Smooth Parallel Pouring ================= */
+const clamp01 = v => Math.max(0, Math.min(1, v));
+const easeInOut = k => k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const easeOutCubic = k => 1 - Math.pow(1 - k, 3);
+const easeOutQuad = k => 1 - (1 - k) * (1 - k);
+const lerp = (a, b, t) => a + (b - a) * t;
+const pourAngleFor = frac => 1.49 - 0.67 * Math.pow(clamp01(frac), 0.85);
+const busy = i => anims.some(a => a.from === i || a.to === i);
+
+function makeStreamMesh() {
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff, roughness: 0.14, metalness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.08,
+    transparent: true, opacity: 0.94
+  });
+  const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  mesh._ownedGeo = true;
+  mesh._ownedMat = true;
+  mesh.renderOrder = 6;
+  mesh.visible = false;
+  fxGroup.add(mesh);
+  return mesh;
+}
+function updateStreamCurve(mesh, p0, p1, p2, radius, col) {
+  const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
+  const newGeo = new THREE.TubeGeometry(curve, 14, Math.max(0.012, radius), 8, false);
+  if (mesh.geometry) mesh.geometry.dispose();
+  mesh.geometry = newGeo;
+  mesh.material.color.copy(col);
+  mesh.material.emissive?.setHex?.(0x000000);
+  mesh.visible = true;
+}
+
+function pourProgress(a) { return easeInOut(clamp01((a.t / a.dur - 0.25) / 0.5)); }
+function recvProgress(a) { return easeInOut(clamp01((a.t / a.dur - 0.30) / 0.48)); }
+
+// Displayed layers for tube i: logical state minus/plus in-flight pours
+function displayed(i) {
+  const segs = tubes[i].map(c => ({ c, a: 1 }));
+  for (const a of anims) {
+    if (a.from === i) {
+      const left = a.n * (1 - pourProgress(a));
+      if (left > 1e-4) segs.push({ c: a.colour, a: left });
+    }
+    if (a.to === i) {
+      let rem = a.n * (1 - recvProgress(a));
+      while (rem > 1e-5 && segs.length) {
+        const s = segs[segs.length - 1];
+        const take = Math.min(rem, s.a);
+        s.a -= take; rem -= take;
+        if (s.a <= 1e-5) segs.pop();
+      }
+    }
+  }
+  // Merge adjacent segments of the same colour so liquid pours as one unified layer
+  const merged = [];
+  for (const s of segs) {
+    if (s.a <= 1e-4) continue;
+    if (merged.length && merged[merged.length - 1].c === s.c) merged[merged.length - 1].a += s.a;
+    else merged.push({ c: s.c, a: s.a });
+  }
+  return merged;
+}
+
+function tapTube(i) {
+  if (state !== "play") return;
+  hint = null;
+  if (busy(i)) { sfx.nope(); return; }
+  if (sel < 0 || busy(sel)) {
+    if (tubes[i].length) { sel = i; sfx.pick(); } else sel = -1;
+    return;
+  }
+  if (sel === i) { sel = -1; return; }
+  if (!canPour(tubes, sel, i)) { sfx.nope(); sel = tubes[i].length ? i : -1; return; }
+
+  const from = sel, to = i;
+  const startCount = tubes[from].length;
+  const colour = topOf(tubes[from]);
+  const n = doPour(tubes, from, to);
+  const endCount = tubes[from].length;
+  const fSlot = tubeObjs[from].slot, tSlot = tubeObjs[to].slot;
+  let side = tSlot.x > fSlot.x + 0.05 ? -1 : tSlot.x < fSlot.x - 0.05 ? 1 : (tSlot.x < 0 ? 1 : -1);
+
+  const usedLanes = new Set(anims.map(a => a.lane));
+  let lane = 0; while (usedLanes.has(lane)) lane++;
+
+  const stream = makeStreamMesh();
+  anims.push({
+    id: ++animSeq, from, to, colour, n,
+    startF: startCount / CAP, endF: endCount / CAP,
+    t: 0, dur: 0.86 + n * 0.11,
+    side, lane, stream, splashAcc: 0,
+  });
+  sel = -1; moves++;
+  sfx.pour(n);
+  updateTools();
+}
+
+function disposeAnim(a) {
+  if (a.stream) {
+    fxGroup.remove(a.stream);
+    a.stream.geometry?.dispose();
+    a.stream.material?.dispose();
+    a.stream = null;
+  }
+}
+function animDone(a) {
+  disposeAnim(a);
+  if (tubes[a.to].length === CAP && solvedTube(tubes[a.to])) {
+    sfx.full();
+    const s = tubeObjs[a.to]?.slot;
+    if (s) spawnBurst(new THREE.Vector3(s.x, s.y + 0.35, s.z), 18, POTION_RGB[tubes[a.to][0]], 3.0);
+  }
+}
+function finishAll() { for (const a of anims) animDone(a); anims = []; }
+
+function maybeWin() {
+  if (anims.length || state !== "play" || !solved(tubes)) return;
+  const par = tubes.length * 2;
+  const gained = 100 + level * 20 + Math.max(0, (par - moves)) * 10;
+  score += gained; level++; saveProg();
+  $("subBanner").textContent = `+${gained} PTS`;
+  setState("clear"); sfx.win(); music.enabled && music.jingle("clear");
+  for (const o of tubeObjs) spawnBurst(new THREE.Vector3(o.slot.x, o.slot.y + 0.3, o.slot.z), 10, null, 3.4);
+  updateHud(); updateTools();
+}
+
+function loadLevel() {
+  finishAll();
+  tubes = makeLevel(level);
+  sel = -1; moves = 0; extraUsed = false; hint = null;
+  $("subBanner").textContent = "";
+  rebuildSceneObjects();
+  updateHud(); updateTools();
+}
+function setState(s) {
+  state = s; stateT = 0;
+  const b = $("banner");
+  const text = { clear: "SORTED!", paused: "PAUSED" }[s] || "";
+  b.textContent = text; b.classList.remove("pop"); void b.offsetWidth; if (text) b.classList.add("pop");
+  if (s !== "clear") $("subBanner").textContent = "";
+}
+function restart() { if (state !== "play") return; loadLevel(); }
+function addTube() {
+  if (state !== "play" || extraUsed) return;
+  finishAll();
+  extraUsed = true; tubes.push([]);
+  rebuildSceneObjects(); updateTools(); sfx.pick();
+}
+function showHint() {
+  if (state !== "play") return;
+  const path = solve(tubes, 120000);
+  if (!path) {
+    hint = null;
+    const b = $("banner"); b.textContent = "STUCK - TRY + TUBE OR RESTART";
+    b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+    setTimeout(() => { if (state === "play") b.textContent = ""; }, 1700);
+    return;
+  }
+  hint = path[0] ? { from: path[0][0], to: path[0][1], t: 0 } : null;
+}
+
+/* ================= Frame Update ================= */
+function update(dt, nowSec) {
+  stateT += dt;
+  for (const a of anims) a.t += dt;
+  const done = anims.filter(a => a.t >= a.dur);
+  if (done.length) {
+    anims = anims.filter(a => a.t < a.dur);
+    done.forEach(animDone);
+    maybeWin();
+  }
+  if (hint) hint.t += dt;
+
+  // Update ambient motes
+  const mp = moteGeo.attributes.position.array;
+  for (let i = 0; i < moteCount; i++) {
+    mp[i * 3 + 1] += Math.sin(nowSec * 0.6 + motePhase[i]) * dt * 0.14;
+  }
+  moteGeo.attributes.position.needsUpdate = true;
+
+  // Update 3D tubes
+  for (let i = 0; i < tubeObjs.length; i++) {
+    const o = tubeObjs[i];
+    const targetLift = sel === i ? 1 : 0;
+    o.lift += (targetLift - o.lift) * Math.min(1, dt * 15);
+
+    const aFrom = anims.find(a => a.from === i);
+    const aTo = anims.find(a => a.to === i);
+
+    let px = o.slot.x, py = o.slot.y + o.lift * 0.48, pz = o.slot.z + o.lift * 0.35;
+    let tilt = 0;
+
+    if (aFrom) {
+      const k = clamp01(aFrom.t / aFrom.dur);
+      const tSlot = tubeObjs[aFrom.to].slot;
+      const pp = pourProgress(aFrom);
+      const curF = lerp(aFrom.startF, aFrom.endF, pp);
+      const targetAngle = aFrom.side * pourAngleFor(curF);
+
+      const zLane = Math.max(o.slot.z, tSlot.z) + 0.72 + aFrom.lane * 0.38;
+      // Pouring lip stays anchored over the destination tube mouth center while pouring
+      const lipLocalX = -aFrom.side * LIQ_R;
+      const lipWorldX = tSlot.x;
+      const lipWorldY = tSlot.y + 0.52;
+      const pourMx = lipWorldX - lipLocalX * Math.cos(targetAngle);
+      const pourMy = lipWorldY - lipLocalX * Math.sin(targetAngle);
+
+      if (k < 0.25) {
+        const u = easeInOut(k / 0.25);
+        const arcY = Math.sin(u * Math.PI) * 0.72;
+        const startAngle = aFrom.side * pourAngleFor(aFrom.startF);
+        const destMx = lipWorldX - lipLocalX * Math.cos(startAngle);
+        const destMy = lipWorldY - lipLocalX * Math.sin(startAngle);
+        px = lerp(o.slot.x, destMx, u);
+        py = lerp(o.slot.y + o.lift * 0.48, destMy, u) + arcY;
+        pz = lerp(o.slot.z, zLane, easeOutCubic(u));
+        tilt = startAngle * easeInOut(clamp01((k - 0.05) / 0.20));
+      } else if (k <= 0.78) {
+        px = pourMx;
+        py = pourMy;
+        pz = zLane;
+        tilt = targetAngle;
+      } else {
+        const u = easeInOut((k - 0.78) / 0.22);
+        const endAngle = aFrom.side * pourAngleFor(aFrom.endF);
+        const fromMx = lipWorldX - lipLocalX * Math.cos(endAngle);
+        const fromMy = lipWorldY - lipLocalX * Math.sin(endAngle);
+        const arcY = Math.sin(u * Math.PI) * 0.45;
+        px = lerp(fromMx, o.slot.x, u);
+        py = lerp(fromMy, o.slot.y, u) + arcY;
+        pz = lerp(zLane, o.slot.z, u);
+        tilt = lerp(endAngle, 0, easeOutCubic(u));
+      }
+    }
+
+    o.group.position.set(px, py, pz);
+    o.group.rotation.z = tilt;
+
+    // Liquid state for shader
+    const segs = displayed(i);
+    const total = segs.reduce((s, d) => s + d.a, 0);
+    const frac = total / CAP;
+
+    // Smooth ripple excitement when receiving or lifting
+    const wantRipple = aTo && recvProgress(aTo) > 0.01 && recvProgress(aTo) < 0.99 ? 1.0 : aFrom ? 0.55 : 0;
+    o.ripple += (wantRipple - o.ripple) * Math.min(1, dt * 10);
+
+    const minWy = -CYL_H * Math.cos(tilt) - LIQ_R;
+    const lipWy = -LIQ_R * Math.abs(Math.sin(tilt)) - 0.015;
+    const uprightSurf = minWy + frac * FILL_H;
+    const pa = pourAngleFor(Math.max(frac, 0.01));
+    const tFrac = clamp01(Math.abs(tilt) / Math.max(0.15, pa));
+    const lipTarget = minWy + (lipWy - minWy) * clamp01(frac / 0.07);
+    const surfWy = lerp(uprightSurf, lipTarget, easeOutQuad(tFrac));
+
+    const u = o.liqMat.uniforms;
+    u.uCount.value = Math.min(segs.length, 4);
+    u.uTotal.value = total;
+    u.uTilt.value = tilt;
+    u.uMinWy.value = minWy;
+    u.uSurfWy.value = surfWy;
+    u.uTime.value = nowSec;
+    u.uRipple.value = o.ripple;
+    let acc = 0;
+    for (let k = 0; k < 4; k++) {
+      if (k < segs.length) {
+        acc += segs[k].a;
+        u.uCols.value[k].copy(POTION_RGB[segs[k].c]);
+        u.uTops.value[k] = acc;
+      } else {
+        u.uTops.value[k] = total;
+      }
+    }
+
+    // Horizontal 3D meniscus surface cap
+    if (segs.length && total > 0.015) {
+      o.menMesh.visible = true;
+      o.menMesh.rotation.z = -tilt;
+      o.menMesh.position.set(Math.sin(tilt) * surfWy, Math.cos(tilt) * surfWy, 0);
+      o.menMat.uniforms.uCol.value.copy(POTION_RGB[segs[segs.length - 1].c]);
+      o.menMat.uniforms.uTilt.value = tilt;
+      o.menMat.uniforms.uSurfWy.value = surfWy;
+      o.menMat.uniforms.uTime.value = nowSec;
+      o.menMat.uniforms.uRipple.value = o.ripple;
+    } else {
+      o.menMesh.visible = false;
+    }
+
+    // Selection & hint glow ring
+    const isHint = hint && (hint.from === i || hint.to === i);
+    if (sel === i) {
+      o.haloMat.color.setHex(0xffcc33);
+      o.haloMat.opacity = 0.72 + 0.22 * Math.sin(nowSec * 7);
+    } else if (isHint) {
+      o.haloMat.color.setHex(0x5dff8f);
+      o.haloMat.opacity = 0.45 + 0.5 * Math.sin(hint.t * 8);
+    } else {
+      o.haloMat.opacity = 0;
+    }
+
+    // Cork + floating star on completed tube
+    const isDone = tubes[i].length === CAP && solvedTube(tubes[i]) && !busy(i);
+    if (isDone) {
+      o.corkPop = Math.min(1, o.corkPop + dt * 4.5);
+      const popEase = 1 - Math.pow(1 - o.corkPop, 3);
+      o.cork.visible = true;
+      o.cork.position.y = lerp(0.85, 0.06, popEase);
+      o.star.visible = true;
+      o.star.position.y = 0.62 + Math.sin(nowSec * 3.4 + i) * 0.08;
+      o.star.rotation.y = nowSec * 2.2 + i;
+    } else {
+      o.corkPop = 0;
+      o.cork.visible = false;
+      o.star.visible = false;
+    }
+  }
+
+  // Update 3D parabolic pouring streams
+  for (const a of anims) {
+    const k = a.t / a.dur;
+    const active = k > 0.24 && k < 0.79;
+    if (!active) { a.stream.visible = false; continue; }
+
+    const fromObj = tubeObjs[a.from], toObj = tubeObjs[a.to];
+    const tilt = fromObj.group.rotation.z;
+    const lipLocalX = -a.side * (LIQ_R + 0.02);
+    const lipPos = new THREE.Vector3(
+      fromObj.group.position.x + lipLocalX * Math.cos(tilt),
+      fromObj.group.position.y + lipLocalX * Math.sin(tilt),
+      fromObj.group.position.z
+    );
+
+    const destSegs = displayed(a.to);
+    const destTotal = destSegs.reduce((s, d) => s + d.a, 0);
+    const destMinWy = -CYL_H - LIQ_R;
+    const destSurfY = toObj.group.position.y + destMinWy + (destTotal / CAP) * FILL_H;
+
+    // Leading/trailing stream animation so stream drops smoothly in and cuts off smoothly at top
+    const enter = clamp01((k - 0.24) / 0.07);
+    const exit = clamp01((k - 0.72) / 0.07);
+    const endPos = new THREE.Vector3(
+      toObj.group.position.x + Math.sin(nowSec * 26 + a.id) * 0.014,
+      lerp(lipPos.y - 0.12, destSurfY, easeOutQuad(enter)),
+      toObj.group.position.z
+    );
+    const startPos = lipPos.clone().lerp(endPos, easeInOut(exit));
+    const midPos = new THREE.Vector3(
+      lerp(startPos.x, endPos.x, 0.35),
+      lerp(startPos.y, endPos.y, 0.25),
+      lerp(startPos.z, endPos.z, 0.55)
+    );
+    const flow = Math.sin(clamp01((k - 0.24) / 0.55) * Math.PI);
+    const radius = 0.028 + 0.048 * Math.pow(flow, 0.65);
+    updateStreamCurve(a.stream, startPos, midPos, endPos, radius, POTION_RGB[a.colour]);
+
+    // Periodic micro splash droplets at impact point
+    if (enter > 0.85 && exit < 0.2) {
+      a.splashAcc += dt;
+      if (a.splashAcc > 0.055) {
+        a.splashAcc = 0;
+        spawnSplash(new THREE.Vector3(endPos.x, destSurfY + 0.04, endPos.z), POTION_RGB[a.colour]);
+      }
+    }
+  }
+
+  // Update 3D particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.t += dt;
+    if (p.t >= p.life) {
+      fxGroup.remove(p.mesh);
+      p.mesh.material.dispose();
+      particles.splice(i, 1);
+      continue;
+    }
+    p.vy -= 7.5 * dt;
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.y += p.vy * dt;
+    p.mesh.position.z += p.vz * dt;
+    const f = 1 - p.t / p.life;
+    p.mesh.scale.setScalar(p.scale * f);
+    p.mesh.material.opacity = f;
+  }
+
+  if (state === "clear" && stateT > 1.8) { loadLevel(); setState("play"); }
+}
+
+/* ================= HUD + tool buttons ================= */
+const pad = n => String(n).padStart(6, "0");
+function updateHud() { $("score").textContent = pad(score); $("hiscore").textContent = pad(Math.max(hiscore, score)); $("level").textContent = level; }
+function updateTools() {
+  $("tubeBtn").disabled = extraUsed;
+  $("movesLbl").textContent = `MOVES ${moves}`;
+}
+$("restartBtn").onclick = restart;
+$("hintBtn").onclick = showHint;
+$("tubeBtn").onclick = addTube;
+
+/* ================= Input (3D raycast + keyboard) ================= */
+renderer.domElement.addEventListener("pointerdown", e => {
+  if (state !== "play") return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ptrNdc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  ptrNdc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(ptrNdc, camera);
+  const hits = raycaster.intersectObjects(hitMeshes, false);
+  if (hits.length) {
+    tapTube(hits[0].object.userData.tubeIndex);
+  } else {
+    sel = -1;
+  }
+});
+
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if ($("arcade").classList.contains("show")) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("arcadeActions").querySelector(".primary")?.click(); }
+    return;
+  }
+  const n = "1234567890qwe".indexOf(e.key.toLowerCase());
+  if (n >= 0 && n < tubes.length) tapTube(n);
+  if (e.key === "h" || e.key === "H") showHint();
+  if (e.key === "r" || e.key === "R") restart();
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") togglePause();
+});
+
+let prevState = null;
+function togglePause() {
+  if (state === "paused") { state = prevState; $("banner").textContent = ""; return; }
+  if (state === "play") { prevState = state; setState("paused"); showPauseMenu(); }
+}
+$("pauseBtn").onclick = togglePause;
+
+/* ================= Arcade Screens ================= */
+let board = null;
+function play() { $("arcade").classList.remove("show"); if (!tubes.length || state === "title") loadLevel(); setState("play"); }
+
+function showPauseMenu() {
+  showPause(GAME_ID, togglePause, async () => {
+    saveProg();
+    const scores = await fetchBoard(GAME_ID);
+    const id = score > (prog.submitted || 0) && qualifies(scores, score)
+      ? await enterName(score) : null;
+    if (id) { prog.submitted = score; saveProg(); }
+    returnToMenu(GAME_ID, `LEVEL ${level} · ${score} POINTS`, id);
+  });
+}
+function enterName(score) {
+  return submitScore(GAME_ID, score);
+}
+
+/* ================= Main Loop ================= */
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  music.play(state === "title" ? "attract" : (state === "play" || state === "clear") ? "potion" : null);
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  try {
+    if (state === "play" || state === "clear") update(dt, now / 1000);
+    else if (state === "title") update(dt * 0.4, now / 1000);
+    renderer.render(scene, camera);
+  } catch (err) { console.error("frame error", err); }
+}
+loadLevel();
+document.fonts?.ready.then(() => layoutScene());
+requestAnimationFrame(frame);
+
+if (location.hash === "#play") { history_clean(); board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score; updateHud(); play(); }
+function history_clean() { window.history.replaceState(null, "", location.pathname); }
+
+guardBack(() => state === "play" || state === "clear", () => { if (state === "play") togglePause(); });
+
+// Test & verification hooks
+window.__pp = {
+  get state() { return state; }, get tubes() { return tubes; }, get level() { return level; }, get score() { return score; },
+  get moves() { return moves; }, get sel() { return sel; }, get hint() { return hint; }, get anims() { return anims; },
+  busy, displayed, tap: i => tapTube(i), solve, makeLevel, canPour, addTube, showHint,
+  setLevel(n) { level = n; saveProg(); loadLevel(); },
+  screenPos(i) {
+    const o = tubeObjs[i]; if (!o) return null;
+    const p = new THREE.Vector3(o.slot.x, o.slot.y - TUBE_H * 0.45, o.slot.z).project(camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    return { x: r.left + (p.x + 1) * 0.5 * r.width, y: r.top + (1 - p.y) * 0.5 * r.height };
+  },
+};
+</script>
+</body>
+</html>

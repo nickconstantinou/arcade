@@ -1,0 +1,323 @@
+// Shared arcade bits: list of games, the game slider and leaderboard helpers.
+export const GAMES = [
+  { id: "shutbox", name: "SHUT THE BOX", url: "/box/#play", tag: "ROLL • FLIP • SHUT",
+    footer: "HIGHEST SCORE WINS &middot; SHUT THE BOX = +78 &amp; KEEP GOING", digits: 3 },
+  { id: "pacnpaint", name: "PAC 'N' PAINT", url: "/paint/#play", tag: "PAINT EVERY PATH",
+    footer: "PAINT EVERY PATH &middot; GRAB A BUCKET &middot; SPLASH THE BLOBS", digits: 6 },
+  { id: "honeyheist", name: "HONEY HEIST", url: "/honey/#play", tag: "CLIMB \u2022 JUMP \u2022 GRAB THE HONEY",
+    footer: "COLLECT EVERY JAR &middot; BEAT THE CLOCK &middot; BEWARE THE HORNET", digits: 6 },
+  { id: "sockhunt", name: "SOCK HUNT", url: "/sock/#play", tag: "EXPLORE THE HOUSE \u2022 FIND EVERY SOCK",
+    footer: "12 ROOMS &middot; 25 SOCKS &middot; BACK TO BED BY 7AM", digits: 6 },
+  { id: "puffclimb", name: "PUFF CLIMB", url: "/puff/#play", tag: "BOUNCE \u2022 STEER \u2022 CLIMB FOREVER",
+    footer: "HOW HIGH CAN PUFF GO? &middot; STARS +10 &middot; STOMPS +50", digits: 6 },
+  { id: "hedgehoghop", name: "HEDGEHOG HOP", url: "/hog/#play", tag: "CROSS THE ROAD \u2022 RIDE THE RIVER",
+    footer: "GET ALL 5 HEDGEHOGS HOME &middot; BEWARE THE FOX", digits: 6 },
+  { id: "bubblereef", name: "BUBBLE REEF", url: "/reef/#play", tag: "AIM \u2022 MATCH 3 \u2022 POP",
+    footer: "POP 3+ TO CLEAR &middot; DROP BUBBLES FOR BIG BONUSES", digits: 6 },
+  { id: "potionpour", name: "POTION POUR", url: "/potion/#play", tag: "POUR \u2022 SORT \u2022 SOLVE",
+    footer: "SORT EVERY POTION &middot; FEWER MOVES = MORE POINTS", digits: 6 },
+  { id: "starjet", name: "STAR JET", url: "/jet/#play", tag: "BUILD \u2022 FUEL \u2022 BLAST OFF",
+    footer: "BUILD THE ROCKET &middot; COLLECT 6 FUEL PODS &middot; BLAST OFF!", digits: 6 },
+  { id: "yachtroll", name: "YACHT ROLL", url: "/yacht/#play", tag: "ROLL \u2022 HOLD \u2022 SCORE BIG",
+    footer: "5 DICE &middot; 13 ROUNDS &middot; UPPER 63+ = +35 BONUS", digits: 4 },
+  { id: "regrummy", name: "REGIMENTAL RUMMY", url: "/rummy/#play", tag: "ACE TO KING \u2022 LOWEST WINS",
+    footer: "13 ROUNDS (A\u2192K WILD) &middot; LOWEST TOTAL SCORE WINS!", digits: 3, low: true },
+  { id: "dinopinball", name: "DINO PINBALL", url: "/pinball/#play", tag: "FLIP \u2022 ERUPT \u2022 MULTIBALL",
+    footer: "SPELL D-I-N-O OR HIT THE VOLCANO FOR 3-BALL MULTIBALL!", digits: 6 },
+  { id: "critterkart", name: "CRITTER KART", url: "/kart/#play", tag: "DRIFT \u2022 BOOST \u2022 WIN THE CUP",
+    footer: "3-RACE GRAND PRIX &middot; DRIFT FOR TURBO &middot; GRAB ITEM BOXES", digits: 5 },
+  { id: "splatattack", name: "SPLAT ATTACK", url: "/splat/#play", tag: "SNOWBALLS \u2022 PAINTBALLS \u2022 SPLAT!",
+    footer: "3 LEVELS &middot; FIND THE KEYS &middot; SPLAT KING FROSTBEARD!", digits: 6 },
+  { id: "hiddenatlas", name: "THE HIDDEN ATLAS", url: "/find/", tag: "EXPLORE • SPOT • COLLECT", digits: 6 },
+];
+
+export const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const RANKS = ["1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH", "10TH"];
+
+export async function fetchBoard(game) {
+  try {
+    const r = await fetch(`/api/scores?game=${game}`, { cache: "no-store" });
+    if (!r.ok) throw 0;
+    return (await r.json()).scores;
+  } catch { return null; }
+}
+
+export async function postScore(game, name, score) {
+  const r = await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game, name, score }) });
+  if (!r.ok) throw new Error("save failed");
+  return r.json();
+}
+
+export const qualifies = (board, score, low = false) => !!board && (low
+  ? (score >= 0 && (board.length < 10 || score < board[9].score))
+  : (score > 0 && (board.length < 10 || score > board[9].score)));
+
+export function boardHTML(board, highlight, width = 3) {
+  if (!board) return `<tr><td colspan="3">HIGH SCORES OFFLINE</td></tr>`;
+  let h = "";
+  for (let i = 0; i < 10; i++) {
+    const e = board[i];
+    const name = e ? esc(e.name.padEnd(10, ".")) : "..........";
+    const sc = e ? String(e.score).padStart(width, "0") : "-".repeat(width);
+    h += `<tr class="c${i % 6}${e && e.id === highlight ? " hi" : ""}"><td class="r">${RANKS[i]}</td><td>${name}</td><td class="r">${sc}</td></tr>`;
+  }
+  return h;
+}
+
+// "< GAME NAME >" slider with dots; swipe left/right on `swipeEl` too.
+export function gameSelector(el, currentId, onChange, swipeEl) {
+  let i = Math.max(0, GAMES.findIndex(g => g.id === currentId));
+  el.innerHTML = `<div class="gamesel">
+      <button class="gs-arrow" data-d="-1" aria-label="Previous game">&#9664;</button>
+      <div class="gs-mid"><div class="gs-label">SELECT GAME</div><div class="gs-dots"></div></div>
+      <button class="gs-arrow" data-d="1" aria-label="Next game">&#9654;</button>
+    </div>`;
+  const dots = el.querySelector(".gs-dots");
+  const draw = () => { dots.innerHTML = GAMES.map((_, k) => `<span class="${k === i ? "on" : ""}"></span>`).join(""); };
+  const go = d => { i = (i + d + GAMES.length) % GAMES.length; draw(); onChange(GAMES[i], d); };
+  el.querySelectorAll(".gs-arrow").forEach(b => b.onclick = () => go(+b.dataset.d));
+  if (swipeEl && !swipeEl._gsSwipe) {
+    swipeEl._gsSwipe = true;
+    let sx = null, sy = 0;
+    swipeEl.addEventListener("touchstart", e => { if (e.target.closest("input,button,a,select,summary")) { sx = null; return; } sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    swipeEl.addEventListener("touchend", e => {
+      if (sx == null) return;
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) swipeEl._gsGo?.(dx < 0 ? 1 : -1);
+      sx = null;
+    });
+  }
+  if (swipeEl) swipeEl._gsGo = go;
+  draw();
+  return { get game() { return GAMES[i]; } };
+}
+
+const leaderboardPanel = "#crt:has(#gameSel:not([hidden]) .gamesel):not(:has(#entry:not([hidden])))";
+
+export const ARCADE_CSS = `
+  .gamesel { display: flex; align-items: center; justify-content: center; gap: clamp(2px, 2vw, 14px); }
+  .gs-arrow { font-family: inherit; background: none; border: none; color: #ffcc33; font-size: 1.6em; cursor: pointer; padding: 5px 6px; min-height: 36px; }
+  .gs-label { color: #888; font-size: .8em; }
+  .gs-dots { display: flex; gap: clamp(3px, 1.2vw, 8px); justify-content: center; margin-top: 4px; }
+  .gs-dots span { width: clamp(5px, 1.7vw, 10px); height: clamp(5px, 1.7vw, 10px); background: #444; display: inline-block; }
+  .gs-dots span.on { background: #ffcc33; }
+  /* Keep the selector and score columns anchored as game-specific actions change. */
+  ${leaderboardPanel} {
+    --score-row: clamp(12px, 3.4dvh, 23px);
+    box-sizing: border-box;
+    width: min(580px, 100%);
+    height: min(620px, 100dvh - 24px);
+    padding: 8px 12px;
+    display: grid;
+    grid-template: "selector" 38px
+                   "title" 2.6em
+                   "tag" 2.2em
+                   "heading" 1.5em
+                   "scores" calc(10 * var(--score-row))
+                   "message" auto
+                   "actions" minmax(56px, 1fr) / minmax(0, 1fr);
+    font-size: clamp(9px, min(2.7vw, 2.8dvh), 13px);
+    line-height: 1.25;
+    touch-action: pan-y;
+  }
+  ${leaderboardPanel} #gameSel { grid-area: selector; }
+  ${leaderboardPanel} #logo { grid-area: title; align-self: center; margin: 0; letter-spacing: 0;
+      font-size: clamp(12px, min(4.35vw, 5.8dvh), 28px); }
+  ${leaderboardPanel} #tag { display: block; grid-area: tag; align-self: center; margin: 0; color: #5dff8f; font-size: .85em; }
+  ${leaderboardPanel} #boardWrap { display: contents; }
+  ${leaderboardPanel} h2 { grid-area: heading; align-self: center; margin: 0; font-size: 1em; }
+  ${leaderboardPanel} #hs { grid-area: scores; align-self: start; width: min(100%, 28em); height: calc(10 * var(--score-row)); table-layout: fixed; }
+  ${leaderboardPanel} #hs tr { height: var(--score-row); }
+  ${leaderboardPanel} #hs td { padding: 0 3px; }
+  ${leaderboardPanel} #hs td[colspan] { vertical-align: top; line-height: var(--score-row); }
+  ${leaderboardPanel} #hs td:first-child:not([colspan]) { width: 22%; }
+  ${leaderboardPanel} #hs td:last-child:not([colspan]) { width: 30%; }
+  ${leaderboardPanel} #arcadeMsg { grid-area: message; min-height: 0; margin: 0; }
+  ${leaderboardPanel} #arcadeActions { grid-area: actions; overflow: auto; }
+  ${leaderboardPanel} #arcadeActions .start { margin: 4px auto; padding: 8px 12px; }
+  @media (min-width: 490px) and (max-height: 500px) {
+    ${leaderboardPanel} {
+      grid-template: "selector selector" 38px
+                     "title title" 2.6em
+                     "tag tag" 2.2em
+                     "heading message" 1.5em
+                     "scores actions" calc(10 * var(--score-row)) / minmax(0, 11fr) minmax(0, 9fr);
+      column-gap: 8px;
+    }
+    ${leaderboardPanel} #arcadeMsg { overflow: auto; }
+  }
+`;
+
+// Stop the phone's "back" edge-swipe from throwing away a game in progress.
+//  - while a game is active we keep one extra history entry; a back gesture/button pops it and pauses instead
+//  - touches that start right at the screen edge are not allowed to become the browser's back swipe (iOS Safari)
+//  - overscroll navigation is switched off
+export function guardBack(isActive, onBack) {
+  document.documentElement.style.overscrollBehavior = "none";
+  document.body.style.overscrollBehavior = "none";
+  let armed = false;
+  // history entries only count if added during a user gesture, so arm on taps / key presses
+  const arm = () => { if (!armed && isActive()) { history.pushState({ arcadeGuard: true }, "", location.href); armed = true; } };
+  addEventListener("pointerdown", arm, true);
+  addEventListener("keydown", arm, true);
+  addEventListener("popstate", () => {
+    if (!armed) return;
+    armed = false;
+    if (isActive()) onBack(); else history.back();   // not playing any more: let the back go through
+  });
+  addEventListener("touchstart", e => {
+    if (!isActive() || e.target.closest?.("button, input, a, .pbtn")) return;
+    const x = e.touches[0].clientX;
+    if (x < 30 || x > innerWidth - 30) e.preventDefault();
+  }, { passive: false });
+}
+
+// Stop double-tap / pinch from zooming the page (iOS ignores user-scalable=no), e.g. when
+// tapping the on-screen arrows quickly. Pointer events still fire, so rapid taps keep working.
+export function blockZoom() {
+  if (window.__zoomBlocked) return; window.__zoomBlocked = true;
+  document.head.insertAdjacentHTML("beforeend", "<style>html, body { touch-action: manipulation; } button, .pbtn, .dpad, #pad, canvas { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }</style>");
+  const stop = e => e.preventDefault();
+  document.addEventListener("dblclick", stop, { passive: false });
+  document.addEventListener("gesturestart", stop, { passive: false });     // iOS pinch
+  let lastEnd = 0;
+  document.addEventListener("touchend", e => {
+    // Only preventDefault on rapid arrow-pad taps (which use pointerdown, not click);
+    // calling preventDefault on buttons/cards swallows their synthetic click events on iOS.
+    if (!e.target.closest?.(".pbtn, .dpad, #pad")) return;
+    if (e.timeStamp - lastEnd < 400) e.preventDefault();
+    lastEnd = e.timeStamp;
+  }, { passive: false });
+}
+blockZoom();
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #arcade.shared-pause #crt { box-sizing: border-box; width: min(380px, 100%); padding: 20px 12px; }
+  #arcade.shared-pause #logo { font-size: clamp(14px, 4vw, 20px); }
+  #arcade.shared-pause #arcadeActions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #arcade.shared-pause #arcadeActions .abtn { min-height: 44px; margin: 0; }
+</style>`);
+
+export const menuURL = game => `/?game=${encodeURIComponent(game)}`;
+
+const shareFeedback = new WeakMap();
+
+export async function shareArcade(button, gameId) {
+  const game = GAMES.find(entry => entry.id === gameId);
+  const url = new URL(game ? menuURL(game.id) : "/", location.origin).href;
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({title: game?.name || "Arcade", url});
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    clearTimeout(shareFeedback.get(button));
+    button.textContent = "Copied";
+    shareFeedback.set(button, setTimeout(() => { button.textContent = "Share"; }, 1800));
+  } catch {
+    window.prompt("Copy this link", url);
+  }
+}
+
+
+export function returnToMenu(game, summary = "", highlight = null) {
+  // Carry the result across navigation as text. Scores themselves stay in the API.
+  const nodes = new DOMParser().parseFromString(summary, "text/html");
+  sessionStorage.setItem("arcade-result", JSON.stringify({game, summary: nodes.body.textContent, highlight}));
+  const go = () => location.replace(menuURL(game));
+  if (!history.state?.arcadeGuard) { go(); return; }
+  // Remove the temporary back-to-pause entry before replacing the game page.
+  addEventListener("popstate", event => {
+    event.stopImmediatePropagation();
+    go();
+  }, {capture: true, once: true});
+  history.back();
+}
+
+export function showPause(game, resume, leave = () => returnToMenu(game)) {
+  const overlay = document.getElementById("arcade");
+  const actions = document.getElementById("arcadeActions");
+  document.getElementById("entry").hidden = true;
+  document.getElementById("arcadeMsg").textContent = "PAUSED";
+  const button = (label, className, onClick) => {
+    const element = document.createElement("button");
+    element.type = "button";
+    element.textContent = label;
+    element.className = className;
+    element.onclick = onClick;
+    return element;
+  };
+  const resumeButton = button("RESUME", "abtn primary", () => {
+    overlay.onkeydown = null;
+    overlay.classList.remove("show", "shared-pause");
+    resume();
+  });
+  const leaveButton = button("MAIN MENU", "abtn", () => {
+    resumeButton.disabled = leaveButton.disabled = true;
+    overlay.onkeydown = null;
+    leave();
+  });
+  overlay.classList.add("shared-pause");
+  overlay.onkeydown = event => {
+    if (event.key.toLowerCase() === "p" || event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      resumeButton.click();
+    } else if (event.target.closest("button") && [" ", "Enter"].includes(event.key)) {
+      event.stopPropagation();
+    }
+  };
+  const shareButton = button("Share", "abtn", event => shareArcade(event.currentTarget, game));
+  shareButton.setAttribute("aria-live", "polite");
+  actions.replaceChildren(resumeButton, leaveButton, shareButton);
+  overlay.classList.add("show");
+  resumeButton.focus({preventScroll: true});
+}
+
+export function submitScore(game, score) {
+  const $ = id => document.getElementById(id);
+  $("arcade").classList.remove("shared-pause");
+  $("arcadeMsg").textContent = "";
+  $("arcadeActions").replaceChildren();
+  $("entry").hidden = false;
+  $("entryInfo").textContent = `SCORE ${score}`;
+  $("arcade").classList.add("show");
+  const input = $("entryName");
+  const save = $("entrySave");
+  const skip = $("entrySkip");
+  skip.textContent = "SKIP & RETURN";
+  input.value = localStorage.getItem("pnp-name") || "";
+  input.focus();
+  return new Promise(resolve => {
+    const done = id => {
+      save.onclick = skip.onclick = input.onkeydown = null;
+      $("entry").hidden = true;
+      resolve(id);
+    };
+    save.onclick = async () => {
+      if (save.disabled) return;
+      const name = input.value.trim();
+      if (!name) { input.focus(); return; }
+      save.disabled = skip.disabled = true;
+      try {
+        const result = await postScore(game, name, score);
+        localStorage.setItem("pnp-name", name);
+        done(result.id);
+      } catch {
+        $("entryInfo").textContent = "COULD NOT SAVE. TRY AGAIN.";
+      } finally {
+        save.disabled = skip.disabled = false;
+      }
+    };
+    skip.onclick = () => done(null);
+    input.oninput = () => { input.value = input.value.toUpperCase().replace(/[^A-Z0-9 .!?'&_-]/g, "").slice(0, 10); };
+    input.onkeydown = event => {
+      if (event.key === "Enter") { event.preventDefault(); save.click(); }
+    };
+  });
+}

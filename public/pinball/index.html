@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#07120d">
+<title>DINO PINBALL 3D</title>
+<script>if (location.hash !== "#play") location.replace("/?game=dinopinball");</script>
+<style>
+  @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07120d; color: #fff; font-family: "PS2P", monospace; }
+  body { touch-action: none; user-select: none; -webkit-user-select: none; }
+  #stage { position: fixed; inset: 0; z-index: 1; touch-action: none; }
+  #stage canvas { display: block; width: 100%; height: 100%; }
+
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 10px 4px; font-size: clamp(8px, 2.2vw, 11px); line-height: 1.45; gap: 6px; z-index: 5;
+    background: linear-gradient(180deg, rgba(4,12,8,.94) 0%, rgba(4,12,8,.65) 100%); pointer-events: none; }
+  #hud > * { pointer-events: auto; }
+  #hud .lbl { color: #ff8c38; }
+  #hud .hud-hi .lbl { color: #4dd2ff; }
+  #hud .hud-mult .lbl { color: #5dff8f; }
+  #hud .hud-lvl .lbl { color: #ffd43b; }
+  #hud .val { color: #fff; }
+  #pauseBtn { font-family: inherit; font-size: 1em; background: rgba(12,26,18,.92); color: #ffcc33; border: 2px solid #ffcc33; width: 36px; height: 32px; cursor: pointer; border-radius: 6px; }
+
+  #missionBar { position: fixed; top: 44px; left: 0; right: 0; text-align: center; z-index: 5; pointer-events: none;
+    font-size: clamp(7px, 2vw, 10px); color: #ffe58f; text-shadow: 0 2px 6px #000; padding: 2px 8px; }
+
+  #banner { position: fixed; left: 0; right: 0; top: 15%; text-align: center; z-index: 6; pointer-events: none;
+    font-size: clamp(13px, 4.2vw, 24px); color: #ffcc33; text-shadow: 3px 3px 0 #a32618, 0 0 18px rgba(255,140,40,.75); }
+  #banner.pop { animation: bpop .5s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes bpop { from { transform: scale(.3); opacity: 0; } }
+
+  /* Bottom flipper hints + dynamic launch plunger button */
+  #controlsBar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: flex-end;
+    padding: 8px 12px max(12px, env(safe-area-inset-bottom)); z-index: 6; pointer-events: none; }
+  .flipTag { font-size: clamp(9px, 2.5vw, 12px); color: rgba(255,224,140,.78); background: rgba(6,18,12,.62);
+    border: 2px solid rgba(255,204,51,.38); border-radius: 10px; padding: 10px 14px; transition: transform .06s, background .06s; }
+  .flipTag.on { background: rgba(255,180,40,.46); border-color: #ffcc33; color: #fff; transform: scale(1.05); }
+  #launchWrap { display: none; flex-direction: column; align-items: center; gap: 5px; pointer-events: auto; }
+  #launchWrap.show { display: flex; }
+  #powerBar { width: 136px; height: 10px; background: rgba(0,0,0,.75); border: 2px solid #ffcc33; border-radius: 6px; overflow: hidden; }
+  #powerFill { height: 100%; width: 0%; background: linear-gradient(90deg, #5dff8f, #ffcc33, #ff4d4d); }
+  #launchBtn { font-family: inherit; font-size: clamp(10px, 2.7vw, 13px); padding: 12px 18px; border-radius: 12px; cursor: pointer;
+    background: linear-gradient(180deg, #ff9a2e, #c94614); color: #fff; border: 3px solid #ffe48f;
+    box-shadow: 0 4px 0 #701d04, 0 0 18px rgba(255,140,40,.65); touch-action: none; }
+  #launchBtn:active { transform: translateY(2px); }
+  #nudgeBtn { pointer-events: auto; font-family: inherit; font-size: 9px; padding: 8px 10px; border-radius: 8px;
+    background: rgba(14,32,22,.78); color: #9cd4b8; border: 2px solid #357054; cursor: pointer; }
+  #nudgeBtn:active { transform: translateY(1px); }
+
+  #hint { position: fixed; bottom: 56px; left: 0; right: 0; text-align: center; font-size: 9px; color: rgba(255,255,255,.45);
+    z-index: 4; pointer-events: none; }
+  body.touch #hint { display: none; }
+
+  /* Arcade CRT screens */
+  .arcade { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.84); padding: 12px; }
+  .arcade.show { display: flex; }
+  .crt { font-family: "PS2P", monospace; color: #fff; text-align: center; width: min(580px, 100%); max-height: 100%; overflow: auto;
+    padding: 16px 12px; border: 4px solid #e0892b; border-radius: 14px; background: #05060a; position: relative;
+    box-shadow: 0 0 30px rgba(224,137,43,.45), inset 0 0 60px rgba(0,0,0,.9); font-size: clamp(9px, 2.6vw, 13px); line-height: 1.85; touch-action: pan-y; }
+  .crt::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 10px;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+  .logo { font-size: clamp(17px, 5.6vw, 28px); color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 14px rgba(255,200,50,.6); margin: 4px 0 4px; letter-spacing: 2px; font-weight: normal; }
+  .tag { color: #5dff8f; margin-bottom: 6px; }
+  .crt h2 { font-size: 1.05em; color: #3cf; margin: 10px 0 6px; font-weight: normal; }
+  table.hs { margin: 0 auto; border-collapse: collapse; }
+  table.hs td { padding: 1px 8px; white-space: pre; }
+  table.hs td.r { text-align: right; }
+  .c0 { color: #ff5a5a } .c1 { color: #ffa64d } .c2 { color: #ffee4d } .c3 { color: #5dff8f } .c4 { color: #4dd2ff } .c5 { color: #c77dff }
+  .hi, .blink { animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .amsg { min-height: 1em; margin: 4px 0; }
+  .amsg b { color: #ffcc33; font-weight: normal; }
+  .foot { color: #888; margin-top: 8px; font-size: .85em; }
+  .abtn { font-family: inherit; font-size: .92em; background: #111; color: #fff; border: 3px solid #fff; padding: 8px 10px; margin: 4px 3px; cursor: pointer; }
+  .abtn.primary { border-color: #ffcc33; color: #ffcc33; }
+  .abtn.sel { background: #ffcc33; color: #000; border-color: #ffcc33; }
+  .abtn.start { display: block; margin: 8px auto 4px; font-size: 1.4em; padding: 12px 30px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 22px #ffcc33; } }
+  .entry .yellow { color: #ffcc33; }
+  .entry input { font-family: inherit; font-size: 17px; width: 12ch; text-align: center; background: #000; color: #ffcc33;
+    border: none; border-bottom: 3px solid #ffcc33; outline: none; padding: 6px; margin: 6px 0; text-transform: uppercase; }
+  .howto { color: #aaa; font-size: .8em; margin: 5px 0; }
+  .lvlRow { display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; margin: 4px 0; }
+</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three.module.js" } }</script>
+<link rel="manifest" href="/pinball/app.webmanifest">
+<link rel="apple-touch-icon" href="/pinball/app-192.png">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hud">
+  <div><span class="lbl">SCORE</span><br><span class="val" id="scoreVal">000000</span></div>
+  <div class="hud-hi"><span class="lbl">HIGH</span><br><span class="val" id="hiscoreVal">000000</span></div>
+  <div class="hud-lvl"><span class="lbl">LEVEL</span><br><span class="val" id="lvlVal">1</span></div>
+  <div class="hud-mult"><span class="lbl">MULT</span><br><span class="val" id="multVal">1X</span></div>
+  <div><span class="lbl">BALL</span><br><span class="val" id="ballVal">1/3</span></div>
+  <button id="pauseBtn" aria-label="Pause">II</button>
+</div>
+<div id="missionBar">LVL 1: JUNGLE VOLCANO</div>
+<div id="banner"></div>
+<div id="hint">Z / LEFT &amp; M / RIGHT FLIP &middot; HOLD SPACE TO LAUNCH &middot; UP NUDGE</div>
+<div id="controlsBar">
+  <div class="flipTag" id="leftTag">&#9664; FLIP</div>
+  <div id="launchWrap">
+    <div id="powerBar"><div id="powerFill"></div></div>
+    <button id="launchBtn">HOLD TO LAUNCH</button>
+  </div>
+  <button id="nudgeBtn" aria-label="Nudge">NUDGE</button>
+  <div class="flipTag" id="rightTag">FLIP &#9654;</div>
+</div>
+
+<div class="arcade" id="arcade">
+  <div class="crt" id="crt">
+    <h1 class="logo" id="logo">DINO PINBALL</h1>
+    <div class="amsg" id="arcadeMsg"></div>
+    <div class="entry" id="entry" hidden>
+      <div class="blink yellow">NEW HIGH SCORE!</div>
+      <div id="entryInfo"></div>
+      <div>ENTER YOUR NAME</div>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><br>
+      <button class="abtn primary" id="entrySave">SAVE</button><button class="abtn" id="entrySkip">SKIP</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { music } from "../music.js";
+const $ = id => document.getElementById(id);
+const GAME_ID = "dinopinball";
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+if (TOUCH) document.body.classList.add("touch");
+
+/* ================= Table Constants & 3 Distinct Levels ================= */
+const TW = 12.0, TL = 22.0;          // x in [-6, 6], z in [-11, 11]
+const SHOOT_X = 4.95;                // shooter lane inner wall
+const CX = (-6.0 + SHOOT_X) / 2;     // -0.525 main playfield center
+const BALL_R = 0.34;
+const GRAV_Z = 24.0;
+const MAX_V = 38.0;
+const SUBSTEPS = 8;
+
+const LEVELS = [
+  {
+    id: 1, name: "JUNGLE VOLCANO", short: "1: JUNGLE",
+    bgHex: 0x06100b, neonHex: 0x45f082,
+    sky1: "#1d1022", sky2: "#163523", sky3: "#0a2216", accent: "#ff8c2b",
+    titleSub: "VOLCANO MULTIBALL",
+    bumpers: [
+      { x: CX - 1.55, z: -3.5, r: 0.76, kick: 19, pts: 150, col: 0xffaa22 },
+      { x: CX + 1.55, z: -3.5, r: 0.76, kick: 19, pts: 150, col: 0xff6b35 },
+      { x: CX,        z: -1.0, r: 0.76, kick: 19, pts: 150, col: 0x45f082 },
+    ],
+    volcano: { x: -3.75, z: -5.85, r: 0.88, kick: 19.5, pts: 500, col: 0xff621a },
+    upperFlipper: false,
+    movingGate: false,
+    maxMulti: 3,
+    goalVolcano: 3, goalRamps: 2, bonus: 5000,
+    letters: ["D", "I", "N", "O"],
+  },
+  {
+    id: 2, name: "AMBER CAVERN", short: "2: CAVERN",
+    bgHex: 0x060c18, neonHex: 0x4dd2ff,
+    sky1: "#120c2e", sky2: "#122645", sky3: "#081429", accent: "#c77dff",
+    titleSub: "CRYSTAL CAVERN",
+    bumpers: [
+      { x: CX - 1.75, z: -3.6, r: 0.70, kick: 20, pts: 200, col: 0x4dd2ff },
+      { x: CX + 1.75, z: -3.6, r: 0.70, kick: 20, pts: 200, col: 0xc77dff },
+      { x: CX,        z: -4.9, r: 0.68, kick: 20, pts: 250, col: 0xffd43b },
+      { x: CX,        z: -1.4, r: 0.74, kick: 20, pts: 200, col: 0x5dff8f },
+    ],
+    volcano: { x: -3.75, z: -5.85, r: 0.88, kick: 20.5, pts: 750, col: 0xc77dff },
+    upperFlipper: true,
+    movingGate: false,
+    maxMulti: 3,
+    goalVolcano: 4, goalRamps: 3, bonus: 10000,
+    letters: ["T", "R", "E", "X"],
+  },
+  {
+    id: 3, name: "METEOR CRATER", short: "3: METEOR",
+    bgHex: 0x180707, neonHex: 0xff5a36,
+    sky1: "#2e0b0b", sky2: "#3b170c", sky3: "#1a0906", accent: "#ffd43b",
+    titleSub: "EXTINCTION MULTIBALL",
+    bumpers: [
+      { x: CX - 1.85, z: -4.1, r: 0.66, kick: 21, pts: 250, col: 0xff4d4d },
+      { x: CX + 1.85, z: -4.1, r: 0.66, kick: 21, pts: 250, col: 0xffaa22 },
+      { x: CX,        z: -5.3, r: 0.66, kick: 22, pts: 300, col: 0xffee4d },
+      { x: CX - 1.15, z: -1.4, r: 0.68, kick: 21, pts: 250, col: 0xff7ad9 },
+      { x: CX + 1.15, z: -1.4, r: 0.68, kick: 21, pts: 250, col: 0x4dd2ff },
+    ],
+    volcano: { x: -3.75, z: -5.85, r: 0.90, kick: 21.5, pts: 1000, col: 0xff3b1f },
+    upperFlipper: true,
+    movingGate: true,
+    maxMulti: 4,
+    goalVolcano: 5, goalRamps: 3, bonus: 20000,
+    letters: ["A", "P", "E", "X"],
+  },
+];
+
+// 3D Elevated Amber Ramp path: enters near upper center-left, loops HIGH above the left wall, drops smoothly into left inlane!
+const RAMP_PTS = [
+  new THREE.Vector3(-1.85, 0.36, -5.2),
+  new THREE.Vector3(-2.45, 1.35, -7.4),
+  new THREE.Vector3(-4.55, 1.85, -7.8),
+  new THREE.Vector3(-5.60, 1.80, -4.5),
+  new THREE.Vector3(-5.60, 1.45,  0.0),
+  new THREE.Vector3(-5.30, 0.90,  3.5),
+  new THREE.Vector3(-4.22, 0.36,  5.5),
+];
+const RAMP_CURVE = new THREE.CatmullRomCurve3(RAMP_PTS);
+
+/* ================= Sound FX ================= */
+let actx = null, muted = localStorage.getItem("pinball-muted") === "1";
+function beep(freq, dur = 0.06, type = "square", vol = 0.05, slide = 0) {
+  if (muted) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), gn = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch {}
+}
+const sfx = {
+  flip: () => beep(210, 0.045, "triangle", 0.06, 150),
+  bumper: () => { beep(560, 0.08, "square", 0.06, 360); beep(880, 0.06, "triangle", 0.04); },
+  sling: () => beep(420, 0.06, "sawtooth", 0.055, 280),
+  target: () => beep(740, 0.07, "square", 0.055, 220),
+  lane: () => beep(980, 0.06, "triangle", 0.05, 180),
+  spinner: () => beep(1240, 0.028, "triangle", 0.035, -160),
+  ramp: () => { [440, 587, 784, 1047, 1319].forEach((f, i) => setTimeout(() => beep(f, 0.09, "triangle", 0.055), i * 65)); },
+  launch: () => beep(180, 0.16, "sawtooth", 0.06, 480),
+  volcano: () => { [160, 220, 330, 440, 660].forEach((f, i) => setTimeout(() => beep(f, 0.12, "sawtooth", 0.06, 120), i * 65)); },
+  bonus: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.09, "square", 0.055), i * 60)); },
+  levelUp: () => { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => setTimeout(() => beep(f, 0.11, "square", 0.06), i * 75)); },
+  kickback: () => beep(320, 0.14, "sawtooth", 0.065, 520),
+  drain: () => { [280, 210, 140].forEach((f, i) => setTimeout(() => beep(f, 0.12, "sawtooth", 0.05, -40), i * 95)); },
+};
+
+/* ================= Three.js 3D Cabinet ================= */
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+$("stage").appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x06100b);
+scene.fog = new THREE.Fog(0x06100b, 38, 92);
+
+const camera = new THREE.PerspectiveCamera(36, 1, 0.2, 160);
+
+scene.add(new THREE.HemisphereLight(0xd9ffe8, 0x24130a, 0.95));
+const overhead = new THREE.DirectionalLight(0xfff4de, 2.05);
+overhead.position.set(-5, 22, 10);
+overhead.castShadow = true;
+overhead.shadow.mapSize.set(1024, 1024);
+Object.assign(overhead.shadow.camera, { left: -12, right: 12, top: 15, bottom: -15, near: 4, far: 48 });
+overhead.shadow.bias = -0.0004;
+overhead.shadow.normalBias = 0.03;
+scene.add(overhead);
+
+const volcanoLight = new THREE.PointLight(0xff5a1f, 16, 16, 1.5);
+volcanoLight.position.set(-3.75, 2.6, -5.85);
+scene.add(volcanoLight);
+
+const bumperGlow = new THREE.PointLight(0xffcc33, 10, 14, 1.6);
+bumperGlow.position.set(CX, 2.5, -2.5);
+scene.add(bumperGlow);
+
+const tableRoot = new THREE.Group();
+const dynamicLevelGroup = new THREE.Group();
+const fxGroup = new THREE.Group();
+tableRoot.add(dynamicLevelGroup, fxGroup);
+scene.add(tableRoot);
+
+const woodMat = new THREE.MeshStandardMaterial({ color: 0x3b2214, roughness: 0.55, metalness: 0.1 });
+const railMat = new THREE.MeshStandardMaterial({ color: 0xd9a841, roughness: 0.28, metalness: 0.8 });
+const steelMat = new THREE.MeshStandardMaterial({ color: 0xd0dce8, roughness: 0.18, metalness: 0.85 });
+const rubberMat = new THREE.MeshStandardMaterial({ color: 0xff9a2e, roughness: 0.45, metalness: 0.08 });
+const wallGuideMat = new THREE.MeshStandardMaterial({ color: 0x265c3e, roughness: 0.42, metalness: 0.25 });
+const neonMat = new THREE.MeshBasicMaterial({ color: 0x45f082 });
+
+// Playfield board (texture swaps dynamically per level!)
+const boardMat = new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.06 });
+const boardMesh = new THREE.Mesh(new THREE.BoxGeometry(TW, 0.4, TL), boardMat);
+boardMesh.position.set(0, -0.2, 0);
+boardMesh.receiveShadow = true;
+tableRoot.add(boardMesh);
+
+// Cabinet outer wooden frame + neon rails + backlit marquee
+for (const [x, y, z, w, h, d] of [
+  [-TW / 2 - 0.35, 0.5, 0, 0.7, 1.5, TL + 1.4],
+  [ TW / 2 + 0.35, 0.5, 0, 0.7, 1.5, TL + 1.4],
+  [0, 0.5, -TL / 2 - 0.35, TW + 1.4, 1.8, 0.7],
+  [0, 0.25,  TL / 2 + 0.35, TW + 1.4, 1.0, 0.7],
+]) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), woodMat);
+  m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true;
+  tableRoot.add(m);
+}
+for (const sx of [-TW / 2 - 0.02, TW / 2 + 0.02]) {
+  const r = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, TL), neonMat);
+  r.position.set(sx, 1.24, 0);
+  tableRoot.add(r);
+}
+const marqueeMat = new THREE.MeshBasicMaterial();
+const marquee = new THREE.Mesh(new THREE.BoxGeometry(TW + 0.6, 2.2, 0.4), marqueeMat);
+marquee.position.set(0, 2.1, -TL / 2 - 0.2);
+marquee.rotation.x = 0.25;
+tableRoot.add(marquee);
+
+// 3D Elevated Amber Ramp (twin glowing chrome/amber guide rails + translucent deck!)
+const rampGroup = new THREE.Group();
+const rampDeckGeo = new THREE.TubeGeometry(RAMP_CURVE, 44, 0.36, 8, false);
+rampDeckGeo.scale(1, 0.22, 1);
+const rampDeckMat = new THREE.MeshPhysicalMaterial({
+  color: 0xffaa33, emissive: 0x883300, emissiveIntensity: 0.35,
+  transparent: true, opacity: 0.42, roughness: 0.15, metalness: 0.1, depthWrite: false,
+});
+rampGroup.add(new THREE.Mesh(rampDeckGeo, rampDeckMat));
+// Twin raised wire rails on left & right edges of ramp
+for (const off of [-0.34, 0.34]) {
+  const sidePts = RAMP_PTS.map(p => new THREE.Vector3(p.x + off * 0.75, p.y + 0.2, p.z));
+  const wire = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sidePts), 40, 0.045, 6, false), railMat);
+  rampGroup.add(wire);
+}
+// Glowing ramp entrance arch gate
+const rampArchMat = new THREE.MeshBasicMaterial({ color: 0xffd43b });
+const rampArch = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.06, 8, 16, Math.PI), rampArchMat);
+rampArch.position.set(-1.85, 0.1, -5.05);
+rampArch.rotation.y = 0.32;
+rampGroup.add(rampArch);
+tableRoot.add(rampGroup);
+
+function makePlayfieldTex(lv) {
+  const c = document.createElement("canvas"); c.width = 768; c.height = 1408;
+  const g = c.getContext("2d");
+  const W = c.width, H = c.height;
+  const px = x => ((x + TW / 2) / TW) * W;
+  const pz = z => ((z + TL / 2) / TL) * H;
+
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, lv.sky1); bg.addColorStop(0.45, lv.sky2); bg.addColorStop(1, lv.sky3);
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+
+  // Lava / crystal energy vein from volcano/core
+  g.strokeStyle = lv.accent + "55"; g.lineWidth = 24; g.lineCap = "round";
+  g.beginPath(); g.moveTo(px(-3.75), pz(-5.85)); g.bezierCurveTo(px(-2.0), pz(-3.0), px(-3.3), pz(0.9), px(-0.8), pz(3.5)); g.stroke();
+  g.strokeStyle = "#ffd43b88"; g.lineWidth = 7;
+  g.beginPath(); g.moveTo(px(-3.75), pz(-5.85)); g.bezierCurveTo(px(-2.0), pz(-3.0), px(-3.3), pz(0.9), px(-0.8), pz(3.5)); g.stroke();
+
+  // Foliage / crystal / crater motif along borders
+  g.fillStyle = lv.id === 1 ? "rgba(38,135,78,0.32)" : lv.id === 2 ? "rgba(77,210,255,0.22)" : "rgba(255,90,40,0.24)";
+  for (let i = 0; i < 14; i++) {
+    const yy = i * 95 + 60;
+    g.beginPath(); g.ellipse(48, yy, 54, 15, -0.45, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(W - 108, yy + 30, 50, 14, 0.45, 0, Math.PI * 2); g.fill();
+  }
+
+  // Center T-Rex footprint emblem
+  g.save(); g.translate(px(CX), pz(3.4));
+  g.fillStyle = lv.accent + "28";
+  g.strokeStyle = lv.accent + "88"; g.lineWidth = 6;
+  g.beginPath(); g.arc(0, 0, 118, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.fillStyle = lv.accent + "55";
+  g.beginPath(); g.ellipse(0, 32, 34, 24, 0, 0, Math.PI * 2); g.fill();
+  for (const [tx, ty, ang] of [[-45, -26, -0.35], [0, -48, 0], [45, -26, 0.35]]) {
+    g.save(); g.translate(tx, ty); g.rotate(ang);
+    g.beginPath(); g.ellipse(0, 0, 17, 36, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+  g.restore();
+
+  // Printed playfield typography
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "rgba(255,230,130,0.9)"; g.font = "bold 34px monospace";
+  g.fillText(lv.name, px(CX), pz(5.35));
+  g.font = "bold 20px monospace"; g.fillStyle = "rgba(93,255,143,0.9)";
+  g.fillText(lv.titleSub, px(CX), pz(6.05));
+
+  // Shot guide arrows (Ramp, Volcano, Targets, Spinner)
+  function drawArrow(x, z, rot, col, lbl = "") {
+    g.save(); g.translate(px(x), pz(z)); g.rotate(rot);
+    g.fillStyle = col;
+    g.beginPath(); g.moveTo(0, -24); g.lineTo(17, 13); g.lineTo(-17, 13); g.closePath(); g.fill();
+    g.restore();
+    if (lbl) { g.fillStyle = col; g.font = "bold 16px monospace"; g.fillText(lbl, px(x), pz(z + 0.65)); }
+  }
+  drawArrow(-1.85, -3.9, -0.25, "#ffd43b", "RAMP");
+  drawArrow(-3.55, -3.5, -0.45, "#ff6b35");
+  drawArrow(-3.9, -0.2, -1.45, "#5dff8f");
+  drawArrow(3.75, 0.5, 0.0, "#4dd2ff", "SPIN");
+
+  // Shooter lane chevrons
+  g.fillStyle = "rgba(0,0,0,0.34)";
+  g.fillRect(px(SHOOT_X), pz(-5.5), px(6.0) - px(SHOOT_X), pz(11.0) - pz(-5.5));
+  g.fillStyle = "rgba(255,204,51,0.38)";
+  for (let z = 8; z >= -4; z -= 2.2) {
+    g.beginPath(); g.moveTo(px(5.475), pz(z - 0.5)); g.lineTo(px(5.75), pz(z + 0.2)); g.lineTo(px(5.2), pz(z + 0.2)); g.closePath(); g.fill();
+  }
+
+  g.font = "bold 28px monospace"; g.fillStyle = "#ffe680";
+  ["R", "E", "X"].forEach((ch, idx) => g.fillText(ch, px(CX + (idx - 1) * 1.4), pz(-8.65)));
+  g.font = "bold 20px monospace"; g.fillStyle = "#ffd43b";
+  lv.letters.forEach((ch, idx) => g.fillText(ch, px(-4.5), pz(-1.65 + idx * 1.12)));
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  return t;
+}
+
+function makeMarqueeTex(lv) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 128;
+  const g = c.getContext("2d");
+  const gr = g.createLinearGradient(0, 0, 0, 128);
+  gr.addColorStop(0, lv.sky2); gr.addColorStop(1, "#120708");
+  g.fillStyle = gr; g.fillRect(0, 0, 512, 128);
+  g.strokeStyle = "#ffcc33"; g.lineWidth = 8; g.strokeRect(6, 6, 500, 116);
+  g.fillStyle = "#ffcc33"; g.font = "bold 36px monospace"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(`🌋 LVL ${lv.id}: ${lv.name}`, 256, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+/* ================= Static Cabinet Walls & Shared Elements ================= */
+const baseSegs = [];
+const rollovers = [];
+
+function addSegTo(list, group, x1, z1, x2, z2, opts = {}) {
+  const s = { x1, z1, x2, z2, r: opts.r ?? 0.14, bounce: opts.bounce ?? 0.62, kick: opts.kick ?? 0, tag: opts.tag || "", flash: 0, meshMat: null };
+  list.push(s);
+  if (opts.visible !== false) {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const h = opts.h ?? 0.68;
+    const mat = opts.mat || (opts.kick ? new THREE.MeshStandardMaterial({ color: 0xff8826, emissive: 0xff4400, emissiveIntensity: 0.3, roughness: 0.35 }) : wallGuideMat);
+    s.meshMat = mat;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, s.r * 2), mat);
+    m.position.set((x1 + x2) / 2, h / 2, (z1 + z2) / 2);
+    m.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+    m.castShadow = true; m.receiveShadow = true;
+    group.add(m);
+  }
+  return s;
+}
+
+// Smooth semicircular top arch (low energy loss so launches glide effortlessly into top lanes!)
+const ARCH_N = 24, ARCH_CZ = -5.0, ARCH_R = 6.0;
+for (let i = 0; i < ARCH_N; i++) {
+  const a1 = Math.PI + (i / ARCH_N) * Math.PI;
+  const a2 = Math.PI + ((i + 1) / ARCH_N) * Math.PI;
+  addSegTo(baseSegs, tableRoot, Math.cos(a1) * ARCH_R, ARCH_CZ + Math.sin(a1) * ARCH_R, Math.cos(a2) * ARCH_R, ARCH_CZ + Math.sin(a2) * ARCH_R, { r: 0.14, bounce: 0.45, mat: railMat, h: 0.72 });
+}
+addSegTo(baseSegs, tableRoot, -6.0, -5.0, -6.0, 10.6, { visible: false, bounce: 0.55 });
+addSegTo(baseSegs, tableRoot,  6.0, -5.0,  6.0, 10.6, { visible: false, bounce: 0.55 });
+addSegTo(baseSegs, tableRoot, SHOOT_X, -5.0, SHOOT_X, 10.4, { r: 0.13, bounce: 0.52, mat: railMat, h: 0.72 });
+
+// Top R-E-X rollover lanes
+for (let i = 0; i < 4; i++) {
+  const fx = CX + (i - 1.5) * 1.4;
+  addSegTo(baseSegs, tableRoot, fx, -8.3, fx, -6.65, { r: 0.11, bounce: 0.5, mat: railMat, h: 0.55 });
+}
+["R", "E", "X"].forEach((ch, i) => {
+  const rx = CX + (i - 1) * 1.4, rz = -7.45;
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0x223828 });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 16), lightMat);
+  disc.position.set(rx, 0.02, rz);
+  tableRoot.add(disc);
+  rollovers.push({ ch, x: rx, z: rz, r: 0.42, lit: false, lightMat, inside: new Set() });
+});
+
+// Wider, realistic flipper spacing (clear gap = 1.23 vs 0.68 ball diameter -> ~1.8x ball width!)
+const FLIP_L = 1.88, FLIP_R0 = 0.32, FLIP_R1 = 0.18;
+const L_PIV_X = CX - 2.48, R_PIV_X = CX + 2.48, FLIP_Z = 8.20;
+
+// Inlane/outlane rails with generous >=1.00 clear width (>1.45x ball diameter!) so balls NEVER wedge!
+addSegTo(baseSegs, tableRoot, -4.78, 4.5, -4.78, 6.85, { r: 0.10, bounce: 0.45, mat: railMat, h: 0.55 });
+addSegTo(baseSegs, tableRoot, -4.78, 6.85, L_PIV_X - 0.10, FLIP_Z - 0.05, { r: 0.10, bounce: 0.35, mat: railMat, h: 0.52 });
+addSegTo(baseSegs, tableRoot,  3.73, 4.5,  3.73, 6.85, { r: 0.10, bounce: 0.45, mat: railMat, h: 0.55 });
+addSegTo(baseSegs, tableRoot,  3.73, 6.85, R_PIV_X + 0.10, FLIP_Z - 0.05, { r: 0.10, bounce: 0.35, mat: railMat, h: 0.52 });
+// Bottom drain aprons (generous >2.0 clearance beneath inlane rails -> clean drain every time!)
+addSegTo(baseSegs, tableRoot, -6.0, 8.55, -3.00, 10.45, { r: 0.12, bounce: 0.35, mat: woodMat, h: 0.65 });
+addSegTo(baseSegs, tableRoot, SHOOT_X, 8.55, 1.95, 10.45, { r: 0.12, bounce: 0.35, mat: woodMat, h: 0.65 });
+
+// Slingshots (generous 0.98 clear inlane width!)
+function addSlingshot(p1, p2, p3) {
+  addSegTo(baseSegs, tableRoot, p1[0], p1[1], p2[0], p2[1], { r: 0.10, bounce: 0.55, mat: wallGuideMat });
+  addSegTo(baseSegs, tableRoot, p2[0], p2[1], p3[0], p3[1], { r: 0.10, bounce: 0.55, mat: wallGuideMat });
+  addSegTo(baseSegs, tableRoot, p1[0], p1[1], p3[0], p3[1], { r: 0.12, bounce: 0.85, kick: 16.5, tag: "sling" });
+  const sh = new THREE.Shape();
+  sh.moveTo(p1[0], -p1[1]); sh.lineTo(p2[0], -p2[1]); sh.lineTo(p3[0], -p3[1]); sh.closePath();
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.52, bevelEnabled: false });
+  geo.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x1b4f33, roughness: 0.45 }));
+  m.position.y = 0.02; m.castShadow = true; m.receiveShadow = true;
+  tableRoot.add(m);
+}
+addSlingshot([-3.60, 4.35], [-3.60, 6.15], [-2.55, 6.65]);
+addSlingshot([ 2.55, 4.35], [ 2.55, 6.15], [ 1.50, 6.65]);
+
+// Right Crystal Standup Target + Raptor Spinner + Left Kickback + Plunger
+addSegTo(baseSegs, tableRoot, 4.55, 0.55, 4.55, 1.85, { r: 0.16, bounce: 0.85, kick: 14, tag: "crystal" });
+
+const spinner = { x: 3.85, z: -1.65, w: 0.78, angle: 0, omega: 0 };
+const spinFrame = new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.06, 8, 16, Math.PI), railMat);
+spinFrame.position.set(spinner.x, 0.1, spinner.z);
+tableRoot.add(spinFrame);
+const spinGate = new THREE.Mesh(
+  new THREE.BoxGeometry(1.2, 0.75, 0.07),
+  new THREE.MeshStandardMaterial({ color: 0x4dd2ff, emissive: 0x106088, emissiveIntensity: 0.5, roughness: 0.25, metalness: 0.5 })
+);
+spinGate.position.set(spinner.x, 0.65, spinner.z);
+tableRoot.add(spinGate);
+
+const kickbackMat = new THREE.MeshBasicMaterial({ color: 0x45f082 });
+const kickbackDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.05, 16), kickbackMat);
+kickbackDisc.position.set(-5.38, 0.03, 7.6);
+tableRoot.add(kickbackDisc);
+
+const plungerGroup = new THREE.Group();
+plungerGroup.position.set(5.475, 0.35, 9.9);
+const plungerHead = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.28, 16), railMat);
+plungerHead.rotation.x = Math.PI / 2; plungerGroup.add(plungerHead);
+const plungerRod = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.8, 10), steelMat);
+plungerRod.rotation.x = Math.PI / 2; plungerRod.position.z = 0.9; plungerGroup.add(plungerRod);
+tableRoot.add(plungerGroup);
+
+// Main Left & Right Flippers + Optional 3rd Upper Right Flipper (on Levels 2 & 3!)
+function makeFlipperObj(side, px, pz, len, restA, upA) {
+  const g = new THREE.Group();
+  g.position.set(px, 0.36, pz);
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(len, 0.52, 0.38),
+    new THREE.MeshStandardMaterial({ color: 0xffd23f, roughness: 0.28, metalness: 0.15 })
+  );
+  body.position.x = len / 2; body.castShadow = true; body.receiveShadow = true; g.add(body);
+  const pivCap = new THREE.Mesh(new THREE.CylinderGeometry(FLIP_R0, FLIP_R0, 0.56, 16), rubberMat);
+  pivCap.castShadow = true; g.add(pivCap);
+  const tipCap = new THREE.Mesh(new THREE.CylinderGeometry(FLIP_R1, FLIP_R1, 0.52, 14), rubberMat);
+  tipCap.position.x = len; tipCap.castShadow = true; g.add(tipCap);
+  tableRoot.add(g);
+  return { side, px, pz, len, r0: FLIP_R0, r1: FLIP_R1, restA, upA, angle: restA, omega: 0, pressed: false, enabled: true, mesh: g };
+}
+const flippers = [
+  makeFlipperObj("L", L_PIV_X, FLIP_Z, FLIP_L, 0.46, -0.54),
+  makeFlipperObj("R", R_PIV_X, FLIP_Z, FLIP_L, Math.PI - 0.46, Math.PI + 0.54),
+  makeFlipperObj("R", 4.35, 2.45, 1.48, Math.PI - 0.52, Math.PI + 0.48), // 3rd upper flipper on Lvl 2 & 3!
+];
+
+/* ================= Dynamic Per-Level Table Elements ================= */
+let bumpers = [];
+let dropTargets = [];
+let lavaMat = null;
+let movingGate = null; // Level 3 moving Stego Shield!
+let curLevelIdx = 0;   // 0..2
+let selectedStartLevel = 0;
+
+function clearDynamicLevel() {
+  while (dynamicLevelGroup.children.length) {
+    const c = dynamicLevelGroup.children.pop();
+    c.traverse?.(o => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+  }
+  bumpers = [];
+  dropTargets = [];
+  movingGate = null;
+}
+
+function buildLevel(idx) {
+  curLevelIdx = idx % LEVELS.length;
+  const lv = LEVELS[curLevelIdx];
+  clearDynamicLevel();
+
+  // Swap backdrop, neon, playfield art & marquee!
+  scene.background.setHex(lv.bgHex);
+  scene.fog.color.setHex(lv.bgHex);
+  neonMat.color.setHex(lv.neonHex);
+  if (boardMat.map) boardMat.map.dispose();
+  boardMat.map = makePlayfieldTex(lv);
+  boardMat.needsUpdate = true;
+  if (marqueeMat.map) marqueeMat.map.dispose();
+  marqueeMat.map = makeMarqueeTex(lv);
+  marqueeMat.needsUpdate = true;
+
+  // Enable/disable 3rd upper flipper
+  flippers[2].enabled = lv.upperFlipper;
+  flippers[2].mesh.visible = lv.upperFlipper;
+
+  // Build level pop bumpers
+  for (const b of lv.bumpers) {
+    const g = new THREE.Group(); g.position.set(b.x, 0, b.z);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(b.r * 0.82, b.r * 0.96, 0.45, 20), steelMat);
+    base.position.y = 0.22; base.castShadow = true; g.add(base);
+    const capMat = new THREE.MeshStandardMaterial({ color: b.col, emissive: b.col, emissiveIntensity: 0.48, roughness: 0.22, metalness: 0.15 });
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(b.r * 0.95, b.r * 0.72, 0.36, 20), capMat);
+    cap.position.y = 0.62; cap.castShadow = true; g.add(cap);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(b.r * 0.78, 0.07, 8, 24), railMat);
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.8; g.add(ring);
+    dynamicLevelGroup.add(g);
+    bumpers.push({ ...b, mesh: g, capMat, pop: 0, kind: "bumper" });
+  }
+
+  // Build 3D Volcano / Crystal Core / Meteor Crater centerpiece
+  const v = lv.volcano;
+  const vg = new THREE.Group(); vg.position.set(v.x, 0, v.z);
+  const cone = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, v.r, 1.75, 14),
+    new THREE.MeshStandardMaterial({ color: lv.id === 2 ? 0x26264d : 0x4a3428, roughness: 0.88 })
+  );
+  cone.position.y = 0.875; cone.castShadow = true; cone.receiveShadow = true; vg.add(cone);
+  lavaMat = new THREE.MeshBasicMaterial({ color: v.col });
+  const lava = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.15, 14), lavaMat);
+  lava.position.y = 1.74; vg.add(lava);
+  dynamicLevelGroup.add(vg);
+  volcanoLight.color.setHex(v.col);
+  bumpers.push({ ...v, mesh: vg, capMat: lavaMat, pop: 0, kind: "volcano" });
+
+  // Build 4 Drop Targets flush against left wall so no ball can ever get behind them
+  lv.letters.forEach((ch, i) => {
+    const z1 = -2.1 + i * 1.12, z2 = z1 + 0.82;
+    const x1 = -5.72, x2 = -5.72;
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffd43b, emissive: 0xff8c00, emissiveIntensity: 0.35, roughness: 0.3 });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.78, 0.8), mat);
+    m.position.set(x1, 0.39, (z1 + z2) / 2); m.castShadow = true;
+    dynamicLevelGroup.add(m);
+    dropTargets.push({ id: i, ch, x1, z1, x2, z2, down: false, mesh: m, mat });
+  });
+
+  // Level 3: Moving Stego Shield Blocker patrolling across mid-table!
+  if (lv.movingGate) {
+    const gm = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.65, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0xff4d4d, emissive: 0xcc2200, emissiveIntensity: 0.45, roughness: 0.3 })
+    );
+    gm.position.set(CX, 0.32, 1.25); gm.castShadow = true;
+    dynamicLevelGroup.add(gm);
+    movingGate = { x: CX, z: 1.25, hw: 0.75, phase: 0, mesh: gm };
+  }
+}
+
+// 3D Polished Silver Balls + Sparks
+const ballGeo = new THREE.SphereGeometry(BALL_R, 20, 16);
+const ballMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x3b4f66, emissiveIntensity: 0.4, roughness: 0.14, metalness: 0.42 });
+const sparkGeo = new THREE.SphereGeometry(0.11, 6, 5);
+const sparks = [];
+
+function spawnSparks(x, z, col = 0xff8c2b, count = 12, speed = 7) {
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true }));
+    m.position.set(x, 0.7, z);
+    const a = Math.random() * Math.PI * 2, sp = (0.35 + Math.random() * 0.85) * speed;
+    fxGroup.add(m);
+    sparks.push({ mesh: m, vx: Math.cos(a) * sp, vy: 3 + Math.random() * 5, vz: Math.sin(a) * sp, t: 0, life: 0.45 + Math.random() * 0.35 });
+  }
+}
+
+/* ================= Auto-Framing Camera ================= */
+const FIT_PTS = [
+  new THREE.Vector3(-6.6, 0.2, -11.5), new THREE.Vector3(6.6, 0.2, -11.5),
+  new THREE.Vector3(-6.6, 0.2,  11.4), new THREE.Vector3(6.6, 0.2,  11.4),
+  new THREE.Vector3(0, 3.0, -11.0),
+];
+function fitCamera() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / Math.max(1, h);
+  const topPx = $("hud").getBoundingClientRect().bottom + 18;
+  const botPx = h - 54;
+  camera.setViewOffset(w, h, 0, -((topPx + botPx) / 2 - h / 2), w, h);
+  camera.updateProjectionMatrix();
+
+  const look = new THREE.Vector3(0, 0, 0.5);
+  const pitch = 0.94;
+  const dir = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
+  const v = new THREE.Vector3();
+  let lo = 12, hi = 95;
+  for (let it = 0; it < 26; it++) {
+    const d = (lo + hi) / 2;
+    camera.position.copy(look).addScaledVector(dir, d);
+    camera.lookAt(look);
+    camera.updateMatrixWorld();
+    const ok = FIT_PTS.every(p => {
+      v.copy(p).project(camera);
+      const sx = (v.x + 1) * 0.5 * w, sy = (1 - v.y) * 0.5 * h;
+      return v.z < 1 && sx >= 6 && sx <= w - 6 && sy >= topPx && sy <= botPx;
+    });
+    if (ok) hi = d; else lo = d;
+  }
+  camera.position.copy(look).addScaledVector(dir, hi);
+  camera.lookAt(look);
+  camera.updateMatrixWorld();
+}
+addEventListener("resize", fitCamera);
+
+/* ================= Game State ================= */
+let score = 0, hiscore = 0, mult = 1, ballNum = 1, maxBalls = 3;
+let volcanoHits = 0, rampHits = 0, kickbackLit = true, ballSaverT = 0;
+let plungerCharge = 0, plungerCharging = false;
+let nudgeShake = 0, nudgeCount = 0, nudgeCool = 0, tilted = false;
+let pendingSpawns = 0;
+let state = "title"; // "title" | "play" | "paused" | "over"
+let balls = [];
+let board = null;
+let bannerTimer = null;
+
+function showBanner(txt, dur = 1600) {
+  const b = $("banner");
+  b.textContent = txt; b.classList.remove("pop"); void b.offsetWidth; if (txt) b.classList.add("pop");
+  clearTimeout(bannerTimer);
+  if (dur > 0 && txt) bannerTimer = setTimeout(() => { if (state === "play") b.textContent = ""; }, dur);
+}
+const pad6 = n => String(n).padStart(6, "0");
+function updateHud() {
+  const lv = LEVELS[curLevelIdx];
+  $("scoreVal").textContent = pad6(score);
+  $("hiscoreVal").textContent = pad6(Math.max(hiscore, score));
+  $("lvlVal").textContent = lv.id;
+  $("multVal").textContent = `${mult}X`;
+  $("ballVal").textContent = `${Math.min(ballNum, maxBalls)}/${maxBalls}`;
+  $("missionBar").textContent = `LVL ${lv.id} ${lv.name} · CORE ${Math.min(volcanoHits, lv.goalVolcano)}/${lv.goalVolcano} · RAMP ${Math.min(rampHits, lv.goalRamps)}/${lv.goalRamps}`;
+}
+function addPoints(base) {
+  score += Math.round(base * mult);
+  if (score > hiscore) hiscore = score;
+  updateHud();
+}
+
+function makeBall(x, z, vx = 0, vz = 0, inShooter = false) {
+  const mesh = new THREE.Mesh(ballGeo, ballMat);
+  mesh.castShadow = true;
+  mesh.position.set(x, BALL_R, z);
+  tableRoot.add(mesh);
+  const b = { x, z, y: BALL_R, vx, vz, inShooter, archGuide: false, archA: 0, archSpeed: 0, rampT: -1, mesh, stallT: 0 };
+  balls.push(b);
+  return b;
+}
+function clearBalls() {
+  for (const b of balls) tableRoot.remove(b.mesh);
+  balls = [];
+}
+
+function resetDropTargets() { for (const dt of dropTargets) { dt.down = false; dt.mesh.position.y = 0.39; } }
+function resetRollovers() { for (const r of rollovers) r.lit = false; }
+
+function spawnShooterBall() {
+  clearBalls();
+  pendingSpawns = 0;
+  makeBall(5.475, 9.2, 0, 0, true);
+  plungerCharge = 0; plungerCharging = false;
+  kickbackLit = true;
+  ballSaverT = 8.0;
+  tilted = false; nudgeCount = 0;
+  $("launchWrap").classList.add("show");
+  $("powerFill").style.width = "0%";
+  updateHud();
+}
+
+function startNewGame(startIdx = selectedStartLevel) {
+  score = 0; mult = 1; ballNum = 1; volcanoHits = 0; rampHits = 0;
+  buildLevel(startIdx);
+  resetRollovers();
+  state = "play";
+  $("arcade").classList.remove("show");
+  spawnShooterBall();
+  showBanner(`LVL ${LEVELS[curLevelIdx].id}: ${LEVELS[curLevelIdx].name}!`, 1700);
+}
+
+function checkLevelAdvance() {
+  const lv = LEVELS[curLevelIdx];
+  if (volcanoHits >= lv.goalVolcano && rampHits >= lv.goalRamps) {
+    addPoints(lv.bonus);
+    sfx.levelUp();
+    const nextIdx = (curLevelIdx + 1) % LEVELS.length;
+    volcanoHits = 0; rampHits = 0;
+    mult = Math.min(5, mult + 1);
+    buildLevel(nextIdx);
+    showBanner(`LEVEL UP! → ${LEVELS[curLevelIdx].name} +${lv.bonus}`, 2400);
+    spawnSparks(CX, -2.5, LEVELS[curLevelIdx].neonHex, 30, 10);
+    updateHud();
+  }
+}
+
+function firePlunger(powerOverride = null) {
+  const sb = balls.find(b => b.inShooter && !b.archGuide);
+  if (!sb) return;
+  const p = powerOverride ?? Math.max(0.25, plungerCharge);
+  // Strong, reliable launch velocity guaranteed to clear top arch even on a light tap!
+  sb.vz = -(33.0 + p * 12.0);
+  sb.vx = 0;
+  plungerCharge = 0; plungerCharging = false;
+  $("launchWrap").classList.remove("show");
+  $("powerFill").style.width = "0%";
+  sfx.launch();
+}
+
+function triggerMultiball(reason = "VOLCANO MULTIBALL!") {
+  const maxM = LEVELS[curLevelIdx].maxMulti;
+  if (balls.length + pendingSpawns >= maxM) { addPoints(1000); showBanner("ERUPTION JACKPOT! +1000"); sfx.volcano(); return; }
+  sfx.volcano();
+  showBanner(`🌋 ${reason}`, 2200);
+  spawnSparks(-4.15, -5.4, LEVELS[curLevelIdx].volcano.col, 28, 10);
+  ballSaverT = Math.max(ballSaverT, 10.0);
+  const need = Math.min(maxM - 1, maxM - (balls.length + pendingSpawns));
+  pendingSpawns += need;
+  for (let i = 0; i < need; i++) {
+    setTimeout(() => {
+      pendingSpawns = Math.max(0, pendingSpawns - 1);
+      if (state !== "play" || balls.length >= maxM) return;
+      makeBall(-2.9 + i * 0.55, -4.3, 6 + i * 2.5, 5 + i * 2, false);
+      spawnSparks(-4.15, -5.4, 0xff8c2b, 12, 8);
+    }, i * 300);
+  }
+}
+
+function shiftRollovers(dir) {
+  if (state !== "play" || tilted) return;
+  const cur = rollovers.map(r => r.lit);
+  for (let i = 0; i < 3; i++) rollovers[(i + dir + 3) % 3].lit = cur[i];
+}
+
+function nudgeTable() {
+  if (state !== "play" || tilted || balls.every(b => b.inShooter)) return;
+  nudgeShake = 0.25; nudgeCount++; nudgeCool = 3.0;
+  sfx.sling();
+  if (nudgeCount >= 4) {
+    tilted = true;
+    flippers.forEach(f => f.pressed = false);
+    showBanner("TILT!", 2000);
+    return;
+  }
+  if (nudgeCount === 3) showBanner("DANGER! TILT WARNING", 1200);
+  for (const b of balls) {
+    if (!b.inShooter && b.rampT < 0) { b.vx += (Math.random() - 0.5) * 6.5; b.vz -= 4.2; }
+  }
+}
+
+/* ================= Physics Sub-Step Solver ================= */
+function collideSegment(b, x1, z1, x2, z2, sr, bounce, kick) {
+  const dx = x2 - x1, dz = z2 - z1;
+  const len2 = dx * dx + dz * dz;
+  let t = len2 > 1e-8 ? ((b.x - x1) * dx + (b.z - z1) * dz) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const cx = x1 + t * dx, cz = z1 + t * dz;
+  const nx = b.x - cx, nz = b.z - cz;
+  const dist = Math.hypot(nx, nz);
+  const minD = BALL_R + sr;
+  if (dist < minD && dist > 1e-6) {
+    const ux = nx / dist, uz = nz / dist;
+    b.x = cx + ux * minD;
+    b.z = cz + uz * minD;
+    const vn = b.vx * ux + b.vz * uz;
+    if (vn < 0) {
+      const imp = -(1 + bounce) * vn;
+      b.vx += ux * imp;
+      b.vz += uz * imp;
+      if (kick > 0 && -vn > 1.0) {
+        b.vx += ux * kick;
+        b.vz += uz * kick;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function collideFlipper(b, f) {
+  if (!f.enabled) return;
+  const cosA = Math.cos(f.angle), sinA = Math.sin(f.angle);
+  const x2 = f.px + cosA * f.len, z2 = f.pz + sinA * f.len;
+  const dx = x2 - f.px, dz = z2 - f.pz;
+  let t = ((b.x - f.px) * dx + (b.z - f.pz) * dz) / (f.len * f.len);
+  t = Math.max(0, Math.min(1, t));
+  const cx = f.px + t * dx, cz = f.pz + t * dz;
+  const fr = f.r0 + (f.r1 - f.r0) * t;
+  const nx = b.x - cx, nz = b.z - cz;
+  const dist = Math.hypot(nx, nz);
+  const minD = BALL_R + fr;
+  if (dist < minD && dist > 1e-6) {
+    const ux = nx / dist, uz = nz / dist;
+    b.x = cx + ux * minD;
+    b.z = cz + uz * minD;
+    const rx = cx - f.px, rz = cz - f.pz;
+    const svx = -f.omega * rz, svz = f.omega * rx;
+    const rvx = b.vx - svx, rvz = b.vz - svz;
+    const vn = rvx * ux + rvz * uz;
+    if (vn < 0) {
+      const bounce = Math.abs(f.omega) > 1 ? 0.65 : 0.35;
+      const imp = -(1 + bounce) * vn;
+      b.vx += ux * imp; b.vz += uz * imp;
+      if (Math.abs(f.omega) > 2) { b.vx += svx * 0.24; b.vz += svz * 0.24; }
+    }
+  }
+}
+
+function stepPhysics(dt) {
+  const subDt = dt / SUBSTEPS;
+
+  for (let s = 0; s < SUBSTEPS; s++) {
+    // Advance flippers
+    for (const f of flippers) {
+      if (!f.enabled) continue;
+      const target = (f.pressed && !tilted) ? f.upA : f.restA;
+      const diff = target - f.angle;
+      const speed = (f.pressed && !tilted) ? 21.5 : 13.0;
+      const maxStep = speed * subDt;
+      const prevA = f.angle;
+      if (Math.abs(diff) <= maxStep) f.angle = target;
+      else f.angle += Math.sign(diff) * maxStep;
+      f.omega = (f.angle - prevA) / subDt;
+    }
+
+    // Level 3 moving Stego Shield
+    if (movingGate) {
+      movingGate.phase += subDt * 1.9;
+      movingGate.x = CX + Math.sin(movingGate.phase) * 2.55;
+    }
+
+    for (const b of balls) {
+      // 1. Ball riding the 3D Elevated Ramp!
+      if (b.rampT >= 0) {
+        b.rampT += subDt * 0.92;
+        if (b.rampT >= 1.0) {
+          b.rampT = -1;
+          const endP = RAMP_PTS[RAMP_PTS.length - 1];
+          b.x = endP.x; b.y = BALL_R; b.z = endP.z;
+          b.vx = 0.2; b.vz = 7.2; // feeds cleanly down left inlane onto left flipper!
+        } else {
+          const p = RAMP_CURVE.getPoint(b.rampT);
+          b.x = p.x; b.y = p.y; b.z = p.z;
+        }
+        continue;
+      }
+
+      // 2. Ball smoothly guided out of Shooter Lane around the curved Top Arch (NEVER rolls back!)
+      if (b.archGuide) {
+        const R = 5.42;
+        b.archA -= (b.archSpeed / R) * subDt; // counter-clockwise from 0 (right) -> -PI/2 (top) -> exit!
+        b.x = Math.cos(b.archA) * R;
+        b.z = ARCH_CZ + Math.sin(b.archA) * R;
+        b.y = BALL_R;
+        // Release cleanly past the top apex into the R-E-X lanes / upper playfield!
+        if (b.archA <= b.archExitA) {
+          b.archGuide = false;
+          b.inShooter = false;
+          // Tangent velocity along arch exit + gentle inward drop
+          const tx = Math.sin(b.archA), tz = -Math.cos(b.archA);
+          const sp = Math.max(11, b.archSpeed * 0.48);
+          b.vx = -tx * sp * 0.65;
+          b.vz = Math.max(4.5, -tz * sp * 0.55);
+        }
+        continue;
+      }
+
+      // 3. Ball ascending inside the Shooter Lane
+      if (b.inShooter) {
+        const restZ = 9.2 + plungerCharge * 0.85;
+        if (b.vz === 0 && b.z >= 8.9) { b.z = restZ; b.x = 5.475; b.y = BALL_R; continue; }
+        b.vz += GRAV_Z * 0.55 * subDt; // low friction steel shooter rail
+        b.z += b.vz * subDt;
+        b.x = 5.475; b.y = BALL_R;
+        // Reached the curved top arch! Transition smoothly onto the arch rail!
+        if (b.z <= ARCH_CZ) {
+          b.archGuide = true;
+          b.archA = 0; // right side of semicircle (5.42, -5.0)
+          b.archSpeed = Math.max(20, Math.abs(b.vz));
+          // Harder pull carries further around the top arch (R, E, X, or left volcano orbit!)
+          const powerNorm = Math.max(0, Math.min(1, (b.archSpeed - 24) / 18));
+          b.archExitA = -(Math.PI * 0.36 + powerNorm * Math.PI * 0.36); // exits cleanly over X, E, R, or volcano!
+        } else if (b.z > 9.2 && b.vz > 0) {
+          b.z = 9.2; b.vz = 0; $("launchWrap").classList.add("show");
+        }
+        continue;
+      }
+
+      // 4. Normal free playfield motion
+      b.y = BALL_R;
+      b.vz += GRAV_Z * subDt;
+      const drag = Math.pow(0.965, subDt);
+      b.vx *= drag; b.vz *= drag;
+      const sp = Math.hypot(b.vx, b.vz);
+      if (sp > MAX_V) { b.vx = (b.vx / sp) * MAX_V; b.vz = (b.vz / sp) * MAX_V; }
+      b.x += b.vx * subDt;
+      b.z += b.vz * subDt;
+
+      // Hard playfield left/right containment (balls can never clip behind outer walls or into shooter lane!)
+      if (b.x < -6.0 + 0.14 + BALL_R) {
+        b.x = -6.0 + 0.14 + BALL_R;
+        if (b.vx < 0) b.vx = -b.vx * 0.55;
+      }
+      if (b.x > SHOOT_X - 0.12 - BALL_R && b.z > -5.6) {
+        b.x = SHOOT_X - 0.12 - BALL_R;
+        if (b.vx > 0) b.vx = -b.vx * 0.5;
+      }
+      if (b.x > SHOOT_X - 0.25 && b.z <= -5.0 && b.z > -7.2 && b.vz > 0) {
+        collideSegment(b, SHOOT_X, -5.0, 6.0, -6.3, 0.14, 0.5, 0);
+      }
+
+      // Elevated Ramp entrance trigger! (shoot upward into the golden glowing arch!)
+      if (!tilted && Math.abs(b.x - (-1.85)) < 0.65 && Math.abs(b.z - (-5.05)) < 0.55 && b.vz < -7.5) {
+        b.rampT = 0;
+        rampHits++;
+        addPoints(1000);
+        sfx.ramp();
+        spawnSparks(-1.85, -5.05, 0xffd43b, 16, 7);
+        showBanner("AMBER RAMP! +1000", 1200);
+        checkLevelAdvance();
+        continue;
+      }
+
+      // Static walls & slingshots
+      for (const seg of baseSegs) {
+        const kicked = collideSegment(b, seg.x1, seg.z1, seg.x2, seg.z2, seg.r, seg.bounce, tilted ? 0 : seg.kick);
+        if (kicked) {
+          seg.flash = 0.25;
+          if (seg.tag === "sling") { sfx.sling(); addPoints(100); spawnSparks(b.x, b.z, 0xffaa22, 6, 5); }
+          else if (seg.tag === "crystal") { sfx.target(); addPoints(300); spawnSparks(b.x, b.z, 0x4dd2ff, 10, 6); }
+        }
+      }
+
+      // Level 3 moving Stego Shield collision
+      if (movingGate) {
+        const hitG = collideSegment(b, movingGate.x - movingGate.hw, movingGate.z, movingGate.x + movingGate.hw, movingGate.z, 0.18, 0.85, tilted ? 0 : 12);
+        if (hitG && !tilted) { sfx.sling(); addPoints(200); spawnSparks(b.x, b.z, 0xff4d4d, 8, 6); }
+      }
+
+      // Pop bumpers & Volcano Core
+      for (const bp of bumpers) {
+        const dx = b.x - bp.x, dz = b.z - bp.z;
+        const dist = Math.hypot(dx, dz);
+        const minD = BALL_R + bp.r;
+        if (dist < minD && dist > 1e-6) {
+          const ux = dx / dist, uz = dz / dist;
+          b.x = bp.x + ux * minD;
+          b.z = bp.z + uz * minD;
+          const kick = tilted ? 4 : bp.kick;
+          // Slight inward bias on volcano so a ball can never ping-pong endlessly against the left wall
+          const biasX = bp.kind === "volcano" ? 0.35 : 0;
+          b.vx = (ux + biasX) * kick + (Math.random() - 0.5) * 1.2;
+          b.vz = uz * kick + (Math.random() - 0.5) * 1.2;
+          bp.pop = 1.0;
+          if (!tilted) {
+            addPoints(bp.pts);
+            if (bp.kind === "volcano") {
+              volcanoHits++;
+              sfx.bumper();
+              spawnSparks(bp.x, bp.z, LEVELS[curLevelIdx].volcano.col, 14, 7);
+              if (volcanoHits % 3 === 0) triggerMultiball("VOLCANO ERUPTION!");
+              else showBanner(`CORE ${volcanoHits}/${LEVELS[curLevelIdx].goalVolcano}!`, 900);
+              checkLevelAdvance();
+            } else {
+              sfx.bumper();
+              spawnSparks(b.x, b.z, bp.col, 8, 5);
+            }
+          }
+        }
+      }
+
+      // Drop Targets (D-I-N-O / T-R-E-X / A-P-E-X)
+      for (const dtg of dropTargets) {
+        if (dtg.down) continue;
+        const hit = collideSegment(b, dtg.x1, dtg.z1, dtg.x2, dtg.z2, 0.14, 0.72, 2.0);
+        const dx = b.x - (dtg.x1 + dtg.x2) / 2, dz = b.z - (dtg.z1 + dtg.z2) / 2;
+        if (hit || (Math.abs(dx) < BALL_R + 0.24 && Math.abs(dz) < 0.48)) {
+          if (!tilted) {
+            dtg.down = true;
+            sfx.target();
+            addPoints(350);
+            spawnSparks(dtg.x1 + 0.2, (dtg.z1 + dtg.z2) / 2, 0xffd43b, 10, 6);
+            if (dropTargets.every(t => t.down)) {
+              addPoints(2500);
+              setTimeout(resetDropTargets, 700);
+              triggerMultiball(`${LEVELS[curLevelIdx].letters.join("-")} MULTIBALL!`);
+            } else {
+              showBanner(`${dropTargets.map(t => t.down ? t.ch : "·").join("")}`, 900);
+            }
+          }
+        }
+      }
+
+      // Flippers
+      for (const f of flippers) collideFlipper(b, f);
+
+      // Left outlane Amber Kickback Shield (cleanly aligned to widened outlane x < -4.78)
+      if (kickbackLit && !tilted && b.x < -4.78 && b.z > 7.1 && b.z < 8.1 && b.vz > 0) {
+        kickbackLit = false;
+        b.vz = -26.0; b.vx = 1.6;
+        sfx.kickback();
+        spawnSparks(-5.38, 7.6, 0x45f082, 16, 7);
+        showBanner("AMBER SHIELD SAVE!", 1200);
+      }
+
+      // Raptor Spinner
+      if (Math.abs(b.x - spinner.x) < spinner.w && Math.abs(b.z - spinner.z) < 0.35 && Math.abs(b.vz) > 4) {
+        spinner.omega = Math.min(38, Math.abs(b.vz) * 1.4);
+      }
+
+      // R-E-X Rollovers
+      for (const r of rollovers) {
+        const inside = Math.hypot(b.x - r.x, b.z - r.z) < r.r + BALL_R * 0.5;
+        if (inside && !r.inside.has(b)) {
+          r.inside.add(b);
+          if (!tilted) {
+            r.lit = true; sfx.lane(); addPoints(250);
+            if (rollovers.every(x => x.lit)) {
+              mult = Math.min(5, mult + 1);
+              kickbackLit = true;
+              addPoints(1000);
+              sfx.bonus();
+              showBanner(`R-E-X BONUS! ${mult}X MULT`, 1400);
+              setTimeout(resetRollovers, 600);
+              updateHud();
+            }
+          }
+        } else if (!inside) r.inside.delete(b);
+      }
+    }
+
+    // Ball-to-ball collisions during multiball
+    for (let i = 0; i < balls.length; i++) {
+      for (let j = i + 1; j < balls.length; j++) {
+        const A = balls[i], B = balls[j];
+        if (A.rampT >= 0 || B.rampT >= 0 || A.archGuide || B.archGuide) continue;
+        const dx = B.x - A.x, dz = B.z - A.z;
+        const d = Math.hypot(dx, dz), minD = BALL_R * 2;
+        if (d < minD && d > 1e-6) {
+          const ux = dx / d, uz = dz / d, ov = (minD - d) / 2;
+          A.x -= ux * ov; A.z -= uz * ov; B.x += ux * ov; B.z += uz * ov;
+          const rvx = B.vx - A.vx, rvz = B.vz - A.vz, vn = rvx * ux + rvz * uz;
+          if (vn < 0) {
+            const imp = -0.92 * vn;
+            A.vx -= ux * imp; A.vz -= uz * imp; B.vx += ux * imp; B.vz += uz * imp;
+          }
+        }
+      }
+    }
+  }
+}
+
+function update(dt, nowSec) {
+  if (state === "play") {
+    if (plungerCharging) {
+      plungerCharge = Math.min(1, plungerCharge + dt * 1.15);
+      $("powerFill").style.width = `${Math.round(plungerCharge * 100)}%`;
+    }
+    if (ballSaverT > 0 && balls.some(b => !b.inShooter)) ballSaverT = Math.max(0, ballSaverT - dt);
+    if (nudgeCool > 0) { nudgeCool -= dt; if (nudgeCool <= 0) nudgeCount = 0; }
+    if (nudgeShake > 0) nudgeShake = Math.max(0, nudgeShake - dt);
+
+    stepPhysics(dt);
+
+    if (spinner.omega > 0.2) {
+      const prevHalf = Math.floor(spinner.angle / Math.PI);
+      spinner.angle += spinner.omega * dt;
+      spinner.omega *= Math.pow(0.28, dt);
+      if (Math.floor(spinner.angle / Math.PI) > prevHalf && !tilted) { addPoints(100); sfx.spinner(); }
+    } else spinner.omega = 0;
+
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const b = balls[i];
+      if (!b.inShooter && !b.archGuide && b.rampT < 0) {
+        const heldOnFlipper = (flippers[0].pressed || flippers[1].pressed) && b.z > 7.0;
+        if (Math.hypot(b.vx, b.vz) < 0.45 && !heldOnFlipper) {
+          b.stallT += dt;
+          if (b.stallT > 1.3) { b.vx += (Math.random() - 0.5) * 6; b.vz -= 5; b.stallT = 0; }
+        } else b.stallT = 0;
+      }
+      if (b.z > 10.55 || b.x < -6.3 || b.x > 6.3 || b.z < -12.0) { tableRoot.remove(b.mesh); balls.splice(i, 1); }
+    }
+
+    if (balls.length === 0 && pendingSpawns === 0) {
+      if (ballSaverT > 0 && !tilted) {
+        showBanner("BALL SAVED!", 1200);
+        sfx.kickback();
+        $("launchWrap").classList.remove("show");
+        makeBall(5.475, 9.2, 0, -39.0, true);
+        ballSaverT = 0;
+      } else {
+        sfx.drain();
+        if (ballNum < maxBalls) {
+          ballNum++;
+          mult = 1;
+          spawnShooterBall();
+          showBanner(`BALL ${ballNum} · LAUNCH!`, 1500);
+        } else {
+          state = "over";
+          showBanner("GAME OVER", 2500);
+          music.jingle("over");
+          setTimeout(gameOver, 1600);
+        }
+      }
+    }
+  }
+
+  // Sync 3D meshes
+  for (const b of balls) b.mesh.position.set(b.x, b.y, b.z);
+  for (const f of flippers) f.mesh.rotation.y = -f.angle;
+  if (movingGate) movingGate.mesh.position.x = movingGate.x;
+  plungerGroup.position.z = 9.9 + plungerCharge * 0.85;
+  spinGate.rotation.x = spinner.angle;
+
+  for (const bp of bumpers) {
+    if (bp.pop > 0) bp.pop = Math.max(0, bp.pop - dt * 6);
+    const sc = 1 + bp.pop * 0.16;
+    bp.mesh.scale.set(sc, 1 + bp.pop * 0.1, sc);
+    if (bp.kind !== "volcano") bp.capMat.emissiveIntensity = 0.48 + bp.pop * 1.4;
+  }
+  const vBp = bumpers.find(b => b.kind === "volcano");
+  volcanoLight.intensity = 14 + Math.sin(nowSec * 5) * 4 + (vBp?.pop || 0) * 18;
+  rampArchMat.color.setHex(Math.floor(nowSec * 4) % 2 ? 0xffd43b : 0x5dff8f);
+
+  for (const dtg of dropTargets) {
+    const ty = dtg.down ? -0.32 : 0.39;
+    dtg.mesh.position.y += (ty - dtg.mesh.position.y) * Math.min(1, dt * 18);
+  }
+  for (const r of rollovers) r.lightMat.color.setHex(r.lit ? 0x5dff8f : 0x223828);
+  kickbackMat.color.setHex(kickbackLit ? (Math.floor(nowSec * 6) % 2 ? 0x45f082 : 0xffd43b) : 0x1e2c24);
+
+  for (const s of baseSegs) {
+    if (s.flash > 0 && s.meshMat) { s.flash = Math.max(0, s.flash - dt); s.meshMat.emissiveIntensity = 0.3 + s.flash * 6; }
+  }
+  tableRoot.position.x = nudgeShake > 0 ? Math.sin(nowSec * 70) * nudgeShake * 0.45 : 0;
+
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const p = sparks[i]; p.t += dt;
+    if (p.t >= p.life) { fxGroup.remove(p.mesh); p.mesh.material.dispose(); sparks.splice(i, 1); continue; }
+    p.vy -= 14 * dt;
+    p.mesh.position.x += p.vx * dt; p.mesh.position.y = Math.max(0.1, p.mesh.position.y + p.vy * dt); p.mesh.position.z += p.vz * dt;
+    const f = 1 - p.t / p.life;
+    p.mesh.scale.setScalar(f); p.mesh.material.opacity = f;
+  }
+}
+
+/* ================= Controls ================= */
+function setFlip(sideIdx, on) {
+  const targets = sideIdx === 0 ? [flippers[0]] : [flippers[1], flippers[2]];
+  const changed = flippers[sideIdx].pressed !== on;
+  for (const f of targets) f.pressed = on;
+  $(sideIdx === 0 ? "leftTag" : "rightTag").classList.toggle("on", on);
+  if (changed && on && state === "play" && !tilted) {
+    sfx.flip();
+    shiftRollovers(sideIdx === 0 ? -1 : 1);
+  }
+}
+
+const activePointers = new Map();
+function syncTouchFlips() {
+  let l = false, r = false;
+  for (const side of activePointers.values()) { if (side === 0) l = true; else r = true; }
+  setFlip(0, l); setFlip(1, r);
+}
+renderer.domElement.addEventListener("pointerdown", e => {
+  if (state !== "play") return;
+  const side = e.clientX < innerWidth / 2 ? 0 : 1;
+  activePointers.set(e.pointerId, side);
+  syncTouchFlips();
+});
+const endPtr = e => {
+  if (activePointers.delete(e.pointerId)) syncTouchFlips();
+  if (plungerCharging && e.pointerId === plungerPtrId) { plungerPtrId = null; firePlunger(); }
+};
+addEventListener("pointerup", endPtr);
+addEventListener("pointercancel", endPtr);
+
+let plungerPtrId = null;
+const lb = $("launchBtn");
+lb.addEventListener("pointerdown", e => {
+  e.preventDefault(); e.stopPropagation();
+  if (state === "play" && balls.some(b => b.inShooter && !b.archGuide)) {
+    plungerCharging = true;
+    plungerPtrId = e.pointerId;
+    try { lb.setPointerCapture(e.pointerId); } catch {}
+  }
+});
+$("nudgeBtn").onclick = e => { e.stopPropagation(); nudgeTable(); };
+
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if ($("arcade").classList.contains("show")) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("arcadeActions").querySelector(".primary")?.click(); }
+    return;
+  }
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") { togglePause(); return; }
+  if (["ArrowLeft", "a", "A", "z", "Z"].includes(e.key) || e.code === "ShiftLeft") { e.preventDefault(); setFlip(0, true); }
+  if (["ArrowRight", "d", "D", "m", "M", "/"].includes(e.key) || e.code === "ShiftRight") { e.preventDefault(); setFlip(1, true); }
+  if (e.key === " " || e.key === "ArrowDown" || e.key === "Enter") { e.preventDefault(); if (balls.some(b => b.inShooter && !b.archGuide)) plungerCharging = true; }
+  if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") { e.preventDefault(); if (!e.repeat) nudgeTable(); }
+});
+addEventListener("keyup", e => {
+  if (["ArrowLeft", "a", "A", "z", "Z"].includes(e.key) || e.code === "ShiftLeft") setFlip(0, false);
+  if (["ArrowRight", "d", "D", "m", "M", "/"].includes(e.key) || e.code === "ShiftRight") setFlip(1, false);
+  if (e.key === " " || e.key === "ArrowDown" || e.key === "Enter") { if (plungerCharging) firePlunger(); }
+});
+addEventListener("blur", () => { activePointers.clear(); setFlip(0, false); setFlip(1, false); plungerCharging = false; plungerPtrId = null; });
+
+let prevState = null;
+function togglePause() {
+  if (state === "paused") { state = prevState; $("arcade").classList.remove("show"); return; }
+  if (state === "play") { prevState = state; state = "paused"; showPauseMenu(); }
+}
+$("pauseBtn").onclick = togglePause;
+
+/* ================= Arcade Screens ================= */
+
+function showPauseMenu() {
+  showPause(GAME_ID, togglePause);
+}
+async function gameOver() {
+  board = await fetchBoard(GAME_ID);
+  if (qualifies(board, score)) {
+    const id = await enterName(score);
+    returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`, id);
+  } else {
+    returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`);
+  }
+}
+function enterName(score) {
+  return submitScore(GAME_ID, score);
+}
+
+/* ================= Main Loop ================= */
+buildLevel(0);
+fitCamera();
+document.fonts?.ready.then(fitCamera);
+
+let last = null;
+function frame(now) {
+  requestAnimationFrame(frame);
+  music.play(state === "title" ? "attract" : state === "play" ? "pinball" : null);
+  const dt = last === null ? 0 : Math.max(0, Math.min((now - last) / 1000, 0.025)); last = now;
+  try {
+    update(dt, now / 1000);
+    renderer.render(scene, camera);
+  } catch (err) { console.error("frame error", err); }
+}
+requestAnimationFrame(frame);
+
+if (location.hash === "#play") {
+  window.history.replaceState(null, "", location.pathname + location.search);
+  board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score;
+  const table = Number(new URLSearchParams(location.search).get("table"));
+  startNewGame(Number.isInteger(table) && table >= 0 && table < LEVELS.length ? table : 0);
+}
+
+guardBack(() => state === "play", () => { if (state === "play") togglePause(); });
+
+// Test hooks
+window.__pb = {
+  get state() { return state; }, get score() { return score; }, get mult() { return mult; },
+  get level() { return LEVELS[curLevelIdx].id; }, get levelName() { return LEVELS[curLevelIdx].name; },
+  get ballNum() { return ballNum; }, get balls() { return balls; }, get flippers() { return flippers; },
+  get volcanoHits() { return volcanoHits; }, get rampHits() { return rampHits; },
+  startNewGame, buildLevel, firePlunger, setFlip, triggerMultiball, nudgeTable,
+  step(dt) { update(dt, performance.now() / 1000); },
+  setBallSaver(t) { ballSaverT = t; },
+  flipperGap() {
+    const l = flippers[0], r = flippers[1];
+    const lx = l.px + Math.cos(l.restA) * l.len;
+    const rx = r.px + Math.cos(r.restA) * r.len;
+    return +(rx - lx - l.r1 - r.r1).toFixed(2);
+  },
+};
+</script>
+</body>
+</html>

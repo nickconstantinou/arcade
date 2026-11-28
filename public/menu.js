@@ -1,0 +1,226 @@
+import { ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade } from "./arcade.js";
+import { music } from "./music.js";
+import { selectInstallTarget } from "./pwa.js";
+
+const guides = {
+  hiddenatlas: [
+    "Find the illustrated objects in the tray. Rarer objects score more. An incorrect guess costs 10 points. Clear all three scenes and earn a bonus for finding everything quickly.",
+    "Drag to pan, pinch to zoom and double-tap an object in the scene to collect it. Swipe the bottom tray to see the full list.",
+    "Drag or use the arrow keys to pan, scroll or use + and − to zoom, and double-click an object to collect it. Press P or Escape to pause.",
+  ],
+  shutbox: [
+    "Roll the dice and shut tiles that add to the total. Shut all 12 for a 78-point bonus and keep playing until no move is possible.",
+    "Tap the dice to roll, then tap tiles and press Shut tiles. Pinch to zoom and drag to rotate.",
+    "Click the dice and tiles. Space or Enter rolls or shuts. Scroll to zoom and drag to rotate.",
+  ],
+  pacnpaint: [
+    "Paint every path. Pick up a paint bucket to turn the tables on the blobs.",
+    "Swipe or use the direction pad.",
+    "Use the arrow keys or WASD to steer.",
+  ],
+  honeyheist: [
+    "Grab every honey jar before time runs out. Berries stop the clock for a moment. Dodge the beetles.",
+    "Use the direction pad to walk or climb and Jump to jump.",
+    "Use the arrows or WASD to walk or climb and Space to jump.",
+  ],
+  sockhunt: [
+    "Find all the odd socks in the 12 rooms before morning. Walk off the edge to move to the next room.",
+    "Use the direction pad to walk or climb and Jump to jump.",
+    "Use the arrows or WASD to walk or climb and Space to jump.",
+  ],
+  puffclimb: [
+    "Puff bounces automatically. Climb as high as you can, collect stars and bounce on blobs.",
+    "Slide your finger to steer Puff.",
+    "Use Left and Right, A and D, or drag the mouse to steer.",
+  ],
+  hedgehoghop: [
+    "Dodge traffic and ride logs and ducks to get five hedgehogs home.",
+    "Swipe or use the direction pad. Tap the play area to hop forward.",
+    "Use the arrow keys or WASD to hop.",
+  ],
+  bubblereef: [
+    "Match at least three bubbles to pop them. Drop clusters for bonuses and clear the board before the ceiling comes down.",
+    "Drag to aim and release to fire. Tap Next to swap bubbles.",
+    "Aim and click, or use the arrows and Space. Press Down to swap.",
+  ],
+  potionpour: [
+    "Sort the potions until each colour fills its own tube. Pour onto the same colour or into an empty tube. You can pour with separate pairs at the same time.",
+    "Tap a source tube then a destination tube. Use Hint, Restart or + Tube as needed.",
+    "Click tubes or use the number keys. Press H for a hint or R to restart the level.",
+  ],
+  starjet: [
+    "Assemble the rocket, load six fuel pods and board to blast off. Dodge aliens and collect bonus treasure.",
+    "Use the direction pad and Jet to fly, and Fire to shoot.",
+    "Use the arrows or WASD to fly and Space to shoot.",
+  ],
+  yachtroll: [
+    "Roll up to three times per turn. Hold dice between rolls and fill all 13 score boxes. Score at least 63 in the upper section for a 35-point bonus.",
+    "Tap Roll, tap dice to hold them, then tap a score box.",
+    "Use Space to roll, 1–5 to hold dice and click a score box.",
+  ],
+  regrummy: [
+    "Play 13 rounds against two computer opponents. Seven cards each, one deck and a different wild rank each round from Ace to King. Meld before laying off or swapping wilds. Wild cards left in hand cost 20 points. Lowest leftover-card total wins.",
+    "Tap stock or discard to draw, then select cards to meld, lay off, swap a wild or discard.",
+    "Use the mouse to draw and select cards, then click the action you want.",
+  ],
+  dinopinball: [
+    "Hit the ramp and volcano core to advance through the tables. Complete targets to trigger multiball and boost your score.",
+    "Hold and release Launch. Tap either side to flip and tap Nudge to bump the table.",
+    "Use the left and right arrows for flippers, hold and release Space to launch, and press Up to nudge.",
+  ],
+  critterkart: [
+    "Race five computer rivals over three tracks. Drift for a turbo and hit item boxes for power-ups.",
+    "Swipe your left thumb to steer. The kart accelerates automatically. Use Drift, Item and Brake on the right.",
+    "Use arrows or WASD to drive, Space or Shift to drift, and X or E for items.",
+  ],
+  splatattack: [
+    "Find keys, collect cocoa and ammo, and splat your way through three stages.",
+    "Move with your left thumb. Drag on the right to turn, use Fire to shoot and Swap to change blasters.",
+    "Use WASD to move. Click the play area to capture the mouse, then aim and click to fire. Press 1–3 to change blasters.",
+  ],
+};
+
+const soundKeys = {
+  pacnpaint: "pnp-muted", honeyheist: "hh-muted", sockhunt: "sh-muted",
+  puffclimb: "puff-muted", hedgehoghop: "hog-muted", bubblereef: "reef-muted",
+  potionpour: "potion-muted", starjet: "starjet-muted", yachtroll: "yacht-muted",
+  regrummy: "rummy-muted", dinopinball: "pinball-muted", critterkart: "kart-muted",
+  splatattack: "splat-muted", hiddenatlas: "atlas-muted",
+};
+const $ = id => document.getElementById(id);
+document.head.insertAdjacentHTML("beforeend", `<style>${ARCADE_CSS}</style>`);
+
+const result = JSON.parse(sessionStorage.getItem("arcade-result") || "null");
+sessionStorage.removeItem("arcade-result");
+let selected;
+let request = 0;
+
+function selectOption(label, values, index, change) {
+  const wrapper = document.createElement("label");
+  const input = document.createElement("select");
+  input.setAttribute("aria-label", label);
+  values.forEach((text, value) => input.add(new Option(text, value)));
+  input.selectedIndex = index;
+  input.onchange = () => change(input.selectedIndex);
+  wrapper.append(label + " ", input);
+  return wrapper;
+}
+
+function updateOptions(game) {
+  const options = $("options");
+  options.replaceChildren();
+  const url = new URL(game.url, location.origin);
+  let label = "▶ START";
+  if (game.id === "critterkart") {
+    options.append(
+      selectOption("Racer", ["Puff", "Otto", "Hoggy", "Rex", "Pip", "Buzz"], Number(localStorage.getItem("kart-char") ?? 0),
+        value => localStorage.setItem("kart-char", value)),
+      selectOption("Speed", ["Easy", "Normal", "Turbo"], Number(localStorage.getItem("kart-diff") ?? 1),
+        value => localStorage.setItem("kart-diff", value)),
+    );
+  }
+  if (game.id === "dinopinball") {
+    options.append(selectOption("Table", ["Jungle", "Cavern", "Meteor"], 0, value => url.searchParams.set("table", value)));
+  }
+  if (game.id === "potionpour") {
+    const progress = JSON.parse(localStorage.getItem("potion-progress") || "null");
+    if (progress?.level > 1) {
+      label = `▶ CONTINUE LEVEL ${progress.level}`;
+      const reset = document.createElement("button");
+      reset.className = "abtn";
+      reset.textContent = "NEW PUZZLE RUN";
+      reset.onclick = () => {
+        if (!confirm("Start from level 1? Your saved Potion Pour progress will be cleared.")) return;
+        localStorage.removeItem("potion-progress");
+        location.assign(url);
+      };
+      options.append(reset);
+    }
+  }
+  const soundKey = soundKeys[game.id];
+  if (soundKey) {
+    const sound = document.createElement("button");
+    sound.className = "abtn";
+    const paint = () => {
+      const enabled = localStorage.getItem(soundKey) !== "1";
+      sound.textContent = enabled ? "SOUND FX: ON" : "SOUND FX: OFF";
+      sound.setAttribute("aria-pressed", String(enabled));
+    };
+    sound.onclick = () => {
+      localStorage.setItem(soundKey, localStorage.getItem(soundKey) === "1" ? "0" : "1");
+      paint();
+    };
+    paint();
+    options.append(sound);
+  }
+  $("play").textContent = label;
+  $("play").onclick = () => location.assign(url);
+}
+
+async function display(game) {
+  selected = game;
+  const gameApp = new URLSearchParams(location.search).get("game") === game.id;
+  selectInstallTarget(gameApp ? game : null);
+  $("installTitle").textContent = gameApp ? `Install ${game.name}` : "Install Arcade";
+  $("otherInstall").href = gameApp ? "/" : menuURL(game.id);
+  $("otherInstall").textContent = gameApp ? "Install the whole arcade" : `Install only ${game.name}`;
+  const token = ++request;
+  const completed = result?.game === game.id ? result : null;
+  $("logo").textContent = game.name;
+  $("tag").textContent = game.tag;
+  $("arcadeMsg").textContent = completed?.summary || "";
+  $("hs").innerHTML = boardHTML([], null, game.digits);
+  const [goal, touch, keyboard] = guides[game.id];
+  $("goal").textContent = goal;
+  $("touch").textContent = touch;
+  $("keyboard").textContent = keyboard;
+  updateOptions(game);
+  $("arcadeActions").scrollTop = 0;
+  const scores = await fetchBoard(game.id);
+  if (request === token) $("hs").innerHTML = boardHTML(scores, completed?.highlight, game.digits);
+}
+
+const initial = new URLSearchParams(location.search).get("game");
+const selector = gameSelector($("gameSel"), initial, game => {
+  history.replaceState(null, "", menuURL(game.id));
+  display(game);
+}, $("crt"));
+display(selector.game);
+
+$("share").onclick = event => {
+  const game = new URLSearchParams(location.search).get("game");
+  shareArcade(event.currentTarget, game === selected?.id ? game : null);
+};
+
+const settings = $("settings");
+const menuToggle = $("menuToggle");
+menuToggle.onclick = () => {
+  settings.showModal();
+  menuToggle.setAttribute("aria-expanded", "true");
+};
+$("closeMenu").onclick = () => settings.close();
+settings.addEventListener("close", () => {
+  menuToggle.setAttribute("aria-expanded", "false");
+  menuToggle.focus();
+});
+
+function updateMusic() {
+  $("music").textContent = music.enabled ? "MUSIC: ON" : "MUSIC: OFF";
+  $("music").setAttribute("aria-pressed", String(music.enabled));
+}
+updateMusic();
+music.onChange(updateMusic);
+$("music").onclick = () => music.toggle();
+music.play("attract");
+
+addEventListener("keydown", event => {
+  if (settings.open || event.target.closest("select, input")) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    $("crt")._gsGo(event.key === "ArrowLeft" ? -1 : 1);
+  }
+});
+addEventListener("pageshow", event => {
+  if (!event.persisted) return;
+  display(selected);
+});

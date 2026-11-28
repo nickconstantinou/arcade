@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#05060a">
+<title>STAR JET</title>
+<script>if (location.hash !== "#play") location.replace("/?game=starjet");</script>
+<style>
+  @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; color: #fff; font-family: "PS2P", monospace; }
+  body { touch-action: none; user-select: none; -webkit-user-select: none; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; font-size: clamp(9px, 2.4vw, 13px); line-height: 1.45; gap: 8px; z-index: 3; }
+  #hud .lbl { color: #ff5a5a; }
+  #hud .hud-hi .lbl { color: #4dd2ff; }
+  #hud .hud-fuel .lbl { color: #ff6ed2; }
+  #hud .val { color: #fff; }
+  #lives { display: flex; gap: 3px; align-items: center; min-width: 48px; }
+  #lives canvas { width: 18px; height: 22px; }
+  #pauseBtn { font-family: inherit; font-size: 1em; background: #111; color: #ffcc33; border: 2px solid #ffcc33; width: 38px; height: 34px; cursor: pointer; }
+  #game { position: fixed; left: 0; top: 0; display: block; image-rendering: pixelated; }
+  #banner { position: fixed; left: 0; right: 0; text-align: center; z-index: 4; pointer-events: none; font-size: clamp(14px, 4.4vw, 24px);
+    color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 14px rgba(255,204,51,.5); }
+  #banner.pop { animation: bpop .5s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes bpop { from { transform: scale(.3); opacity: 0; } }
+  #hint { position: fixed; bottom: 8px; left: 0; right: 0; text-align: center; font-size: clamp(8px, 2vw, 11px); color: #777; z-index: 3; pointer-events: none; }
+
+  #pad { position: fixed; left: 0; right: 0; bottom: 0; display: none; justify-content: space-between; align-items: flex-end;
+    padding: 10px 14px max(14px, env(safe-area-inset-bottom)); z-index: 5; pointer-events: none; }
+  body.touch #pad { display: flex; }
+  body.touch #hint { display: none; }
+  .lrpad { display: grid; grid-template-columns: repeat(2, 64px); grid-template-rows: 52px 62px; gap: 8px; pointer-events: auto; }
+  .actpad { display: flex; gap: 12px; align-items: flex-end; pointer-events: auto; }
+  .pbtn { font-family: "PS2P", monospace; font-size: 18px; color: #fff; background: rgba(255,255,255,.09); border: 3px solid rgba(255,255,255,.38);
+    border-radius: 14px; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; }
+  .pbtn.on { background: rgba(255,204,51,.38); border-color: #ffcc33; }
+  .pbtn.up { grid-column: 1 / span 2; grid-row: 1; font-size: 14px; }
+  .pbtn.left { grid-column: 1; grid-row: 2; }
+  .pbtn.right { grid-column: 2; grid-row: 2; }
+  .pbtn.jet { width: 78px; height: 78px; border-radius: 50%; font-size: 12px; border-color: #ffcc33; color: #ffcc33; }
+  .pbtn.fire { width: 88px; height: 88px; border-radius: 50%; font-size: 12px; border-color: #4dd2ff; color: #4dd2ff; }
+  .pbtn.fire.on { background: rgba(77,210,255,.35); border-color: #fff; color: #fff; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #pad { padding: 6px 10px; }
+    .lrpad { grid-template-columns: repeat(2, 54px); grid-template-rows: 42px 52px; gap: 6px; }
+    .pbtn.jet { width: 68px; height: 68px; font-size: 11px; }
+    .pbtn.fire { width: 76px; height: 76px; font-size: 11px; }
+  }
+
+  .arcade { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.84); padding: 12px; }
+  .arcade.show { display: flex; }
+  .crt { font-family: "PS2P", monospace; color: #fff; text-align: center; width: min(580px, 100%); max-height: 100%; overflow: auto;
+    padding: 16px 12px; border: 4px solid #e0892b; border-radius: 14px; background: #05060a; position: relative;
+    box-shadow: 0 0 30px rgba(224,137,43,.45), inset 0 0 60px rgba(0,0,0,.9); font-size: clamp(9px, 2.7vw, 14px); line-height: 1.9; touch-action: pan-y; }
+  .crt::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 10px;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+  .logo { font-size: clamp(17px, 6vw, 30px); color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 14px rgba(255,200,50,.6); margin: 4px 0 4px; letter-spacing: 2px; font-weight: normal; }
+  .tag { color: #5dff8f; margin-bottom: 8px; }
+  .crt h2 { font-size: 1.1em; color: #3cf; margin: 10px 0 6px; font-weight: normal; }
+  table.hs { margin: 0 auto; border-collapse: collapse; }
+  table.hs td { padding: 1px 8px; white-space: pre; }
+  table.hs td.r { text-align: right; }
+  .c0 { color: #ff5a5a } .c1 { color: #ffa64d } .c2 { color: #ffee4d } .c3 { color: #5dff8f } .c4 { color: #4dd2ff } .c5 { color: #c77dff }
+  .hi, .blink { animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .amsg { min-height: 1em; margin: 4px 0; }
+  .amsg b { color: #ffcc33; font-weight: normal; }
+  .foot { color: #888; margin-top: 8px; font-size: .85em; }
+  .abtn { font-family: inherit; font-size: 1em; background: #111; color: #fff; border: 3px solid #fff; padding: 10px 12px; margin: 6px 3px; cursor: pointer; }
+  .abtn.primary { border-color: #ffcc33; color: #ffcc33; }
+  .abtn.start { display: block; margin: 8px auto 4px; font-size: 1.5em; padding: 14px 34px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 22px #ffcc33; } }
+  .entry .yellow { color: #ffcc33; }
+  .entry input { font-family: inherit; font-size: 17px; width: 12ch; text-align: center; background: #000; color: #ffcc33;
+    border: none; border-bottom: 3px solid #ffcc33; outline: none; padding: 6px; margin: 6px 0; text-transform: uppercase; }
+  .howto { color: #aaa; font-size: .85em; margin: 6px 0; }
+</style>
+<link rel="manifest" href="/jet/app.webmanifest">
+<link rel="apple-touch-icon" href="/jet/app-192.png">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<div id="hud">
+  <div><span class="lbl">SCORE</span><br><span class="val" id="score">000000</span></div>
+  <div class="hud-hi"><span class="lbl">HIGH</span><br><span class="val" id="hiscore">000000</span></div>
+  <div><span class="lbl">STAGE</span><br><span class="val" id="stageLbl">1</span></div>
+  <div class="hud-fuel"><span class="lbl" id="goalLbl">PARTS</span><br><span class="val" id="goalVal">1/3</span></div>
+  <div id="lives"></div>
+  <button id="pauseBtn" aria-label="Pause">II</button>
+</div>
+<canvas id="game"></canvas>
+<div id="banner"></div>
+<div id="hint">ARROWS / WASD FLY &middot; SPACE FIRE &middot; P PAUSE</div>
+<div id="pad">
+  <div class="lrpad">
+    <div class="pbtn up" data-k="up">&#9650;</div>
+    <div class="pbtn left" data-k="left">&#9664;</div>
+    <div class="pbtn right" data-k="right">&#9654;</div>
+  </div>
+  <div class="actpad">
+    <div class="pbtn jet" data-k="up">JET</div>
+    <div class="pbtn fire" data-k="fire">FIRE</div>
+  </div>
+</div>
+
+<div class="arcade" id="arcade">
+  <div class="crt" id="crt">
+    <h1 class="logo" id="logo">STAR JET</h1>
+    <div class="amsg" id="arcadeMsg"></div>
+    <div class="entry" id="entry" hidden>
+      <div class="blink yellow">NEW HIGH SCORE!</div>
+      <div id="entryInfo"></div>
+      <div>ENTER YOUR NAME</div>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><br>
+      <button class="abtn primary" id="entrySave">SAVE</button><button class="abtn" id="entrySkip">SKIP</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+
+<script type="module">
+import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { music } from "../music.js";
+const $ = id => document.getElementById(id);
+const GAME_ID = "starjet";
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+if (TOUCH) document.body.classList.add("touch");
+
+/* ================= world constants ================= */
+const W = 480, H = 300;
+const GROUND_Y = 276;
+const CEIL_Y = 26;
+const RX = 318;           // rocket launch pad x-centre (clear flight chimney above!)
+const PART_H = 26;        // height of each of the 3 rocket sections (total 78px)
+const ROCKET_W = 28;
+const FUEL_NEED = 6;
+
+const LEDGES = [
+  { x: 30,  y: 112, w: 116, h: 12 },   // upper-left
+  { x: 176, y: 168, w: 104, h: 12 },   // mid-centre
+  { x: 358, y: 116, w: 96,  h: 12 },   // upper-right
+];
+const PLANETS = [
+  { name: "COBALT MOON",   sky1: "#070b1c", sky2: "#131c3d", hill: "#1d2952", plat: "#38c8ff", platDark: "#145b85", gnd: "#39d98a", gndDark: "#146b45" },
+  { name: "CRIMSON DUNE",  sky1: "#18070e", sky2: "#38111c", hill: "#4a1b26", plat: "#ff9a4d", platDark: "#8f3b14", gnd: "#ff5a5a", gndDark: "#8c1e24" },
+  { name: "TOXIC EMERALD", sky1: "#061410", sky2: "#0d2b22", hill: "#174234", plat: "#9be15d", platDark: "#386b1a", gnd: "#4dd2ff", gndDark: "#13587a" },
+  { name: "AMBER CRATER",  sky1: "#171105", sky2: "#33250b", hill: "#4a3612", plat: "#ffd23f", platDark: "#8c6111", gnd: "#c77dff", gndDark: "#5e268a" },
+  { name: "VIOLET NEBULA", sky1: "#12071f", sky2: "#281145", hill: "#391a5e", plat: "#ff7ad9", platDark: "#87236c", gnd: "#5dff8f", gndDark: "#1b783c" },
+  { name: "ICE EUROPA",    sky1: "#05121c", sky2: "#0e293d", hill: "#173d59", plat: "#a8e6ff", platDark: "#2d6d8f", gnd: "#ffd23f", gndDark: "#876511" },
+];
+const SHIP_STYLES = [
+  { name: "MK-I PIONEER",  body: "#eef4ff", trim: "#ff4d5a", wing: "#ff9a4d", window: "#36c9ff" },
+  { name: "MK-II VANGUARD", body: "#d9f7ff", trim: "#36c9ff", wing: "#2f6bff", window: "#ffd43b" },
+  { name: "MK-III NOVA",   body: "#fff1c2", trim: "#ffd43b", wing: "#c77dff", window: "#ff4d6d" },
+  { name: "MK-IV APEX",    body: "#d8ffe8", trim: "#45f082", wing: "#1ec8b2", window: "#ff9a4d" },
+];
+const ENEMY_TYPES = [
+  { kind: "meteor", name: "METEORS",  pts: 25, col: "#ff6b35", col2: "#ffd23f" },
+  { kind: "fuzzy",  name: "FUZZIES",  pts: 40, col: "#c77dff", col2: "#5dff8f" },
+  { kind: "orb",    name: "ORBS",     pts: 50, col: "#4dd2ff", col2: "#ffffff" },
+  { kind: "saucer", name: "SAUCERS",  pts: 60, col: "#5dff8f", col2: "#ff5a5a" },
+  { kind: "squid",  name: "SQUIDS",   pts: 75, col: "#ff4d6d", col2: "#ffd23f" },
+  { kind: "comet",  name: "COMETS",   pts: 65, col: "#ffd23f", col2: "#ff7ad9" },
+  { kind: "mine",   name: "MINES",    pts: 80, col: "#ff7ad9", col2: "#4dd2ff" },
+  { kind: "wasp",   name: "WASPS",    pts: 90, col: "#9be15d", col2: "#ff5a5a" },
+];
+const TREASURES = [
+  { kind: "gem",   pts: 250, col: "#4dd2ff", col2: "#ffffff" },
+  { kind: "gold",  pts: 300, col: "#ffd23f", col2: "#ff9a4d" },
+  { kind: "orb",   pts: 350, col: "#ff7ad9", col2: "#ffffff" },
+  { kind: "star",  pts: 400, col: "#5dff8f", col2: "#ffd23f" },
+  { kind: "crown", pts: 500, col: "#ffd23f", col2: "#ff4d6d" },
+];
+
+const wrapX = x => ((x % W) + W) % W;
+function wrapDiff(a, b) {
+  let d = a - b;
+  if (d > W / 2) d -= W;
+  if (d < -W / 2) d += W;
+  return d;
+}
+
+/* ================= canvas & scaling ================= */
+const cv = $("game"), ctx = cv.getContext("2d");
+let DPR = 1, scale = 1;
+const stars = Array.from({ length: 64 }, () => ({ x: Math.random() * W, y: Math.random() * (GROUND_Y - 30), s: Math.random() < 0.25 ? 2 : 1, p: Math.random() * 6.28 }));
+
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  const topY = $("hud").getBoundingClientRect().bottom + 2;
+  const isLandTouch = TOUCH && innerWidth > innerHeight && innerHeight < 520;
+  const sidePad = isLandTouch ? 180 : 4;
+  const padH = isLandTouch ? 8 : (TOUCH ? Math.max(124, $("pad").getBoundingClientRect().height + 4) : 24);
+  const availW = Math.max(200, innerWidth - sidePad * 2), availH = Math.max(180, innerHeight - topY - padH);
+  scale = Math.min(availW / W, availH / H);
+  const cw = Math.floor(W * scale), ch = Math.floor(H * scale);
+  const ox = Math.floor((innerWidth - cw) / 2), oy = Math.floor(topY + (availH - ch) / 2);
+  Object.assign(cv.style, { left: ox + "px", top: oy + "px", width: cw + "px", height: ch + "px" });
+  cv.width = Math.round(cw * DPR); cv.height = Math.round(ch * DPR);
+  $("banner").style.top = (oy + ch * 0.22) + "px";
+}
+addEventListener("resize", resize);
+
+/* ================= sound fx ================= */
+let actx = null, muted = localStorage.getItem("starjet-muted") === "1";
+function beep(freq, dur = 0.06, type = "square", vol = 0.05, slide = 0) {
+  if (muted) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), gn = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch {}
+}
+let thrustTick = 0;
+const sfx = {
+  laser: () => beep(1180, 0.075, "sawtooth", 0.045, -720),
+  pop: () => { beep(240, 0.09, "square", 0.055, -160); beep(420, 0.05, "triangle", 0.035, -200); },
+  pick: () => { beep(520, 0.06, "triangle", 0.055, 220); setTimeout(() => beep(780, 0.08, "triangle", 0.05), 55); },
+  clunk: () => { beep(220, 0.1, "square", 0.06, -90); setTimeout(() => beep(440, 0.1, "triangle", 0.05, 160), 70); },
+  fuel: () => { [440, 587, 784].forEach((f, i) => setTimeout(() => beep(f, 0.07, "triangle", 0.05), i * 50)); },
+  gem: () => { [880, 1175, 1568].forEach((f, i) => setTimeout(() => beep(f, 0.07, "square", 0.045), i * 45)); },
+  ready: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.09, "square", 0.055), i * 70)); },
+  launch: () => { for (let i = 0; i < 10; i++) setTimeout(() => beep(120 + i * 28, 0.14, "sawtooth", 0.055, 60), i * 95); },
+  die: () => { [320, 240, 170, 100].forEach((f, i) => setTimeout(() => beep(f, 0.12, "sawtooth", 0.06, -40), i * 85)); },
+  thrust: () => beep(95 + Math.random() * 35, 0.055, "sawtooth", 0.022, -25),
+};
+
+/* ================= game state ================= */
+let score = 0, hiscore = 0, nextExtra = 10000, lives = 3, stage = 1;
+let state = "title", stateT = 0;
+let player = null, rocket = null, parts = [], fuelPod = null, treasure = null;
+let lasers = [], enemies = [], sparks = [], popups = [];
+let fireCd = 0, enemySpawnT = 0, treasureT = 0, fuelWaitT = 0;
+const input = { left: false, right: false, up: false, fire: false };
+
+function addScore(pts, x, y, col = "#ffcc33") {
+  score += pts;
+  if (score >= nextExtra) { lives = Math.min(6, lives + 1); nextExtra += 10000; sfx.ready(); popups.push({ x: player.x, y: player.y - 24, text: "1UP!", col: "#5dff8f", t: 0 }); }
+  if (x != null) popups.push({ x, y, text: `+${pts}`, col, t: 0 });
+  updateHud();
+}
+
+function setBanner(text) {
+  const b = $("banner");
+  b.textContent = text; b.classList.remove("pop"); void b.offsetWidth; if (text) b.classList.add("pop");
+}
+function setState(s) {
+  state = s; stateT = 0;
+  const labels = {
+    landing: `STAGE ${stage} · ${PLANETS[(stage - 1) % PLANETS.length].name}`,
+    ready: `STAGE ${stage} · ${PLANETS[(stage - 1) % PLANETS.length].name}`,
+    launch: "BLAST OFF!",
+    over: "GAME OVER",
+    paused: "PAUSED",
+  };
+  setBanner(labels[s] || "");
+}
+
+function resetPlayer(invuln = 2.2) {
+  player = {
+    x: 112, y: GROUND_Y, vx: 0, vy: 0, w: 16, h: 24,
+    face: 1, onGround: true, jetting: false, anim: 0, inv: invuln, carry: null,
+  };
+}
+
+function setupStage() {
+  lasers = []; enemies = []; sparks = []; popups = [];
+  fuelPod = null; treasure = null;
+  fireCd = 0; enemySpawnT = 0.9; treasureT = 5.5; fuelWaitT = 0.6;
+  const needBuild = ((stage - 1) % 4) === 0;
+  const styleIdx = Math.floor((stage - 1) / 4) % SHIP_STYLES.length;
+
+  rocket = {
+    x: RX, y: GROUND_Y,
+    built: needBuild ? 1 : 3,
+    fuel: 0,
+    style: styleIdx,
+    boarded: false,
+    vy: 0,
+  };
+  parts = [];
+  if (needBuild) {
+    // Part 1 (mid) on centre ledge, Part 2 (nose) on left ledge
+    parts.push(
+      { idx: 1, x: LEDGES[1].x + LEDGES[1].w * 0.5, y: LEDGES[1].y, state: "rest" },
+      { idx: 2, x: LEDGES[0].x + LEDGES[0].w * 0.5, y: LEDGES[0].y, state: "rest" }
+    );
+  }
+  resetPlayer(2.2);
+  if (needBuild) {
+    setState("ready");
+  } else {
+    rocket.y = -40;
+    setState("landing");
+  }
+  updateHud();
+}
+
+function newGame() {
+  score = 0; nextExtra = 10000; lives = 3; stage = 1;
+  $("arcade").classList.remove("show");
+  setupStage();
+}
+
+function spawnSparks(x, y, col, count = 12, speed = 110) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2, sp = (0.3 + Math.random() * 0.9) * speed;
+    sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t: 0, life: 0.35 + Math.random() * 0.3, col, sz: 2 + Math.random() * 2.5 });
+  }
+}
+
+function spawnFuelPod() {
+  // pick an X not directly over the launch pad so player has to fetch it
+  let x = 30 + Math.random() * (W - 60);
+  if (Math.abs(x - RX) < 62) x = x < RX ? RX - 85 : RX + 85;
+  x = Math.max(24, Math.min(W - 24, x));
+  fuelPod = { x, y: CEIL_Y + 4, vy: 34, state: "fall", wobble: Math.random() * 6.28 };
+}
+
+function spawnTreasure() {
+  const def = TREASURES[Math.floor(Math.random() * TREASURES.length)];
+  let x = 28 + Math.random() * (W - 56);
+  if (Math.abs(x - RX) < 42) x = wrapX(x + 90);
+  treasure = { ...def, x, y: CEIL_Y + 4, vy: 42, state: "fall", ttl: 12 };
+}
+
+function spawnEnemy() {
+  const et = ENEMY_TYPES[(stage - 1) % ENEMY_TYPES.length];
+  const speedMul = 1 + Math.min(0.85, (stage - 1) * 0.09);
+  const fromLeft = Math.random() < 0.5;
+  let x = fromLeft ? 6 : W - 6;
+  let y = CEIL_Y + 14 + Math.random() * (GROUND_Y - CEIL_Y - 56);
+  // keep fair spawn distance from player
+  if (Math.abs(wrapDiff(x, player.x)) < 70 && Math.abs(y - (player.y - 12)) < 50) {
+    x = fromLeft ? W - 6 : 6;
+  }
+  const dir = fromLeft ? 1 : -1;
+  const e = { kind: et.kind, pts: et.pts, col: et.col, col2: et.col2, x, y, vx: dir * 68 * speedMul, vy: 0, r: 9, t: Math.random() * 6, dir, speedMul };
+  if (et.kind === "meteor") { e.vx = dir * (62 + Math.random() * 34) * speedMul; e.vy = 18 + Math.random() * 24; }
+  else if (et.kind === "fuzzy") { e.vx = dir * (58 + Math.random() * 26) * speedMul; e.vy = (Math.random() < 0.5 ? -1 : 1) * 62 * speedMul; }
+  else if (et.kind === "orb") { e.vx = dir * (52 + Math.random() * 24) * speedMul; e.baseY = y; }
+  else if (et.kind === "saucer") { e.vx = dir * (95 + Math.random() * 28) * speedMul; e.diveT = 1.2 + Math.random() * 1.5; }
+  else if (et.kind === "squid") { e.vx = dir * 56 * speedMul; e.vy = 0; }
+  else if (et.kind === "comet") { e.vx = dir * (105 + Math.random() * 30) * speedMul; e.vy = (Math.random() - 0.5) * 70; }
+  else if (et.kind === "mine") { e.vx = dir * 74 * speedMul; e.vy = (Math.random() < 0.5 ? -1 : 1) * 74 * speedMul; }
+  else if (et.kind === "wasp") { e.vx = dir * 76 * speedMul; e.dashT = 1 + Math.random(); }
+  enemies.push(e);
+}
+
+/* ================= platform collision helper ================= */
+function ledgeAt(x, yBot, prevYBot, halfW) {
+  if (yBot >= GROUND_Y) return GROUND_Y;
+  for (const L of LEDGES) {
+    if (x + halfW > L.x && x - halfW < L.x + L.w) {
+      if (prevYBot <= L.y + 4 && yBot >= L.y) return L.y;
+    }
+  }
+  return null;
+}
+
+/* ================= update ================= */
+function update(dt) {
+  stateT += dt;
+  updateParticles(dt);
+
+  if (state === "landing") {
+    rocket.y = Math.min(GROUND_Y, rocket.y + 185 * dt);
+    if (Math.random() < 0.6) sparks.push({ x: rocket.x + (Math.random() - 0.5) * 14, y: rocket.y + 4, vx: (Math.random() - 0.5) * 45, vy: 45 + Math.random() * 40, t: 0, life: 0.28, col: Math.random() < 0.5 ? "#ffcc33" : "#ff5a5a", sz: 3 });
+    if (rocket.y >= GROUND_Y) { rocket.y = GROUND_Y; sfx.clunk(); spawnSparks(rocket.x, GROUND_Y - 2, "#ffcc33", 14, 90); setState("play"); }
+    return;
+  }
+  if (state === "ready") {
+    if (stateT >= 1.2) setState("play");
+    return;
+  }
+  if (state === "dying") {
+    if (stateT >= 1.35) {
+      lives--; updateHud();
+      if (lives <= 0) { setState("over"); music.jingle("over"); setTimeout(gameOver, 1500); return; }
+      // drop carried item safely back down if holding one
+      if (player.carry) {
+        if (player.carry.type === "part") player.carry.obj.state = "rest";
+        else if (player.carry.type === "fuel") { player.carry.obj.state = "fall"; player.carry.obj.vy = 34; }
+      }
+      enemies = [];
+      resetPlayer(2.6);
+      setState("play");
+    }
+    return;
+  }
+  if (state === "launch") {
+    rocket.vy = Math.min(280, rocket.vy + 220 * dt);
+    rocket.y -= rocket.vy * dt;
+    for (let i = 0; i < 3; i++) {
+      sparks.push({ x: rocket.x + (Math.random() - 0.5) * 16, y: rocket.y + 4, vx: (Math.random() - 0.5) * 60, vy: 70 + Math.random() * 90, t: 0, life: 0.4, col: i ? "#ffcc33" : "#ff4d5a", sz: 3.5 });
+    }
+    if (rocket.y < -95) {
+      stage++;
+      setupStage();
+    }
+    return;
+  }
+  if (state !== "play") return;
+
+  // ---- player movement ----
+  const P = player;
+  if (P.inv > 0) P.inv = Math.max(0, P.inv - dt);
+
+  const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  if (moveDir) P.face = moveDir;
+  const maxVx = P.onGround ? 152 : 168;
+  const accel = P.onGround ? 1200 : 680;
+  if (moveDir) {
+    P.vx += moveDir * accel * dt;
+    if (Math.abs(P.vx) > maxVx) P.vx = moveDir * maxVx;
+  } else {
+    const drag = P.onGround ? 1100 : 260;
+    if (Math.abs(P.vx) <= drag * dt) P.vx = 0;
+    else P.vx -= Math.sign(P.vx) * drag * dt;
+  }
+
+  P.jetting = input.up;
+  if (P.jetting) {
+    P.vy = Math.max(-168, P.vy - 530 * dt);
+    P.onGround = false;
+    thrustTick += dt;
+    if (thrustTick > 0.08) { thrustTick = 0; sfx.thrust(); }
+    if (Math.random() < 0.75) {
+      sparks.push({
+        x: P.x - P.face * 6 + (Math.random() - 0.5) * 4,
+        y: P.y - 4,
+        vx: -P.vx * 0.25 + (Math.random() - 0.5) * 28,
+        vy: 60 + Math.random() * 55,
+        t: 0, life: 0.22 + Math.random() * 0.14,
+        col: Math.random() < 0.5 ? "#ffcc33" : "#4dd2ff", sz: 2.4,
+      });
+    }
+  } else {
+    P.vy = Math.min(182, P.vy + 310 * dt);
+  }
+
+  const prevY = P.y;
+  P.x = wrapX(P.x + P.vx * dt);
+  P.y += P.vy * dt;
+
+  if (P.y - P.h < CEIL_Y) { P.y = CEIL_Y + P.h; if (P.vy < 0) P.vy = 0; }
+
+  // platform / ground landing & ceiling bonks
+  P.onGround = false;
+  if (P.vy >= 0) {
+    const land = ledgeAt(P.x, P.y, prevY, P.w * 0.45);
+    if (land !== null) { P.y = land; P.vy = 0; P.onGround = true; }
+  } else {
+    for (const L of LEDGES) {
+      if (P.x + P.w * 0.4 > L.x && P.x - P.w * 0.4 < L.x + L.w) {
+        const bot = L.y + L.h;
+        if (prevY - P.h >= bot - 4 && P.y - P.h < bot) { P.y = bot + P.h; P.vy = 18; }
+      }
+    }
+  }
+  if (P.onGround && Math.abs(P.vx) > 10) P.anim += dt * 13;
+
+  // ---- firing plasma laser ----
+  fireCd = Math.max(0, fireCd - dt);
+  if (input.fire && fireCd <= 0) {
+    fireCd = 0.135;
+    lasers.push({ x: wrapX(P.x + P.face * 12), y: P.y - 13, dir: P.face, dist: 0, maxDist: 370, colIdx: Math.floor(Math.random() * 4) });
+    sfx.laser();
+  }
+  for (let i = lasers.length - 1; i >= 0; i--) {
+    const L = lasers[i];
+    const step = 520 * dt;
+    L.x = wrapX(L.x + L.dir * step);
+    L.dist += step;
+    if (L.dist >= L.maxDist) { lasers.splice(i, 1); continue; }
+    // stop if laser hits a platform edge
+    let hitWall = false;
+    for (const pl of LEDGES) {
+      if (L.y > pl.y && L.y < pl.y + pl.h && L.x > pl.x && L.x < pl.x + pl.w) { hitWall = true; break; }
+    }
+    if (hitWall) { spawnSparks(L.x, L.y, "#4dd2ff", 4, 55); lasers.splice(i, 1); }
+  }
+
+  // ---- rocket parts assembly ----
+  const rocketTopY = GROUND_Y - rocket.built * PART_H;
+  for (const pt of parts) {
+    if (pt.state === "rest") {
+      // pick up only the next required section in order (1 then 2)
+      if (!P.carry && pt.idx === rocket.built && Math.abs(wrapDiff(P.x, pt.x)) < 18 && Math.abs((P.y - 12) - (pt.y - 12)) < 20) {
+        pt.state = "carry";
+        P.carry = { type: "part", obj: pt };
+        sfx.pick();
+      }
+    } else if (pt.state === "carry") {
+      pt.x = P.x; pt.y = P.y + 8;
+      // drop automatically when flying over launch pad!
+      if (Math.abs(wrapDiff(P.x, RX)) < 22 && P.y < rocketTopY + 12) {
+        pt.state = "drop"; pt.x = RX;
+        P.carry = null;
+      }
+    } else if (pt.state === "drop") {
+      pt.x += (RX - pt.x) * Math.min(1, dt * 12);
+      pt.y += 145 * dt;
+      if (pt.y >= rocketTopY) {
+        pt.state = "done";
+        rocket.built++;
+        sfx.clunk();
+        spawnSparks(RX, rocketTopY, "#ffcc33", 14, 95);
+        addScore(100, RX, rocketTopY - 12, "#5dff8f");
+        if (rocket.built === 3) { fuelWaitT = 0.5; }
+        updateHud();
+      }
+    }
+  }
+
+  // ---- fuel pods ----
+  if (rocket.built === 3 && rocket.fuel < FUEL_NEED) {
+    if (!fuelPod) {
+      fuelWaitT -= dt;
+      if (fuelWaitT <= 0) spawnFuelPod();
+    } else {
+      const f = fuelPod;
+      f.wobble += dt * 4;
+      if (f.state === "fall") {
+        const py = f.y;
+        f.y += f.vy * dt;
+        const land = ledgeAt(f.x, f.y, py, 8);
+        if (land !== null) { f.y = land; f.state = "rest"; }
+      }
+      if ((f.state === "fall" || f.state === "rest") && !P.carry) {
+        if (Math.abs(wrapDiff(P.x, f.x)) < 18 && Math.abs((P.y - 12) - (f.y - 8)) < 20) {
+          f.state = "carry";
+          P.carry = { type: "fuel", obj: f };
+          sfx.pick();
+        }
+      } else if (f.state === "carry") {
+        f.x = P.x; f.y = P.y + 8;
+        if (Math.abs(wrapDiff(P.x, RX)) < 22 && P.y < GROUND_Y - 3 * PART_H + 14) {
+          f.state = "drop"; f.x = RX;
+          P.carry = null;
+        }
+      } else if (f.state === "drop") {
+        f.x += (RX - f.x) * Math.min(1, dt * 12);
+        f.y += 175 * dt;
+        if (f.y >= GROUND_Y - 20) {
+          rocket.fuel++;
+          fuelPod = null;
+          fuelWaitT = 0.65;
+          sfx.fuel();
+          spawnSparks(RX, GROUND_Y - rocket.fuel * 11, "#ff6ed2", 16, 100);
+          addScore(100, RX, GROUND_Y - 82, "#ff6ed2");
+          if (rocket.fuel >= FUEL_NEED) { sfx.ready(); setBanner("FUEL FULL! BOARD ROCKET!"); setTimeout(() => { if (state === "play") setBanner(""); }, 1700); }
+          updateHud();
+        }
+      }
+    }
+  }
+
+  // ---- boarding rocket when fully fuelled ----
+  if (rocket.built === 3 && rocket.fuel >= FUEL_NEED) {
+    if (Math.abs(wrapDiff(P.x, RX)) < 18 && P.y > GROUND_Y - 3 * PART_H && P.y <= GROUND_Y + 4) {
+      rocket.boarded = true;
+      rocket.vy = 20;
+      const bonus = 500 + stage * 100;
+      addScore(bonus, RX, GROUND_Y - 90, "#ffcc33");
+      sfx.launch();
+      music.enabled && music.jingle("clear");
+      setState("launch");
+      return;
+    }
+  }
+
+  // ---- bonus treasures ----
+  if (!treasure) {
+    treasureT -= dt;
+    if (treasureT <= 0) { spawnTreasure(); treasureT = 7 + Math.random() * 4; }
+  } else {
+    const tr = treasure;
+    tr.ttl -= dt;
+    if (tr.state === "fall") {
+      const py = tr.y;
+      tr.y += tr.vy * dt;
+      const land = ledgeAt(tr.x, tr.y, py, 7);
+      if (land !== null) { tr.y = land; tr.state = "rest"; }
+    }
+    if (Math.abs(wrapDiff(P.x, tr.x)) < 18 && Math.abs((P.y - 12) - (tr.y - 8)) < 18) {
+      sfx.gem();
+      spawnSparks(tr.x, tr.y - 8, tr.col, 14, 110);
+      addScore(tr.pts, tr.x, tr.y - 14, tr.col);
+      treasure = null;
+    } else if (tr.ttl <= 0) {
+      treasure = null;
+    }
+  }
+
+  // ---- alien waves ----
+  const maxEnemies = Math.min(10, 5 + Math.floor((stage - 1) * 0.7));
+  enemySpawnT -= dt;
+  if (enemies.length < maxEnemies && enemySpawnT <= 0) {
+    spawnEnemy();
+    enemySpawnT = Math.max(0.55, 1.35 - stage * 0.08);
+  }
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i];
+    e.t += dt;
+    if (e.kind === "meteor") {
+      e.x = wrapX(e.x + e.vx * dt);
+      e.y += e.vy * dt;
+      if (Math.random() < 0.25) sparks.push({ x: e.x - Math.sign(e.vx) * 6, y: e.y - 2, vx: -e.vx * 0.2, vy: -10, t: 0, life: 0.2, col: e.col2, sz: 2 });
+      let smash = e.y >= GROUND_Y - 5;
+      for (const L of LEDGES) if (e.x > L.x - 4 && e.x < L.x + L.w + 4 && e.y + 6 > L.y && e.y - 6 < L.y + L.h) smash = true;
+      if (smash) { spawnSparks(e.x, e.y, e.col, 7, 70); enemies.splice(i, 1); continue; }
+    } else if (e.kind === "fuzzy" || e.kind === "mine") {
+      e.x = wrapX(e.x + e.vx * dt);
+      e.y += e.vy * dt;
+      if (e.y < CEIL_Y + 8) { e.y = CEIL_Y + 8; e.vy = Math.abs(e.vy); }
+      if (e.y > GROUND_Y - 8) { e.y = GROUND_Y - 8; e.vy = -Math.abs(e.vy); }
+      for (const L of LEDGES) {
+        if (e.x + 8 > L.x && e.x - 8 < L.x + L.w && e.y + 8 > L.y && e.y - 8 < L.y + L.h) {
+          e.vy = -e.vy; e.y += Math.sign(e.vy) * 4;
+        }
+      }
+    } else if (e.kind === "orb") {
+      e.x = wrapX(e.x + e.vx * dt);
+      e.baseY += Math.sign((P.y - 12) - e.baseY) * 18 * dt;
+      e.y = Math.max(CEIL_Y + 10, Math.min(GROUND_Y - 12, e.baseY + Math.sin(e.t * 3.4) * 26));
+    } else if (e.kind === "saucer") {
+      e.x = wrapX(e.x + e.vx * dt);
+      e.diveT -= dt;
+      if (e.diveT <= 0) { e.diveT = 1.4 + Math.random(); e.vy = Math.sign((P.y - 12) - e.y) * 58 * e.speedMul; }
+      e.y += e.vy * dt; e.vy *= Math.pow(0.4, dt);
+      e.y = Math.max(CEIL_Y + 10, Math.min(GROUND_Y - 12, e.y));
+    } else if (e.kind === "squid") {
+      const dx = wrapDiff(P.x, e.x), dy = (P.y - 12) - e.y;
+      const d = Math.hypot(dx, dy) || 1;
+      e.vx += (dx / d * 78 * e.speedMul - e.vx) * Math.min(1, dt * 2.2);
+      e.vy += (dy / d * 78 * e.speedMul - e.vy) * Math.min(1, dt * 2.2);
+      e.x = wrapX(e.x + e.vx * dt);
+      e.y = Math.max(CEIL_Y + 10, Math.min(GROUND_Y - 10, e.y + e.vy * dt));
+    } else if (e.kind === "comet") {
+      e.x = wrapX(e.x + e.vx * dt);
+      e.y += e.vy * dt;
+      if (e.y < CEIL_Y + 8 || e.y > GROUND_Y - 10) e.vy = -e.vy;
+    } else if (e.kind === "wasp") {
+      e.dashT -= dt;
+      if (e.dashT <= 0) {
+        e.dashT = 1.1 + Math.random() * 0.7;
+        const dx = wrapDiff(P.x, e.x), dy = (P.y - 12) - e.y;
+        const d = Math.hypot(dx, dy) || 1;
+        e.vx = (dx / d) * 105 * e.speedMul;
+        e.vy = (dy / d) * 85 * e.speedMul;
+      }
+      e.x = wrapX(e.x + e.vx * dt);
+      e.y = Math.max(CEIL_Y + 10, Math.min(GROUND_Y - 10, e.y + e.vy * dt));
+    }
+
+    // laser hit check
+    let killed = false;
+    for (let j = lasers.length - 1; j >= 0; j--) {
+      const L = lasers[j];
+      const dx = wrapDiff(e.x, L.x);
+      if (Math.abs(e.y - L.y) < e.r + 5 && ((L.dir > 0 && dx > -42 && dx < 12) || (L.dir < 0 && dx < 42 && dx > -12))) {
+        lasers.splice(j, 1);
+        enemies.splice(i, 1);
+        sfx.pop();
+        spawnSparks(e.x, e.y, e.col, 14, 125);
+        spawnSparks(e.x, e.y, e.col2, 6, 85);
+        addScore(e.pts, e.x, e.y - 8, e.col2);
+        killed = true;
+        break;
+      }
+    }
+    if (killed) continue;
+
+    // player hit check
+    if (P.inv <= 0 && Math.abs(wrapDiff(e.x, P.x)) < e.r + 6 && Math.abs(e.y - (P.y - 12)) < e.r + 9) {
+      killPlayer();
+      return;
+    }
+  }
+}
+
+function killPlayer() {
+  if (state !== "play") return;
+  sfx.die();
+  spawnSparks(player.x, player.y - 12, "#ff5a5a", 20, 145);
+  spawnSparks(player.x, player.y - 12, "#ffcc33", 12, 95);
+  setState("dying");
+}
+
+function updateParticles(dt) {
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.t += dt; s.x = wrapX(s.x + s.vx * dt); s.y += s.vy * dt;
+    if (s.t >= s.life) sparks.splice(i, 1);
+  }
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const p = popups[i];
+    p.t += dt;
+    if (p.t >= 0.9) popups.splice(i, 1);
+  }
+}
+
+/* ================= drawing ================= */
+function drawAstronaut(g, x, y, face, jetting, anim, s = 1) {
+  g.save(); g.translate(x, y); g.scale(face * s, s);
+  const leg = jetting ? 2 : Math.sin(anim) * 3.5;
+  // jetpack on back
+  g.fillStyle = "#8899aa"; g.fillRect(-10, -17, 5, 11);
+  g.fillStyle = "#ff5a5a"; g.fillRect(-10, -17, 5, 3);
+  if (jetting) {
+    const fl = 6 + Math.random() * 6;
+    g.fillStyle = "#ff5a5a"; g.beginPath(); g.moveTo(-10, -6); g.lineTo(-5, -6); g.lineTo(-7.5, -6 + fl); g.fill();
+    g.fillStyle = "#ffee4d"; g.beginPath(); g.moveTo(-9, -6); g.lineTo(-6, -6); g.lineTo(-7.5, -6 + fl * 0.6); g.fill();
+  }
+  // legs
+  g.fillStyle = "#d8e6ff";
+  g.fillRect(-4 + leg * 0.5, -7, 4, 7);
+  g.fillRect(1 - leg * 0.5, -7, 4, 7);
+  g.fillStyle = "#ff9a4d";
+  g.fillRect(-4 + leg * 0.5, -2, 5, 2);
+  g.fillRect(1 - leg * 0.5, -2, 5, 2);
+  // spacesuit torso
+  g.fillStyle = "#ffffff"; g.fillRect(-5, -17, 10, 11);
+  g.fillStyle = "#36c9ff"; g.fillRect(-4, -14, 8, 3);
+  // blaster arm
+  g.fillStyle = "#d8e6ff"; g.fillRect(4, -14, 5, 3);
+  g.fillStyle = "#ffcc33"; g.fillRect(8, -15, 4, 3);
+  // helmet & visor
+  g.fillStyle = "#ffffff"; g.beginPath(); g.arc(0, -21, 6.2, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#192b4a"; g.fillRect(0, -24, 6, 5);
+  g.fillStyle = "#4dd2ff"; g.fillRect(1, -23.5, 4.5, 3.5);
+  g.fillStyle = "#fff"; g.fillRect(3.5, -23, 1.5, 1.5);
+  g.restore();
+}
+
+function drawRocketPart(g, x, yBot, partIdx, style, fuelFrac = 0, pulse = false) {
+  const S = SHIP_STYLES[style];
+  g.save(); g.translate(x, yBot);
+  const bodyCol = pulse ? "#fff7a8" : S.body;
+  if (partIdx === 0) {
+    // Bottom engine & fins
+    g.fillStyle = S.wing;
+    g.beginPath(); g.moveTo(-12, -2); g.lineTo(-19, 0); g.lineTo(-12, -16); g.fill();
+    g.beginPath(); g.moveTo(12, -2); g.lineTo(19, 0); g.lineTo(12, -16); g.fill();
+    g.fillStyle = "#556"; g.fillRect(-8, -3, 16, 3);
+    g.fillStyle = bodyCol; g.fillRect(-12, -PART_H, 24, PART_H - 3);
+    g.fillStyle = S.trim; g.fillRect(-12, -8, 24, 4);
+  } else if (partIdx === 1) {
+    // Middle hull + porthole
+    g.fillStyle = bodyCol; g.fillRect(-11, -PART_H, 22, PART_H);
+    g.fillStyle = S.trim; g.fillRect(-11, -PART_H, 22, 4);
+    g.fillStyle = "#223"; g.beginPath(); g.arc(0, -12, 6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = S.window; g.beginPath(); g.arc(0, -12, 4.2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#fff"; g.fillRect(-2, -14, 2, 2);
+  } else {
+    // Top nose cone
+    g.fillStyle = bodyCol;
+    g.beginPath(); g.moveTo(-11, 0); g.lineTo(-9, -12); g.lineTo(0, -PART_H - 2); g.lineTo(9, -12); g.lineTo(11, 0); g.closePath(); g.fill();
+    g.fillStyle = S.trim;
+    g.beginPath(); g.moveTo(-6, -15); g.lineTo(0, -PART_H - 2); g.lineTo(6, -15); g.closePath(); g.fill();
+  }
+  // Fuel glow overlay clipped to this part
+  if (fuelFrac > 0) {
+    const hFill = Math.min(1, fuelFrac) * PART_H;
+    g.fillStyle = pulse ? "rgba(93,255,143,0.48)" : "rgba(255,110,210,0.46)";
+    g.fillRect(-10, -hFill, 20, hFill);
+  }
+  // specular highlight stripe (only on cylindrical hull/engine sections)
+  if (partIdx !== 2) {
+    g.fillStyle = "rgba(255,255,255,0.28)";
+    g.fillRect(-8, -PART_H + 4, 3, PART_H - 8);
+  }
+  g.restore();
+}
+
+function drawFuelPod(g, f, t) {
+  g.save(); g.translate(f.x, f.y);
+  if (f.state === "fall") {
+    // tiny parachute canopy
+    g.strokeStyle = "rgba(255,255,255,0.55)"; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(-8, -22); g.lineTo(-4, -14); g.moveTo(8, -22); g.lineTo(4, -14); g.stroke();
+    g.fillStyle = "#ffcc33";
+    g.beginPath(); g.arc(0, -21, 9, Math.PI, 0); g.fill();
+  }
+  const glow = 0.7 + 0.3 * Math.sin(t * 8);
+  g.fillStyle = `rgba(255,110,210,${0.25 * glow})`; g.beginPath(); g.arc(0, -8, 12, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#ff4dc4"; g.fillRect(-7, -14, 14, 14);
+  g.fillStyle = "#ffd43b"; g.fillRect(-7, -14, 14, 3); g.fillRect(-7, -3, 14, 3);
+  g.fillStyle = "#fff"; g.font = "7px PS2P, monospace"; g.textAlign = "center"; g.fillText("F", 0, -5);
+  g.restore();
+}
+
+function drawTreasure(g, tr, t) {
+  if (tr.ttl < 2.5 && Math.floor(t * 10) % 2 === 0) return;
+  g.save(); g.translate(tr.x, tr.y - 8 + Math.sin(t * 5) * 2);
+  g.fillStyle = tr.col;
+  if (tr.kind === "gem") {
+    g.beginPath(); g.moveTo(0, -8); g.lineTo(8, 0); g.lineTo(0, 8); g.lineTo(-8, 0); g.closePath(); g.fill();
+    g.fillStyle = tr.col2; g.beginPath(); g.moveTo(0, -5); g.lineTo(4, 0); g.lineTo(0, 2); g.lineTo(-4, 0); g.closePath(); g.fill();
+  } else if (tr.kind === "gold") {
+    g.beginPath(); g.moveTo(-9, 6); g.lineTo(-6, -5); g.lineTo(6, -5); g.lineTo(9, 6); g.closePath(); g.fill();
+    g.fillStyle = tr.col2; g.fillRect(-5, -3, 10, 3);
+  } else if (tr.kind === "orb") {
+    g.beginPath(); g.arc(0, 0, 7, 0, Math.PI * 2); g.fill();
+    g.fillStyle = tr.col2; g.beginPath(); g.arc(-2, -2, 2.5, 0, Math.PI * 2); g.fill();
+  } else if (tr.kind === "star") {
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 3.5 : 8.5; i ? g.lineTo(Math.cos(a) * r, Math.sin(a) * r) : g.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    g.closePath(); g.fill();
+  } else {
+    g.fillRect(-8, 1, 16, 5);
+    g.beginPath(); g.moveTo(-8, 1); g.lineTo(-8, -6); g.lineTo(-3, -1); g.lineTo(0, -7); g.lineTo(3, -1); g.lineTo(8, -6); g.lineTo(8, 1); g.fill();
+    g.fillStyle = tr.col2; g.fillRect(-2, 2, 4, 3);
+  }
+  g.restore();
+}
+
+function drawEnemy(g, e, t) {
+  g.save(); g.translate(e.x, e.y);
+  const pulse = Math.sin(t * 10 + e.t);
+  if (e.kind === "meteor") {
+    g.fillStyle = e.col; g.beginPath(); g.arc(0, 0, 8, 0, Math.PI * 2); g.fill();
+    g.fillStyle = e.col2; g.beginPath(); g.arc(Math.sign(e.vx) * 2, 1, 4.5, 0, Math.PI * 2); g.fill();
+  } else if (e.kind === "fuzzy") {
+    g.fillStyle = e.col; g.beginPath(); g.arc(0, 0, 7 + pulse, 0, Math.PI * 2); g.fill();
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + t * 4; g.fillStyle = e.col2; g.fillRect(Math.cos(a) * 8 - 1.5, Math.sin(a) * 8 - 1.5, 3, 3); }
+    g.fillStyle = "#111"; g.fillRect(-3, -2, 2, 2); g.fillRect(1, -2, 2, 2);
+  } else if (e.kind === "orb") {
+    g.strokeStyle = e.col; g.lineWidth = 2.2; g.beginPath(); g.arc(0, 0, 8, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = "rgba(77,210,255,0.28)"; g.fill();
+    g.fillStyle = e.col2; g.beginPath(); g.arc(-3, -3, 2.2, 0, Math.PI * 2); g.fill();
+  } else if (e.kind === "saucer") {
+    g.fillStyle = e.col; g.beginPath(); g.ellipse(0, 1, 11, 4.5, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(0, -2, 5, Math.PI, 0); g.fill();
+    g.fillStyle = e.col2; for (let k = -6; k <= 6; k += 6) g.fillRect(k - 1, 0, 2, 2);
+  } else if (e.kind === "squid") {
+    g.fillStyle = e.col; g.beginPath(); g.arc(0, -2, 7.5, Math.PI, 0); g.lineTo(7.5, 3); g.lineTo(-7.5, 3); g.closePath(); g.fill();
+    g.fillStyle = e.col2; g.fillRect(-4, -3, 2.5, 2.5); g.fillRect(1.5, -3, 2.5, 2.5);
+    g.strokeStyle = e.col; g.lineWidth = 2;
+    for (let k = -5; k <= 5; k += 5) { g.beginPath(); g.moveTo(k, 3); g.lineTo(k + Math.sin(t * 9 + k) * 3, 9); g.stroke(); }
+  } else if (e.kind === "comet") {
+    g.rotate(t * 7);
+    g.fillStyle = e.col; g.fillRect(-8, -2.5, 16, 5); g.fillRect(-2.5, -8, 5, 16);
+    g.fillStyle = e.col2; g.fillRect(-3, -3, 6, 6);
+  } else if (e.kind === "mine") {
+    g.rotate(t * 4);
+    g.fillStyle = e.col; g.beginPath(); g.moveTo(0, -9); g.lineTo(9, 0); g.lineTo(0, 9); g.lineTo(-9, 0); g.closePath(); g.fill();
+    g.fillStyle = e.col2; g.beginPath(); g.arc(0, 0, 3.2, 0, Math.PI * 2); g.fill();
+  } else {
+    g.scale(e.vx < 0 ? -1 : 1, 1);
+    g.fillStyle = "#e8f4ffaa"; g.beginPath(); g.ellipse(-1, -6, 6, 3, -0.4 + pulse * 0.4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = e.col; g.beginPath(); g.ellipse(0, 0, 9, 5, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "#111"; g.fillRect(-3, -4, 2.5, 8); g.fillRect(2, -4, 2.5, 8);
+    g.fillStyle = e.col2; g.fillRect(6, -2, 2.5, 2.5);
+  }
+  g.restore();
+}
+
+function draw(t) {
+  const g = ctx;
+  g.setTransform(scale * DPR, 0, 0, scale * DPR, 0, 0);
+  const pl = PLANETS[(stage - 1) % PLANETS.length];
+
+  // sky gradient
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, pl.sky1); sky.addColorStop(1, pl.sky2);
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+
+  // twinkling stars
+  for (const s of stars) {
+    const a = 0.45 + 0.55 * Math.sin(t * 2.5 + s.p);
+    g.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
+    g.fillRect(s.x, s.y, s.s, s.s);
+  }
+
+  // alien horizon hills
+  g.fillStyle = pl.hill;
+  g.beginPath(); g.moveTo(0, GROUND_Y);
+  for (let x = 0; x <= W; x += 24) g.lineTo(x, GROUND_Y - 14 - Math.sin(x * 0.032 + stage) * 11 - Math.cos(x * 0.075) * 6);
+  g.lineTo(W, GROUND_Y); g.closePath(); g.fill();
+
+  // ground & launch pad
+  g.fillStyle = pl.gndDark; g.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+  g.fillStyle = pl.gnd; g.fillRect(0, GROUND_Y, W, 5);
+  for (let x = 8; x < W; x += 28) { g.fillStyle = "rgba(0,0,0,0.22)"; g.fillRect(x, GROUND_Y + 9, 14, 4); }
+  // metallic launch pad markings
+  g.fillStyle = "#556477"; g.fillRect(RX - 24, GROUND_Y - 2, 48, 6);
+  g.fillStyle = "#ffcc33"; g.fillRect(RX - 22, GROUND_Y - 2, 8, 3); g.fillRect(RX + 14, GROUND_Y - 2, 8, 3);
+
+  // floating alien ledges
+  for (const L of LEDGES) {
+    g.fillStyle = pl.platDark; g.beginPath(); g.roundRect(L.x, L.y, L.w, L.h, 4); g.fill();
+    g.fillStyle = pl.plat; g.beginPath(); g.roundRect(L.x, L.y, L.w, 5, [4, 4, 0, 0]); g.fill();
+    g.fillStyle = "rgba(255,255,255,0.35)"; g.fillRect(L.x + 6, L.y + 1, L.w - 12, 1.5);
+  }
+
+  // assembled rocket sections
+  const fullFuel = rocket.built === 3 && rocket.fuel >= FUEL_NEED;
+  const flash = fullFuel && Math.floor(t * 8) % 2 === 0;
+  for (let k = 0; k < rocket.built; k++) {
+    // 6 fuel pods spread across 3 sections (2 pods per section)
+    const secFuel = Math.max(0, Math.min(1, (rocket.fuel - k * 2) / 2));
+    drawRocketPart(g, rocket.x, rocket.y - k * PART_H, k, rocket.style, secFuel, flash);
+  }
+  if (fullFuel && state === "play") {
+    const by = rocket.y - 3 * PART_H - 16 + Math.sin(t * 7) * 3;
+    g.fillStyle = "#ffcc33"; g.font = "8px PS2P, monospace"; g.textAlign = "center";
+    g.fillText("BOARD!", rocket.x, by);
+  }
+
+  // loose / carried / dropping rocket parts
+  for (const pt of parts) {
+    if (pt.state === "done") continue;
+    drawRocketPart(g, pt.x, pt.y, pt.idx, rocket.style, 0, false);
+    if (pt.state === "rest" && pt.idx === rocket.built && state === "play") {
+      g.fillStyle = "#5dff8f"; g.font = "9px PS2P, monospace"; g.textAlign = "center";
+      g.fillText("▼", pt.x, pt.y - PART_H - 6 + Math.sin(t * 7) * 3);
+    }
+  }
+
+  // fuel pod & bonus treasure
+  if (fuelPod) drawFuelPod(g, fuelPod, t);
+  if (treasure) drawTreasure(g, treasure, t);
+
+  // drop guide arrow above launch pad when carrying part or fuel
+  if (player && player.carry && state === "play") {
+    const ay = GROUND_Y - rocket.built * PART_H - 20 + Math.sin(t * 8) * 3;
+    g.fillStyle = "#ffcc33"; g.font = "10px PS2P, monospace"; g.textAlign = "center";
+    g.fillText("▼", RX, ay);
+  }
+
+  // streaked Spectrum-style plasma lasers
+  const LCOLS = ["#4dd2ff", "#ffee4d", "#ff6ed2", "#ffffff"];
+  for (const L of lasers) {
+    for (let seg = 0; seg < 4; seg++) {
+      const sx = wrapX(L.x - L.dir * seg * 10);
+      g.fillStyle = LCOLS[(L.colIdx + seg + Math.floor(t * 30)) % 4];
+      g.fillRect(sx - 4, L.y - 1.5, 8, 3);
+    }
+  }
+
+  // enemies
+  for (const e of enemies) drawEnemy(g, e, t);
+
+  // player (drawn wrapped near edges)
+  if (player && state !== "title" && state !== "dying" && !rocket.boarded) {
+    const blinkOff = player.inv > 0 && Math.floor(t * 16) % 2 === 0;
+    if (!blinkOff) {
+      drawAstronaut(g, player.x, player.y, player.face, player.jetting, player.anim);
+      if (player.x < 16) drawAstronaut(g, player.x + W, player.y, player.face, player.jetting, player.anim);
+      else if (player.x > W - 16) drawAstronaut(g, player.x - W, player.y, player.face, player.jetting, player.anim);
+    }
+  }
+
+  // sparks & popups
+  for (const s of sparks) {
+    g.fillStyle = s.col; g.globalAlpha = Math.max(0, 1 - s.t / s.life);
+    g.fillRect(s.x - s.sz / 2, s.y - s.sz / 2, s.sz, s.sz);
+  }
+  g.globalAlpha = 1;
+  g.font = "8px PS2P, monospace"; g.textAlign = "center";
+  for (const p of popups) {
+    g.fillStyle = p.col; g.globalAlpha = Math.max(0, 1 - p.t / 0.9);
+    g.fillText(p.text, p.x, p.y - p.t * 22);
+  }
+  g.globalAlpha = 1;
+}
+
+/* ================= HUD ================= */
+const pad6 = n => String(n).padStart(6, "0");
+let lastLives = -1;
+function updateHud() {
+  $("score").textContent = pad6(score);
+  $("hiscore").textContent = pad6(Math.max(hiscore, score));
+  $("stageLbl").textContent = stage;
+  if (rocket && rocket.built < 3) {
+    $("goalLbl").textContent = "PARTS";
+    $("goalVal").textContent = `${rocket.built}/3`;
+  } else {
+    $("goalLbl").textContent = "FUEL";
+    $("goalVal").textContent = rocket ? `${rocket.fuel}/${FUEL_NEED}` : `0/${FUEL_NEED}`;
+  }
+  const shown = Math.max(0, lives - 1);
+  if (shown !== lastLives) {
+    lastLives = shown;
+    const box = $("lives"); box.innerHTML = "";
+    for (let i = 0; i < Math.min(shown, 5); i++) {
+      const c = document.createElement("canvas"); c.width = 36; c.height = 44; box.appendChild(c);
+      drawAstronaut(c.getContext("2d"), 18, 40, 1, false, 0, 1.35);
+    }
+  }
+}
+
+/* ================= input (keyboard + multi-touch pad) ================= */
+const KEYS = {
+  ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up",
+  a: "left", d: "right", w: "up", A: "left", D: "right", W: "up",
+  " ": "fire", z: "fire", Z: "fire", x: "fire", X: "fire", j: "fire", J: "fire", k: "fire", K: "fire",
+};
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if ($("arcade").classList.contains("show")) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("arcadeActions").querySelector(".primary")?.click(); }
+    return;
+  }
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") { togglePause(); return; }
+  const k = KEYS[e.key];
+  if (k) { e.preventDefault(); input[k] = true; }
+});
+addEventListener("keyup", e => {
+  const k = KEYS[e.key];
+  if (k) input[k] = false;
+});
+addEventListener("blur", () => { input.left = input.right = input.up = input.fire = false; });
+
+// Multi-touch buttons (supports holding JET + FIRE + LEFT/RIGHT simultaneously)
+const ptrMap = new Map();
+function syncPad() {
+  const held = { left: false, right: false, up: false, fire: false };
+  for (const k of ptrMap.values()) held[k] = true;
+  Object.assign(input, held);
+  document.querySelectorAll(".pbtn").forEach(b => b.classList.toggle("on", !!held[b.dataset.k]));
+}
+document.querySelectorAll(".pbtn").forEach(btn => {
+  btn.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    btn.setPointerCapture?.(e.pointerId);
+    ptrMap.set(e.pointerId, btn.dataset.k);
+    syncPad();
+  });
+  const up = e => { if (ptrMap.delete(e.pointerId)) syncPad(); };
+  btn.addEventListener("pointerup", up);
+  btn.addEventListener("pointercancel", up);
+});
+
+let prevState = null;
+function togglePause() {
+  if (state === "paused") { state = prevState; setBanner(""); $("arcade").classList.remove("show"); return; }
+  if (state === "play" || state === "ready" || state === "landing") { prevState = state; setState("paused"); showPauseMenu(); }
+}
+$("pauseBtn").onclick = togglePause;
+
+/* ================= arcade screens ================= */
+let board = null;
+
+function showPauseMenu() {
+  showPause(GAME_ID, togglePause);
+}
+async function gameOver() {
+  board = await fetchBoard(GAME_ID);
+  if (qualifies(board, score)) {
+    const id = await enterName(score);
+    returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`, id);
+  } else {
+    returnToMenu(GAME_ID, `FINAL SCORE: <b>${pad6(score)}</b>`);
+  }
+}
+function enterName(score) {
+  return submitScore(GAME_ID, score);
+}
+
+/* ================= main loop ================= */
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  music.play(state === "title" ? "attract" : (state === "play" || state === "ready" || state === "landing" || state === "launch") ? "starjet" : null);
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  try {
+    if (state !== "title" && state !== "paused" && state !== "over") update(dt);
+    draw(now / 1000);
+  } catch (err) { console.error("frame error", err); }
+}
+
+setupStage();
+state = "title";
+resize();
+document.fonts?.ready.then(resize);
+requestAnimationFrame(frame);
+
+if (location.hash === "#play") {
+  window.history.replaceState(null, "", location.pathname);
+  board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score;
+  newGame();
+}
+
+guardBack(() => state === "play" || state === "ready" || state === "landing", () => { if (state !== "paused") togglePause(); });
+
+// Test hooks
+window.__sj = {
+  get state() { return state; }, get stage() { return stage; }, get score() { return score; },
+  get lives() { return lives; }, get player() { return player; }, get rocket() { return rocket; },
+  get parts() { return parts; }, get fuelPod() { return fuelPod; }, get treasure() { return treasure; },
+  get enemies() { return enemies; }, get lasers() { return lasers; }, get input() { return input; },
+  step: dt => update(dt), spawnEnemy, spawnTreasure, spawnFuelPod, killPlayer,
+};
+</script>
+</body>
+</html>

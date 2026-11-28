@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#05060a">
+<title>SOCK HUNT</title>
+<script>if (location.hash !== "#play") location.replace("/?game=sockhunt");</script>
+<style>
+
+  @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; color: #fff; font-family: "PS2P", monospace; }
+  body { touch-action: none; user-select: none; -webkit-user-select: none; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; font-size: clamp(9px, 2.6vw, 14px); gap: 8px; z-index: 3; }
+  #hud .lbl { color: #ff5a5a; } #hud .hud-hi .lbl { color: #4dd2ff; }
+  #hud .val { color: #fff; }
+  #lives { display: flex; gap: 4px; align-items: center; min-width: 60px; }
+  #lives canvas { width: 20px; height: 20px; }
+  #pauseBtn { font-family: inherit; font-size: 1em; background: #111; color: #ffcc33; border: 2px solid #ffcc33; width: 40px; height: 36px; cursor: pointer; }
+  #game { position: fixed; left: 0; top: 0; display: block; }
+  #banner { position: fixed; left: 0; right: 0; text-align: center; z-index: 4; pointer-events: none; font-size: clamp(14px, 4.5vw, 24px);
+    color: #ffcc33; text-shadow: 3px 3px 0 #c0392b; }
+  #banner.pop { animation: bpop .5s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes bpop { from { transform: scale(.3); opacity: 0; } }
+  #hint { position: fixed; bottom: 10px; left: 0; right: 0; text-align: center; font-size: clamp(8px, 2.2vw, 11px); color: #777; z-index: 3; pointer-events: none; }
+
+  .arcade { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.82); padding: 12px; }
+  .arcade.show { display: flex; }
+  .crt { font-family: "PS2P", monospace; color: #fff; text-align: center; width: min(580px, 100%); max-height: 100%; overflow: auto;
+    padding: 16px 12px; border: 4px solid #e0892b; border-radius: 14px; background: #05060a; position: relative;
+    box-shadow: 0 0 30px rgba(224,137,43,.45), inset 0 0 60px rgba(0,0,0,.9); font-size: clamp(9px, 2.7vw, 14px); line-height: 1.9; touch-action: pan-y; }
+  .crt::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 10px;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+  .logo { font-size: clamp(17px, 6vw, 30px); color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 14px rgba(255,200,50,.6); margin: 4px 0 4px; letter-spacing: 2px; font-weight: normal; }
+  .tag { color: #5dff8f; margin-bottom: 8px; }
+  .crt h2 { font-size: 1.1em; color: #3cf; margin: 10px 0 6px; font-weight: normal; }
+  table.hs { margin: 0 auto; border-collapse: collapse; }
+  table.hs td { padding: 1px 8px; white-space: pre; }
+  table.hs td.r { text-align: right; }
+  .c0 { color: #ff5a5a } .c1 { color: #ffa64d } .c2 { color: #ffee4d } .c3 { color: #5dff8f } .c4 { color: #4dd2ff } .c5 { color: #c77dff }
+  .hi, .blink { animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .amsg { min-height: 1em; margin: 4px 0; }
+  .amsg b { color: #ffcc33; font-weight: normal; }
+  .foot { color: #888; margin-top: 8px; font-size: .85em; }
+  .abtn { font-family: inherit; font-size: 1em; background: #111; color: #fff; border: 3px solid #fff; padding: 10px 12px; margin: 6px 3px; cursor: pointer; }
+  .abtn.primary { border-color: #ffcc33; color: #ffcc33; }
+  .abtn.start { display: block; margin: 8px auto 4px; font-size: 1.5em; padding: 14px 34px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 22px #ffcc33; } }
+  .entry .yellow { color: #ffcc33; }
+  .entry input { font-family: inherit; font-size: 17px; width: 12ch; text-align: center; background: #000; color: #ffcc33;
+    border: none; border-bottom: 3px solid #ffcc33; outline: none; padding: 6px; margin: 6px 0; text-transform: uppercase; }
+  .howto { color: #aaa; font-size: .85em; margin: 6px 0; }
+
+  #hud .bonus .lbl { color: #ffcc33; }
+  #pad { position: fixed; left: 0; right: 0; bottom: 0; display: none; justify-content: space-between; align-items: flex-end;
+    padding: 10px 14px max(14px, env(safe-area-inset-bottom)); z-index: 5; pointer-events: none; }
+  body.touch #pad { display: flex; }
+  body.touch #hint { display: none; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(2, 58px); gap: 6px; pointer-events: auto; }
+  .pbtn { font-family: "PS2P", monospace; font-size: 20px; color: #fff; background: rgba(255,255,255,.08); border: 3px solid rgba(255,255,255,.35);
+    border-radius: 14px; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; }
+  .pbtn.on { background: rgba(255,204,51,.35); border-color: #ffcc33; }
+  .pbtn.up { grid-column: 2; grid-row: 1; } .pbtn.left { grid-column: 1; grid-row: 2; }
+  .pbtn.down { grid-column: 2; grid-row: 2; } .pbtn.right { grid-column: 3; grid-row: 2; }
+  .pbtn.jump { width: 92px; height: 92px; border-radius: 50%; font-size: 13px; pointer-events: auto; border-color: #ffcc33; color: #ffcc33; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #pad { padding: 6px 10px; }
+    .dpad { grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(2, 50px); }
+    .pbtn.jump { width: 80px; height: 80px; }
+  }
+</style>
+<link rel="manifest" href="/sock/app.webmanifest">
+<link rel="apple-touch-icon" href="/sock/app-192.png">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<div id="hud">
+  <div><span class="lbl">SCORE</span><br><span class="val" id="score">000000</span></div>
+  <div class="hud-hi"><span class="lbl">HIGH</span><br><span class="val" id="hiscore">000000</span></div>
+  <div><span class="lbl">SOCKS</span><br><span class="val" id="level">0/0</span></div>
+  <div class="bonus"><span class="lbl">TIME</span><br><span class="val" id="bonus">11:00PM</span></div>
+  <div id="lives"></div>
+  <button id="pauseBtn" aria-label="Pause">II</button>
+</div>
+<canvas id="game"></canvas>
+<div id="banner"></div>
+<div id="hint">ARROWS / WASD TO MOVE &amp; CLIMB &middot; SPACE TO JUMP</div>
+<div id="pad">
+  <div class="dpad">
+    <div class="pbtn up" data-k="up">&#9650;</div>
+    <div class="pbtn left" data-k="left">&#9664;</div>
+    <div class="pbtn down" data-k="down">&#9660;</div>
+    <div class="pbtn right" data-k="right">&#9654;</div>
+  </div>
+  <div class="pbtn jump" data-k="jump">JUMP</div>
+</div>
+
+<div class="arcade" id="arcade">
+  <div class="crt" id="crt">
+    <h1 class="logo" id="logo">SOCK HUNT</h1>
+    <div class="amsg" id="arcadeMsg"></div>
+    <div class="entry" id="entry" hidden>
+      <div class="blink yellow">NEW HIGH SCORE!</div>
+      <div id="entryInfo"></div>
+      <div>ENTER YOUR NAME</div>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><br>
+      <button class="abtn primary" id="entrySave">SAVE</button><button class="abtn" id="entrySkip">SKIP</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+
+<script type="module">
+import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { music } from "../music.js";
+const $ = id => document.getElementById(id);
+const GAME_ID = "sockhunt";
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+if (TOUCH) document.body.classList.add("touch");
+
+/* ================= the house =================
+   12 rooms on a 4 x 3 map, each 32 x 16 tiles. Rooms are built from features:
+   p: platforms [row, c1, c2, kind]  kind: "=" plank, "<" ">" conveyor, "~" crumbling
+   up: ladder up through the ceiling [col, bottomRow]   down: ladder hole in the floor [col]
+   x: hazards [row, c1, c2]   s: socks [col, row]   e: enemies   doors: "L" / "R"            */
+const RW = 32, RH = 16;
+const MAPW = 4, MAPH = 3;
+const ROOMS = {
+  "0,0": { name: "THE DUSTY ATTIC", pal: 0, doors: "R", down: [6],
+    p: [[12,10,16],[9,16,24],[6,22,29],[12,2,4]], x: [[15,18,21]], s: [[27,5],[13,11]],
+    e: [{ t: "bat", ax: "h", y: 7, a: 8, b: 20, v: 3 }] },
+  "1,0": { name: "THE TOY CUPBOARD", pal: 1, doors: "LR", down: [24],
+    p: [[12,4,10],[9,8,16,"~"],[6,14,20]], s: [[17,5],[5,11]],
+    e: [{ t: "mouse", ax: "h", y: 15, a: 7, b: 20, v: 2.5 }, { t: "ball", ax: "v", x: 27, a: 7, b: 15, v: 3 }] },
+  "2,0": { name: "THE NURSERY", pal: 2, doors: "LR",
+    p: [[12,6,12],[9,10,18],[6,16,24,"<"],[12,22,28]], x: [[15,18,19]], s: [[20,5],[26,11]],
+    e: [{ t: "robot", ax: "h", y: 15, a: 21, b: 26, v: 2 }, { t: "spider", ax: "v", x: 8, a: 3, b: 10, v: 2 }] },
+  "3,0": { name: "THE ROOF GARDEN", pal: 3, doors: "L", down: [10],
+    p: [[12,14,20],[9,18,26],[6,24,29],[3,26,29]], x: [[15,22,24]], s: [[28,2],[16,11]],
+    e: [{ t: "bat", ax: "h", y: 5, a: 12, b: 23, v: 3.5 }] },
+  "0,1": { name: "THE LIBRARY", pal: 4, doors: "R", up: [[6, 14]], down: [26],
+    p: [[12,10,20],[9,14,26],[6,4,10],[6,13,18],[3,16,24]], s: [[18,11],[20,2]],
+    e: [{ t: "bat", ax: "h", y: 8, a: 13, b: 27, v: 3 }] },
+  "1,1": { name: "THE LANDING", pal: 5, doors: "LR", up: [[24, 14]], down: [8],
+    p: [[12,4,8],[9,3,10],[12,12,20],[9,16,21],[6,14,22,"<"]], s: [[5,8],[18,5]],
+    e: [{ t: "robot", ax: "h", y: 15, a: 13, b: 23, v: 2.5 }, { t: "bat", ax: "h", y: 4, a: 3, b: 12, v: 2.5 }] },
+  "2,1": { name: "THE BEDROOM", pal: 6, doors: "LR", down: [20],
+    p: [[12,4,11],[9,6,14],[6,2,7],[12,23,28,"~"],[9,22,27]], s: [[3,5],[25,8]],
+    e: [{ t: "ball", ax: "v", x: 17, a: 5, b: 15, v: 3.2 }] },
+  "3,1": { name: "THE BATHROOM", pal: 7, doors: "L", up: [[10, 14]], down: [16],
+    p: [[12,18,26],[9,22,29],[9,14,19],[6,12,20],[12,4,8]], x: [[15,24,28]], s: [[27,8],[14,5]],
+    e: [{ t: "duck", ax: "h", y: 12, a: 18, b: 26, v: 2 }] },
+  "0,2": { name: "THE CELLAR", pal: 8, doors: "R", up: [[26, 14]],
+    p: [[12,4,12],[9,2,8],[6,8,16,"~"],[12,16,22]], x: [[15,18,19]], s: [[3,8],[12,5]],
+    e: [{ t: "spider", ax: "v", x: 14, a: 2, b: 11, v: 2.2 }, { t: "mouse", ax: "h", y: 15, a: 3, b: 12, v: 3 }] },
+  "1,2": { name: "THE KITCHEN", pal: 9, doors: "LR", up: [[8, 14]],
+    p: [[12,12,18,">"],[9,17,27],[6,14,22],[12,24,29]], x: [[15,14,16]], s: [[25,8],[16,5]],
+    e: [{ t: "mouse", ax: "h", y: 9, a: 18, b: 27, v: 2.5 }] },
+  "2,2": { name: "THE GRAND HALL", pal: 10, doors: "LR", up: [[20, 14]],
+    p: [[12,3,10],[9,6,14],[12,23,28],[8,17,23]], x: [[15,14,15]], s: [[8,8],[26,11],[21,7]],
+    e: [{ t: "ball", ax: "h", y: 15, a: 17, b: 26, v: 3 }] },
+  "3,2": { name: "THE LAUNDRY", pal: 11, doors: "L", up: [[16, 14]],
+    p: [[12,4,10,">"],[9,8,13],[12,20,28],[9,23,29],[6,18,26]], x: [[15,22,23]], s: [[11,8],[27,8]],
+    e: [{ t: "ball", ax: "v", x: 14, a: 6, b: 15, v: 2.6 }] },
+};
+const START = { room: "2,2", x: 4.5, y: 15 };
+const PALETTES = [
+  ["#5b3a8c", "#b07de0"], ["#8c3a3a", "#e07d7d"], ["#3a6b8c", "#7dc4e0"], ["#2f7a3a", "#7de08c"],
+  ["#7a5a2f", "#e0b07d"], ["#4a4a7a", "#9d9de0"], ["#7a2f5f", "#e07dbd"], ["#2f7a7a", "#7de0e0"],
+  ["#4a3a2f", "#a08060"], ["#7a6a2f", "#e0d07d"], ["#6b2f2f", "#e09a7d"], ["#2f5f7a", "#7db0e0"],
+];
+
+function buildRoom(key) {
+  const R = ROOMS[key], [rx, ry] = key.split(",").map(Number);
+  const g = Array.from({ length: RH }, () => new Array(RW).fill(" "));
+  for (let c = 0; c < RW; c++) { g[0][c] = "W"; g[RH - 1][c] = "W"; }
+  for (let r = 0; r < RH; r++) { g[r][0] = "W"; g[r][RW - 1] = "W"; }
+  for (const d of R.doors) { const c = d === "L" ? 0 : RW - 1; for (let r = 12; r <= 14; r++) g[r][c] = " "; }
+  for (const [r, a, b, k] of R.p) for (let c = a; c <= b; c++) g[r][c] = k || "=";
+  for (const [r, a, b] of R.x || []) for (let c = a; c <= b; c++) g[r][c] = "X";
+  for (const [c, bot] of R.up || []) for (let r = 0; r <= bot; r++) g[r][c] = g[r][c] === "=" ? "#" : "H";
+  for (const c of R.down || []) g[RH - 1][c] = "#";
+  return { key, rx, ry, name: R.name, pal: PALETTES[R.pal], grid: g, enemies: R.e || [] };
+}
+const HOUSE = {};
+for (const k of Object.keys(ROOMS)) HOUSE[k] = buildRoom(k);
+const ALL_SOCKS = [];
+for (const [k, R] of Object.entries(ROOMS)) for (const [c, r] of R.s) ALL_SOCKS.push({ room: k, c, r, id: `${k}:${c},${r}` });
+const TOTAL = ALL_SOCKS.length;
+
+/* ================= room geometry ================= */
+let room;            // current room
+let crumble = {};    // "c,r" -> seconds stood on (resets each visit)
+let segs = [];
+const cell = (c, r) => (r < 0 || r >= RH || c < 0 || c >= RW) ? " " : room.grid[r][c];
+const SOLID = "W", ONEWAY = "=#<>~";
+const standable = (c, r) => (SOLID + ONEWAY).includes(cell(c, r));
+const climbable = (c, r) => "H#".includes(cell(c, r));
+function computeSegs() {
+  segs = Array.from({ length: RW }, () => []);
+  for (let c = 0; c < RW; c++) {
+    let r = 0;
+    while (r < RH) {
+      if (climbable(c, r)) { const a = r; while (r < RH && climbable(c, r)) r++; segs[c].push({ top: a, bot: r, col: c }); }
+      else r++;
+    }
+  }
+}
+const EPS = 0.02, PW = 0.34, PH = 1.8;   // half width, height of the player
+function ladderAt(x, y, dir) {
+  const c = Math.floor(x);
+  if (c < 0 || c >= RW || Math.abs(x - (c + 0.5)) > 0.45) return null;
+  return segs[c].find(s => dir < 0 ? (y > s.top + EPS && y <= s.bot + EPS) : (y >= s.top - EPS && y < s.bot - EPS)) || null;
+}
+function floorAt(x, r) { return standable(Math.floor(x - PW + 0.05), r) || standable(Math.floor(x + PW - 0.05), r); }
+function wallHit(x, y) {   // does a body at (x, y-feet) overlap a solid wall?
+  const c0 = Math.floor(x - PW), c1 = Math.floor(x + PW - 1e-6);
+  const r0 = Math.floor(y - PH + 0.05), r1 = Math.floor(y - 0.05);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (cell(c, r) === SOLID) return true;
+  return false;
+}
+function hazardHit(x, y) {
+  const c0 = Math.floor(x - PW + 0.15), c1 = Math.floor(x + PW - 0.15);
+  const r0 = Math.floor(y - PH + 0.3), r1 = Math.floor(y + 0.05);
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (cell(c, r) === "X") return true;
+  return false;
+}
+
+/* ================= canvas ================= */
+const cv = $("game"), ctx = cv.getContext("2d");
+let T = 20, DPR = 1, bgLayer = null;
+const VIEW_ROWS = RH + 1.4;     // room + name bar
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  const top = $("hud").getBoundingClientRect().bottom + 4;
+  let bottom = innerHeight - 26, left = 4, right = innerWidth - 4;
+  if (TOUCH) {
+    if (innerWidth > innerHeight) { left = 200; right = innerWidth - 110; bottom = innerHeight - 6; }
+    else bottom = innerHeight - 160;
+  }
+  T = Math.max(6, Math.floor(Math.min((right - left) / RW, (bottom - top) / VIEW_ROWS)));
+  const w = T * RW, h = Math.round(T * VIEW_ROWS);
+  const ox = Math.floor(left + (right - left - w) / 2), oy = Math.floor(top + (bottom - top - h) / 2);
+  Object.assign(cv.style, { left: ox + "px", top: oy + "px", width: w + "px", height: h + "px" });
+  cv.width = w * DPR; cv.height = h * DPR;
+  $("banner").style.top = (oy + h * 0.4) + "px";
+  buildBg();
+}
+addEventListener("resize", resize);
+
+function buildBg() {
+  if (!room) return;
+  bgLayer = document.createElement("canvas"); bgLayer.width = cv.width; bgLayer.height = cv.height;
+  const g = bgLayer.getContext("2d"); g.scale(DPR, DPR);
+  const [dark, light] = room.pal;
+  g.fillStyle = "#07070d"; g.fillRect(0, 0, RW * T, VIEW_ROWS * T);
+  // faint wallpaper
+  g.fillStyle = dark + "22";
+  for (let r = 1; r < RH - 1; r++) for (let c = 1; c < RW - 1; c++) if ((r + c) % 4 === 0) g.fillRect(c * T + T * 0.4, r * T + T * 0.4, T * 0.2, T * 0.2);
+  // window with the moon in every room
+  g.fillStyle = "#0d1630"; g.fillRect(RW / 2 * T - T * 2, T * 1.5, T * 4, T * 3);
+  g.fillStyle = "#f3efc0"; g.beginPath(); g.arc(RW / 2 * T + T * 0.8, T * 2.4, T * 0.6, 0, 7); g.fill();
+  g.strokeStyle = dark; g.lineWidth = T * 0.2; g.strokeRect(RW / 2 * T - T * 2, T * 1.5, T * 4, T * 3);
+  g.beginPath(); g.moveTo(RW / 2 * T, T * 1.5); g.lineTo(RW / 2 * T, T * 4.5); g.moveTo(RW / 2 * T - T * 2, T * 3); g.lineTo(RW / 2 * T + T * 2, T * 3); g.stroke();
+  for (let r = 0; r < RH; r++) for (let c = 0; c < RW; c++) {
+    const ch = room.grid[r][c], x = c * T, y = r * T;
+    if (ch === "W") {
+      g.fillStyle = dark; g.fillRect(x, y, T, T);
+      g.fillStyle = light + "55";
+      const off = (r % 2) * T * 0.5;
+      g.fillRect(x, y + T * 0.45, T, T * 0.08);
+      g.fillRect(x + ((off + T * 0.25) % T), y, T * 0.08, T * 0.45);
+      g.fillRect(x + ((off + T * 0.75) % T), y + T * 0.5, T * 0.08, T * 0.5);
+    }
+    if (ch === "H" || ch === "#") {
+      g.fillStyle = "#c9c9c9";
+      g.fillRect(x + T * 0.15, y, T * 0.12, T); g.fillRect(x + T * 0.73, y, T * 0.12, T);
+      for (const k of [0.2, 0.7]) g.fillRect(x + T * 0.15, y + T * k, T * 0.7, T * 0.1);
+    }
+    if (ch === "=" || ch === "#") {
+      g.fillStyle = light; g.fillRect(x, y, T, T * 0.3);
+      g.fillStyle = dark; g.fillRect(x + T * 0.5, y + T * 0.05, T * 0.06, T * 0.2);
+      if (ch === "#") { g.fillStyle = "#c9c9c9"; g.fillRect(x + T * 0.15, y, T * 0.12, T * 0.3); g.fillRect(x + T * 0.73, y, T * 0.12, T * 0.3); }
+    }
+    if (ch === "X") {
+      g.fillStyle = "#ff3355";
+      for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x + i * T / 3, y + T); g.lineTo(x + (i + 0.5) * T / 3, y + T * 0.25); g.lineTo(x + (i + 1) * T / 3, y + T); g.fill(); }
+    }
+  }
+  // the room name bar (static part)
+  g.fillStyle = "#000"; g.fillRect(0, RH * T, RW * T, (VIEW_ROWS - RH) * T);
+  g.fillStyle = "#ffcc33"; g.font = `${Math.max(8, T * 0.7)}px PS2P, monospace`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(room.name, RW * T / 2, (RH + (VIEW_ROWS - RH) / 2) * T);
+}
+
+/* ================= sound fx ================= */
+let actx = null, muted = localStorage.getItem("sh-muted") === "1";
+function beep(freq, dur = 0.06, type = "square", vol = 0.05, slide = 0) {
+  if (muted) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), gn = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch {}
+}
+const sfx = {
+  jump: () => beep(260, 0.18, "square", 0.04, 520),
+  sock: () => { [988, 1319, 1568].forEach((f, i) => setTimeout(() => beep(f, 0.07, "square", 0.05), i * 55)); },
+  land: () => beep(110, 0.05, "triangle", 0.05),
+  die: () => beep(700, 0.9, "sawtooth", 0.06, -620),
+  door: () => beep(440, 0.05, "triangle", 0.03),
+};
+
+/* ================= state ================= */
+let score = 0, lives = 5, hiscore = 0, found = new Set(), level = 1;
+let player, enemies = [], popups = [];
+let state = "title";   // title | ready | play | dying | won | over | paused
+let stateT = 0, clock = 0, entry = null, invuln = 0, visited = new Set();
+const input = { left: false, right: false, up: false, down: false, jump: false, jumpPressed: false };
+const PHYS = { walk: 6, climb: 5, jumpV: 18.2, grav: 45, maxFall: 20 };
+const NIGHT = 480;   // seconds from 11pm to 7am (one game minute per second)
+
+function enterRoom(key, keepPlayer = true) {
+  room = HOUSE[key]; crumble = {};
+  room.grid = buildRoom(key).grid;                       // crumbled floors grow back
+  computeSegs();
+  enemies = room.enemies.map(e => ({ ...e, x: e.ax === "h" ? e.a + 0.5 : e.x + 0.5, y: e.ax === "v" ? e.a : e.y, dir: 1, anim: Math.random() * 6 }));
+  if (!visited.has(key)) { visited.add(key); if (visited.size > 1) addScore(25); }
+  buildBg();
+  entry = keepPlayer && player && player.mode !== "air" ? { x: player.x, y: player.y, mode: player.mode, seg: player.seg } : null;
+}
+function newPlayer(x, y) { return { x, y, vx: 0, vy: 0, mode: "ground", face: 1, seg: null, anim: 0, fallFrom: y }; }
+function startGame() {
+  score = 0; lives = 5; found = new Set(); clock = 0; visited = new Set();
+  player = newPlayer(START.x, START.y);
+  enterRoom(START.room); entry = { x: START.x, y: START.y, mode: "ground" };
+  setState("ready"); updateHud();
+}
+function setState(s) {
+  state = s; stateT = 0;
+  const b = $("banner");
+  const text = { ready: "FIND EVERY SOCK!", won: "ALL SOCKS FOUND!", over: clock >= NIGHT ? "IT'S MORNING!" : "GAME OVER", paused: "PAUSED" }[s] || "";
+  b.textContent = text; b.classList.remove("pop"); void b.offsetWidth; if (text) b.classList.add("pop");
+  b.style.color = s === "over" ? "#ff5a5a" : "#ffcc33";
+}
+function addScore(n) { score += n; if (score > hiscore) hiscore = score; }
+
+/* ================= player ================= */
+function changeRoom(dx, dy) {
+  const nk = `${room.rx + dx},${room.ry + dy}`;
+  if (!HOUSE[nk]) return false;
+  const P = player;
+  P.x -= dx * RW; P.y -= dy * RH; P.fallFrom -= dy * RH;
+  enterRoom(nk);
+  if (P.mode === "climb") {
+    P.seg = segs[Math.floor(P.x)].find(s => P.y >= s.top - 0.5 && P.y <= s.bot + 0.5) || null;
+    if (!P.seg) P.mode = "air";
+    entry = { x: P.x, y: P.y, mode: P.mode, seg: P.seg };
+  }
+  sfx.door(); invuln = Math.max(invuln, 0.5);   // short grace period in a new room
+  return true;
+}
+function supported(P) { return Math.abs(P.y - Math.round(P.y)) < EPS && floorAt(P.x, Math.round(P.y)); }
+function tileUnder(P) {
+  const r = Math.round(P.y);
+  for (const c of [Math.floor(P.x), Math.floor(P.x - PW + 0.05), Math.floor(P.x + PW - 0.05)]) { const ch = cell(c, r); if (ONEWAY.includes(ch) || ch === SOLID) return { c, r, ch }; }
+  return null;
+}
+function moveX(P, dx) {
+  const nx = P.x + dx;
+  if (!wallHit(nx, P.y)) { P.x = nx; return true; }
+  return false;
+}
+function updatePlayer(dt) {
+  const P = player;
+  const h = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const jump = input.jumpPressed; input.jumpPressed = false;
+
+  if (P.mode === "climb") {
+    const v = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+    P.y += v * PHYS.climb * dt;
+    if (v) P.anim += dt * 8;
+    if (P.y < P.seg.top) { if (P.seg.top === 0 && v < 0 && changeRoom(0, -1)) return; P.y = P.seg.top; }
+    if (P.y > P.seg.bot) { if (P.seg.bot === RH && v > 0 && changeRoom(0, 1)) return; P.y = P.seg.bot; }
+    if (h) {
+      const ry = Math.round(P.y);
+      if (Math.abs(P.y - ry) < 0.3 && (floorAt(P.x + h * 0.7, ry) || floorAt(P.x, ry)) && !wallHit(P.x, ry)) { P.y = ry; P.mode = "ground"; P.face = h; }
+    }
+    return;
+  }
+  if (P.mode === "ground") {
+    if (input.up && !h) { const s = ladderAt(P.x, P.y, -1); if (s) { P.mode = "climb"; P.seg = s; P.x = s.col + 0.5; return; } }
+    if (input.down && !h) { const s = ladderAt(P.x, P.y, 1); if (s) { P.mode = "climb"; P.seg = s; P.x = s.col + 0.5; return; } }
+    let vx = h * PHYS.walk;
+    const under = tileUnder(P);
+    if (under && (under.ch === "<" || under.ch === ">")) vx += (under.ch === "<" ? -1 : 1) * 2.6;   // conveyor belts
+    if (under && under.ch === "~") {                                                               // crumbling floor
+      const k = under.c + "," + under.r; crumble[k] = (crumble[k] || 0) + dt;
+      if (crumble[k] > 0.55) room.grid[under.r][under.c] = " ", buildBg();
+    }
+    if (h) { P.face = h; P.anim += dt * 10; }
+    moveX(P, vx * dt);
+    if (jump) { P.mode = "air"; P.vy = -PHYS.jumpV; P.vx = h * PHYS.walk; P.fallFrom = P.y; sfx.jump(); return; }
+    if (!supported(P)) { P.mode = "air"; P.vy = 0; P.vx = 0; P.fallFrom = P.y; }
+  } else {
+    // airborne: committed jump, but ladders can be grabbed
+    if (input.up || input.down) {
+      const s = ladderAt(P.x, P.y, input.up ? -1 : 1);
+      if (s && P.y > s.top && P.y < s.bot) { P.mode = "climb"; P.seg = s; P.x = s.col + 0.5; P.vy = 0; return; }
+    }
+    const prevY = P.y, vy0 = P.vy;
+    P.vy = Math.min(P.vy + PHYS.grav * dt, PHYS.maxFall);
+    let ny = P.y + (vy0 + P.vy) * 0.5 * dt;
+    if (P.vy < 0 && wallHit(P.x, ny)) { P.vy = 0; ny = Math.ceil(ny - PH) + PH; if (wallHit(P.x, ny)) ny = P.y; }   // bonk on a ceiling
+    P.y = ny;
+    if (!moveX(P, P.vx * dt)) P.vx = 0;
+    if (P.vy > 0) {
+      const topY = vy0 < 0 ? Math.min(prevY, prevY - (vy0 * vy0) / (2 * PHYS.grav)) : prevY;
+      for (let k = Math.ceil(topY - EPS); k <= Math.floor(P.y + EPS); k++) {
+        if (k >= topY - EPS && floorAt(P.x, k)) {
+          P.y = k; P.vy = 0; P.vx = 0; P.mode = "ground"; sfx.land();
+          if (k - P.fallFrom > 7.5) die();          // too far to fall
+          return;
+        }
+      }
+    }
+  }
+  // room exits
+  if (P.x < 0) { if (!changeRoom(-1, 0)) P.x = 0.4; }
+  else if (P.x > RW) { if (!changeRoom(1, 0)) P.x = RW - 0.4; }
+  if (P.y > RH + PH * 0.5) { if (!changeRoom(0, 1)) die(); }
+  if (P.y - PH < -0.6 && P.mode === "air") { if (!changeRoom(0, -1)) { P.y = PH; P.vy = 0; } }
+}
+
+/* ================= enemies ================= */
+const ESIZE = { mouse: [0.8, 0.7], ball: [0.9, 0.9], bat: [1.0, 0.8], spider: [0.9, 0.8], robot: [0.9, 1.5], duck: [0.9, 0.9] };
+function updateEnemy(e, dt) {
+  e.anim += dt * 8;
+  if (e.ax === "h") { e.x += e.dir * e.v * dt; if (e.x > e.b + 0.5) { e.x = e.b + 0.5; e.dir = -1; } if (e.x < e.a + 0.5) { e.x = e.a + 0.5; e.dir = 1; } }
+  else { e.y += e.dir * e.v * dt; if (e.y > e.b) { e.y = e.b; e.dir = -1; } if (e.y < e.a) { e.y = e.a; e.dir = 1; } }
+}
+function touching(e) {
+  const [w, h] = ESIZE[e.t], P = player;
+  return Math.abs(e.x - P.x) < (w / 2 + PW) * 0.85 && e.y - h < P.y - 0.15 && e.y > P.y - PH + 0.2;
+}
+
+/* ================= update ================= */
+function update(dt) {
+  stateT += dt;
+  if (state === "ready") { if (stateT > 1.4) setState("play"); return; }
+  if (state === "dying") { if (stateT > 1.4) afterDeath(); return; }
+  if (state === "won") { if (stateT > 3) finish(); return; }
+  if (state !== "play") return;
+  clock += dt;
+  if (clock >= NIGHT) { clock = NIGHT; lives = 0; die(true); return; }
+  if (invuln > 0) invuln -= dt;
+  updatePlayer(dt);
+  if (state !== "play") return;
+  for (const e of enemies) updateEnemy(e, dt);
+  if (invuln <= 0 && (hazardHit(player.x, player.y) || enemies.some(touching))) { die(); return; }
+  // socks
+  for (const s of ALL_SOCKS) {
+    if (s.room !== room.key || found.has(s.id)) continue;
+    if (Math.abs(player.x - (s.c + 0.5)) < 0.75 && player.y > s.r + 0.1 && player.y - PH < s.r + 1) {
+      found.add(s.id); addScore(100); sfx.sock();
+      popups.push({ x: s.c + 0.5, y: s.r, text: "100", t: 0 });
+      if (found.size === TOTAL) { addScore(Math.round((NIGHT - clock) * 5) + lives * 500); setState("won"); music.enabled && music.jingle("clear"); }
+    }
+  }
+  for (const p of popups) p.t += dt;
+  popups = popups.filter(p => p.t < 1);
+  updateHud();
+}
+function die(timeUp) {
+  if (state !== "play") return;
+  sfx.die(); setState("dying");
+  if (timeUp) { lives = 0; }
+}
+function afterDeath() {
+  lives--; updateHud();
+  if (lives <= 0) { setState("over"); music.jingle("over"); setTimeout(gameOver, 1800); return; }
+  // back to where you came into this room (a safe spot)
+  const e = entry || { x: START.x, y: START.y, mode: "ground" };
+  if (!entry) enterRoom(START.room, false);
+  else enterRoom(room.key, false);
+  entry = e;
+  player = newPlayer(e.x, e.y);
+  if (e.mode === "climb" && e.seg) { player.mode = "climb"; player.seg = segs[e.seg.col].find(s => s.top === e.seg.top) || null; if (!player.seg) player.mode = "ground"; }
+  invuln = 1.5; setState("ready");
+}
+function finish() { state = "over"; gameOver(); }   // run once: leave the "won" state first
+
+/* ================= drawing ================= */
+function drawKid(g, x, y, face, mode, anim, s = T, alpha = 1) {
+  g.save(); g.translate(x, y); g.globalAlpha = alpha;
+  if (mode !== "climb") g.scale(face, 1);
+  const legSwing = mode === "ground" ? Math.sin(anim) * s * 0.18 : mode === "climb" ? Math.sin(anim) * s * 0.12 : s * 0.12;
+  // legs (striped pyjamas)
+  g.fillStyle = "#3b7dd8";
+  g.fillRect(-s * 0.22 + legSwing * 0.5, -s * 0.6, s * 0.18, s * 0.6); g.fillRect(s * 0.04 - legSwing * 0.5, -s * 0.6, s * 0.18, s * 0.6);
+  g.fillStyle = "#fff";
+  for (let k = 0; k < 3; k++) { g.fillRect(-s * 0.22 + legSwing * 0.5, -s * 0.55 + k * s * 0.18, s * 0.18, s * 0.05); g.fillRect(s * 0.04 - legSwing * 0.5, -s * 0.55 + k * s * 0.18, s * 0.18, s * 0.05); }
+  g.fillStyle = "#f2c9a0"; g.fillRect(-s * 0.24 + legSwing * 0.5, -s * 0.06, s * 0.2, s * 0.06); g.fillRect(s * 0.04 - legSwing * 0.5, -s * 0.06, s * 0.2, s * 0.06);
+  // body
+  g.fillStyle = "#3b7dd8"; g.beginPath(); g.roundRect(-s * 0.28, -s * 1.22, s * 0.56, s * 0.66, s * 0.12); g.fill();
+  g.fillStyle = "#fff"; for (let k = 0; k < 3; k++) g.fillRect(-s * 0.28, -s * 1.12 + k * s * 0.2, s * 0.56, s * 0.05);
+  // arm
+  g.strokeStyle = "#3b7dd8"; g.lineWidth = s * 0.14; g.lineCap = "round";
+  const arm = mode === "climb" ? -s * 0.45 + legSwing : mode === "air" ? -s * 0.4 : legSwing * 0.6;
+  g.beginPath(); g.moveTo(s * 0.12, -s * 1.08); g.lineTo(s * 0.32, -s * 0.8 + arm); g.stroke();
+  // head
+  g.fillStyle = "#f2c9a0"; g.beginPath(); g.arc(0, -s * 1.46, s * 0.27, 0, 7); g.fill();
+  g.fillStyle = "#222";
+  if (mode === "climb") { g.fillRect(-s * 0.1, -s * 1.5, s * 0.06, s * 0.06); g.fillRect(s * 0.06, -s * 1.5, s * 0.06, s * 0.06); }
+  else { g.fillRect(s * 0.1, -s * 1.5, s * 0.06, s * 0.07); g.fillStyle = "#e88"; g.fillRect(s * 0.06, -s * 1.38, s * 0.12, s * 0.04); }
+  // floppy nightcap with a bobble
+  g.fillStyle = "#e23b6b"; g.beginPath(); g.moveTo(-s * 0.28, -s * 1.52); g.quadraticCurveTo(0, -s * 1.95, s * 0.28, -s * 1.55);
+  g.quadraticCurveTo(-s * 0.1, -s * 1.75, -s * 0.45, -s * 1.3); g.closePath(); g.fill();
+  g.fillStyle = "#fff"; g.beginPath(); g.arc(-s * 0.45, -s * 1.3, s * 0.09, 0, 7); g.fill();
+  g.restore();
+}
+function drawSock(g, c, r, t, id) {
+  const x = (c + 0.5) * T, y = (r + 0.55) * T + Math.sin(t * 3 + c) * T * 0.12;
+  const hue = ((id.length * 47 + c * 31 + r * 13) % 360);
+  g.save(); g.translate(x, y); g.rotate(Math.sin(t * 2 + r) * 0.2);
+  g.shadowColor = `hsl(${hue},90%,65%)`; g.shadowBlur = T * 0.5;
+  g.fillStyle = `hsl(${hue},85%,60%)`;
+  g.fillRect(-T * 0.15, -T * 0.4, T * 0.3, T * 0.5);
+  g.beginPath(); g.ellipse(T * 0.04, T * 0.12, T * 0.26, T * 0.16, 0, 0, 7); g.fill();
+  g.shadowBlur = 0; g.fillStyle = "#fff";
+  g.fillRect(-T * 0.15, -T * 0.4, T * 0.3, T * 0.1); g.fillRect(-T * 0.15, -T * 0.15, T * 0.3, T * 0.06);
+  g.restore();
+}
+function drawEnemy(g, e, t) {
+  const x = e.x * T, y = e.y * T, s = T, f = e.dir < 0 ? -1 : 1;
+  g.save(); g.translate(x, y);
+  switch (e.t) {
+    case "mouse": {     // wind-up toy mouse
+      g.scale(f, 1);
+      g.fillStyle = "#b8b8c8"; g.beginPath(); g.ellipse(0, -s * 0.3, s * 0.4, s * 0.28, 0, 0, 7); g.fill();
+      g.fillStyle = "#e8a0b0"; g.beginPath(); g.arc(s * 0.12, -s * 0.58, s * 0.12, 0, 7); g.fill();
+      g.fillStyle = "#111"; g.fillRect(s * 0.3, -s * 0.38, s * 0.06, s * 0.06);
+      g.strokeStyle = "#d4af37"; g.lineWidth = s * 0.08; g.beginPath(); g.moveTo(-s * 0.2, -s * 0.55);
+      g.lineTo(-s * 0.2, -s * 0.75); g.moveTo(-s * 0.35 * Math.cos(e.anim), -s * 0.78); g.lineTo(s * 0.35 * Math.cos(e.anim) - s * 0.2, -s * 0.72); g.stroke();
+      g.strokeStyle = "#888"; g.lineWidth = s * 0.04; g.beginPath(); g.moveTo(-s * 0.38, -s * 0.25); g.quadraticCurveTo(-s * 0.6, -s * 0.1, -s * 0.5, -s * 0.4); g.stroke();
+      break; }
+    case "ball": {      // bouncy striped ball
+      const sq = 1 + Math.max(0, 0.25 - Math.abs(Math.sin(e.anim))) * 0.6;
+      g.scale(sq, 1 / sq);
+      g.fillStyle = "#ff4d4d"; g.beginPath(); g.arc(0, -s * 0.45, s * 0.45, 0, 7); g.fill();
+      g.save(); g.beginPath(); g.arc(0, -s * 0.45, s * 0.45, 0, 7); g.clip();
+      g.fillStyle = "#ffe14d"; g.rotate(e.anim * 0.3); g.fillRect(-s, -s * 0.55, s * 2, s * 0.2); g.restore();
+      g.fillStyle = "#fff8"; g.beginPath(); g.arc(-s * 0.15, -s * 0.65, s * 0.1, 0, 7); g.fill();
+      break; }
+    case "bat": {
+      const flap = Math.sin(e.anim * 1.5) * s * 0.3;
+      g.fillStyle = "#6a3fa0";
+      g.beginPath(); g.moveTo(0, -s * 0.4); g.lineTo(-s * 0.55, -s * 0.55 - flap); g.lineTo(-s * 0.3, -s * 0.3); g.lineTo(-s * 0.5, -s * 0.2 - flap * 0.5); g.closePath(); g.fill();
+      g.beginPath(); g.moveTo(0, -s * 0.4); g.lineTo(s * 0.55, -s * 0.55 - flap); g.lineTo(s * 0.3, -s * 0.3); g.lineTo(s * 0.5, -s * 0.2 - flap * 0.5); g.closePath(); g.fill();
+      g.beginPath(); g.arc(0, -s * 0.4, s * 0.2, 0, 7); g.fill();
+      g.fillStyle = "#ffeb3b"; g.fillRect(-s * 0.1, -s * 0.46, s * 0.06, s * 0.06); g.fillRect(s * 0.05, -s * 0.46, s * 0.06, s * 0.06);
+      break; }
+    case "spider": {
+      g.strokeStyle = "#ffffff66"; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -y); g.lineTo(0, -s * 0.6); g.stroke();
+      g.strokeStyle = "#222"; g.lineWidth = s * 0.06;
+      for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) { const k = Math.sin(e.anim + i) * s * 0.05; g.beginPath(); g.moveTo(0, -s * 0.4); g.lineTo(sx * s * 0.45, -s * 0.55 + i * s * 0.18 + k); g.lineTo(sx * s * 0.5, -s * 0.2 + i * s * 0.12); g.stroke(); }
+      g.fillStyle = "#3d2b56"; g.beginPath(); g.arc(0, -s * 0.4, s * 0.25, 0, 7); g.fill();
+      g.fillStyle = "#ff4d4d"; g.fillRect(-s * 0.1, -s * 0.45, s * 0.06, s * 0.06); g.fillRect(s * 0.04, -s * 0.45, s * 0.06, s * 0.06);
+      break; }
+    case "robot": {     // clockwork toy robot
+      g.scale(f, 1);
+      const step = Math.sin(e.anim) * s * 0.08;
+      g.fillStyle = "#8aa0b8"; g.fillRect(-s * 0.25, -s * 0.35 + step, s * 0.18, s * 0.35); g.fillRect(s * 0.07, -s * 0.35 - step, s * 0.18, s * 0.35);
+      g.fillStyle = "#b8c8d8"; g.fillRect(-s * 0.38, -s * 1.05, s * 0.76, s * 0.7);
+      g.fillStyle = "#ff6b35"; g.fillRect(-s * 0.2, -s * 0.85, s * 0.4, s * 0.15);
+      g.fillStyle = "#b8c8d8"; g.fillRect(-s * 0.25, -s * 1.45, s * 0.5, s * 0.38);
+      g.fillStyle = Math.floor(e.anim) % 2 ? "#4dff88" : "#1a8a4a"; g.fillRect(s * 0.05, -s * 1.35, s * 0.14, s * 0.12);
+      g.strokeStyle = "#8aa0b8"; g.lineWidth = s * 0.05; g.beginPath(); g.moveTo(0, -s * 1.45); g.lineTo(0, -s * 1.6); g.stroke();
+      g.fillStyle = "#ff4d4d"; g.beginPath(); g.arc(0, -s * 1.62, s * 0.06, 0, 7); g.fill();
+      break; }
+    case "duck": {      // rubber duck
+      g.scale(f, 1);
+      const bob = Math.sin(e.anim) * s * 0.05;
+      g.fillStyle = "#ffd400"; g.beginPath(); g.ellipse(0, -s * 0.3 + bob, s * 0.42, s * 0.28, 0, 0, 7); g.fill();
+      g.beginPath(); g.arc(s * 0.2, -s * 0.68 + bob, s * 0.2, 0, 7); g.fill();
+      g.fillStyle = "#ff8c00"; g.beginPath(); g.moveTo(s * 0.38, -s * 0.68 + bob); g.lineTo(s * 0.56, -s * 0.62 + bob); g.lineTo(s * 0.38, -s * 0.58 + bob); g.fill();
+      g.fillStyle = "#111"; g.fillRect(s * 0.24, -s * 0.76 + bob, s * 0.06, s * 0.06);
+      break; }
+  }
+  g.restore();
+}
+function draw(t) {
+  const g = ctx;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (bgLayer) g.drawImage(bgLayer, 0, 0); else { g.fillStyle = "#000"; g.fillRect(0, 0, cv.width, cv.height); }
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!room) return;
+  // animated conveyors and crumbling floors
+  for (let r = 0; r < RH; r++) for (let c = 0; c < RW; c++) {
+    const ch = room.grid[r][c], x = c * T, y = r * T;
+    if (ch === "<" || ch === ">") {
+      g.fillStyle = "#666"; g.fillRect(x, y, T, T * 0.32);
+      g.fillStyle = "#ddd"; const off = ((t * 3 * (ch === "<" ? -1 : 1)) % 1 + 1) % 1;
+      for (let k = -1; k < 2; k++) g.fillRect(x + (k + off) * T * 0.5, y + T * 0.08, T * 0.12, T * 0.16);
+    } else if (ch === "~") {
+      const k = crumble[c + "," + r] || 0;
+      g.fillStyle = `rgba(${200 - k * 200},${170 - k * 150},120,1)`;
+      for (let i = 0; i < 4; i++) g.fillRect(x + i * T / 4 + 1, y + (k * 6 * ((i * 7) % 3)), T / 4 - 2, T * 0.28);
+    }
+  }
+  for (const s of ALL_SOCKS) if (s.room === room.key && !found.has(s.id)) drawSock(g, s.c, s.r, t, s.id);
+  for (const e of enemies) drawEnemy(g, e, t);
+  if (player && state !== "title") {
+    const blink = invuln > 0 && Math.floor(t * 10) % 2 ? 0.35 : 1;
+    if (state === "dying") { g.save(); g.translate(player.x * T, player.y * T - T * 0.9); g.rotate(stateT * 7); g.globalAlpha = Math.max(0, 1 - stateT / 1.4); drawKid(g, 0, T * 0.9, 1, "air", 0); g.restore(); }
+    else drawKid(g, player.x * T, player.y * T, player.face, player.mode, player.anim, T, blink);
+  }
+  g.font = `${Math.max(8, T * 0.5)}px PS2P, monospace`; g.textAlign = "center";
+  for (const p of popups) { g.fillStyle = "#ffcc33"; g.globalAlpha = 1 - p.t; g.fillText(p.text, p.x * T, (p.y - p.t) * T); }
+  g.globalAlpha = 1; g.textAlign = "left";
+}
+
+/* ================= HUD ================= */
+const pad = n => String(n).padStart(6, "0");
+function clockText() {
+  const mins = 23 * 60 + Math.floor(clock);
+  const hh = Math.floor(mins / 60) % 24, mm = mins % 60;
+  const h12 = hh % 12 || 12;
+  return `${h12}:${String(mm).padStart(2, "0")}${hh >= 12 && hh < 24 ? "PM" : "AM"}`;
+}
+let lastLives = -1;
+function updateHud() {
+  $("score").textContent = pad(score);
+  $("hiscore").textContent = pad(Math.max(hiscore, score));
+  $("level").textContent = `${found.size}/${TOTAL}`;
+  $("bonus").textContent = clockText();
+  $("bonus").style.color = clock > NIGHT - 60 ? "#ff5a5a" : "#fff";
+  const shown = Math.max(0, lives - 1);
+  if (shown !== lastLives) {
+    lastLives = shown;
+    const box = $("lives"); box.innerHTML = "";
+    for (let i = 0; i < Math.min(shown, 6); i++) {
+      const c = document.createElement("canvas"); c.width = 30; c.height = 44; box.appendChild(c);
+      drawKid(c.getContext("2d"), 15, 43, 1, "ground", 0, 22);
+    }
+  }
+}
+
+/* ================= input ================= */
+const KEYS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down", a: "left", d: "right", w: "up", s: "down",
+  A: "left", D: "right", W: "up", S: "down", " ": "jump", z: "jump", Z: "jump", x: "jump", X: "jump" };
+function press(k, on) {
+  if (k === "jump" && on && !input.jump) input.jumpPressed = true;
+  input[k] = on;
+}
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if ($("arcade").classList.contains("show")) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("arcadeActions").querySelector(".primary")?.click(); }
+    return;
+  }
+  if (KEYS[e.key]) { e.preventDefault(); press(KEYS[e.key], true); }
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") togglePause();
+});
+addEventListener("keyup", e => { if (KEYS[e.key]) press(KEYS[e.key], false); });
+addEventListener("blur", () => { for (const k of ["left", "right", "up", "down", "jump"]) input[k] = false; });
+// on-screen buttons (multi-touch)
+const held = new Map();
+for (const el of document.querySelectorAll(".pbtn")) {
+  el.addEventListener("pointerdown", e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch {} held.set(e.pointerId, el); el.classList.add("on"); press(el.dataset.k, true); });
+  const up = e => { if (held.get(e.pointerId) !== el) return; held.delete(e.pointerId); el.classList.remove("on"); press(el.dataset.k, false); };
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+}
+
+let prevState = null;
+function togglePause() {
+  if (state === "paused") { state = prevState; $("banner").textContent = ""; return; }
+  if (state === "play" || state === "ready") { prevState = state; setState("paused"); showPauseMenu(); }
+}
+$("pauseBtn").onclick = togglePause;
+document.addEventListener("visibilitychange", () => { if (document.hidden && (state === "play" || state === "ready")) togglePause(); });
+
+/* ================= arcade screens ================= */
+let board = null;
+
+function showPauseMenu() {
+  showPause(GAME_ID, togglePause);
+}
+function enterName(score) {
+  return submitScore(GAME_ID, score);
+}
+async function gameOver() {
+  board = await fetchBoard(GAME_ID);
+  let id = null;
+  if (qualifies(board, score)) id = await enterName(score);
+  returnToMenu(GAME_ID, `YOU SCORED <b>${pad(score)}</b> &middot; ${found.size}/${TOTAL} SOCKS`, id);
+}
+
+/* ================= main loop ================= */
+let last = null;
+function frame(now) {
+  requestAnimationFrame(frame);
+  music.play(state === "title" ? "attract" : (state === "ready" || state === "play" || state === "dying") ? "manor" : null);
+  const dt = last === null ? 0 : Math.max(0, Math.min((now - last) / 1000, 0.033)); last = now;
+  try {
+    if (state !== "title" && state !== "paused") update(dt);
+    draw(now / 1000);
+  } catch (err) { console.error("frame error", err); }
+}
+
+player = newPlayer(START.x, START.y); enterRoom(START.room, false);
+resize();
+document.fonts?.ready.then(resize);
+updateHud();
+requestAnimationFrame(frame);
+if (location.hash === "#play") { history.replaceState(null, "", location.pathname); board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score; startGame(); }
+
+// a back swipe pauses the game instead of leaving the page
+guardBack(() => ["play", "ready", "dying", "won"].includes(state), () => { if (state === "play" || state === "ready") togglePause(); });
+
+// test hooks
+window.__sh = { get state() { return state; }, get score() { return score; }, get lives() { return lives; }, get room() { return room.key; },
+  get player() { return player; }, get found() { return found.size; }, TOTAL, input, HOUSE, ALL_SOCKS, enemies: () => enemies,
+  goto: (k, x, y) => { enterRoom(k, false); player = newPlayer(x, y); entry = { x, y, mode: "ground" }; },
+  collectAllBut: n => { for (const s of ALL_SOCKS.slice(0, TOTAL - n)) found.add(s.id); }, kill: () => die(), setClock: c => { clock = c; } };
+</script>
+</body>
+</html>

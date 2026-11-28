@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#05060a">
+<title>HEDGEHOG HOP</title>
+<script>if (location.hash !== "#play") location.replace("/?game=hedgehoghop");</script>
+<style>
+
+  @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; color: #fff; font-family: "PS2P", monospace; }
+  body { touch-action: none; user-select: none; -webkit-user-select: none; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; font-size: clamp(9px, 2.6vw, 14px); gap: 8px; z-index: 3; }
+  #hud .lbl { color: #ff5a5a; } #hud .hud-hi .lbl { color: #4dd2ff; }
+  #hud .val { color: #fff; }
+  #lives { display: flex; gap: 4px; align-items: center; min-width: 60px; }
+  #lives canvas { width: 20px; height: 20px; }
+  #pauseBtn { font-family: inherit; font-size: 1em; background: #111; color: #ffcc33; border: 2px solid #ffcc33; width: 40px; height: 36px; cursor: pointer; }
+  #game { position: fixed; left: 0; top: 0; display: block; }
+  #banner { position: fixed; left: 0; right: 0; text-align: center; z-index: 4; pointer-events: none; font-size: clamp(14px, 4.5vw, 24px);
+    color: #ffcc33; text-shadow: 3px 3px 0 #c0392b; }
+  #banner.pop { animation: bpop .5s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes bpop { from { transform: scale(.3); opacity: 0; } }
+  #hint { position: fixed; bottom: 10px; left: 0; right: 0; text-align: center; font-size: clamp(8px, 2.2vw, 11px); color: #777; z-index: 3; pointer-events: none; }
+
+  .arcade { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.82); padding: 12px; }
+  .arcade.show { display: flex; }
+  .crt { font-family: "PS2P", monospace; color: #fff; text-align: center; width: min(580px, 100%); max-height: 100%; overflow: auto;
+    padding: 16px 12px; border: 4px solid #e0892b; border-radius: 14px; background: #05060a; position: relative;
+    box-shadow: 0 0 30px rgba(224,137,43,.45), inset 0 0 60px rgba(0,0,0,.9); font-size: clamp(9px, 2.7vw, 14px); line-height: 1.9; touch-action: pan-y; }
+  .crt::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 10px;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+  .logo { font-size: clamp(17px, 6vw, 30px); color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 14px rgba(255,200,50,.6); margin: 4px 0 4px; letter-spacing: 2px; font-weight: normal; }
+  .tag { color: #5dff8f; margin-bottom: 8px; }
+  .crt h2 { font-size: 1.1em; color: #3cf; margin: 10px 0 6px; font-weight: normal; }
+  table.hs { margin: 0 auto; border-collapse: collapse; }
+  table.hs td { padding: 1px 8px; white-space: pre; }
+  table.hs td.r { text-align: right; }
+  .c0 { color: #ff5a5a } .c1 { color: #ffa64d } .c2 { color: #ffee4d } .c3 { color: #5dff8f } .c4 { color: #4dd2ff } .c5 { color: #c77dff }
+  .hi, .blink { animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .amsg { min-height: 1em; margin: 4px 0; }
+  .amsg b { color: #ffcc33; font-weight: normal; }
+  .foot { color: #888; margin-top: 8px; font-size: .85em; }
+  .abtn { font-family: inherit; font-size: 1em; background: #111; color: #fff; border: 3px solid #fff; padding: 10px 12px; margin: 6px 3px; cursor: pointer; }
+  .abtn.primary { border-color: #ffcc33; color: #ffcc33; }
+  .abtn.start { display: block; margin: 8px auto 4px; font-size: 1.5em; padding: 14px 34px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 22px #ffcc33; } }
+  .entry .yellow { color: #ffcc33; }
+  .entry input { font-family: inherit; font-size: 17px; width: 12ch; text-align: center; background: #000; color: #ffcc33;
+    border: none; border-bottom: 3px solid #ffcc33; outline: none; padding: 6px; margin: 6px 0; text-transform: uppercase; }
+  .howto { color: #aaa; font-size: .85em; margin: 6px 0; }
+
+  #hud .bonus .lbl { color: #ffcc33; }
+  #pad { position: fixed; left: 0; right: 0; bottom: 0; display: none; justify-content: space-between; align-items: flex-end;
+    padding: 10px 14px max(14px, env(safe-area-inset-bottom)); z-index: 5; pointer-events: none; }
+  body.touch #pad { display: flex; }
+  body.touch #hint { display: none; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(2, 58px); gap: 6px; pointer-events: auto; }
+  .pbtn { font-family: "PS2P", monospace; font-size: 20px; color: #fff; background: rgba(255,255,255,.08); border: 3px solid rgba(255,255,255,.35);
+    border-radius: 14px; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; }
+  .pbtn.on { background: rgba(255,204,51,.35); border-color: #ffcc33; }
+  .pbtn.up { grid-column: 2; grid-row: 1; } .pbtn.left { grid-column: 1; grid-row: 2; }
+  .pbtn.down { grid-column: 2; grid-row: 2; } .pbtn.right { grid-column: 3; grid-row: 2; }
+  .pbtn.jump { width: 92px; height: 92px; border-radius: 50%; font-size: 13px; pointer-events: auto; border-color: #ffcc33; color: #ffcc33; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #pad { padding: 6px 10px; }
+    .dpad { grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(2, 50px); }
+    .pbtn.jump { width: 80px; height: 80px; }
+  }
+</style>
+<link rel="manifest" href="/hog/app.webmanifest">
+<link rel="apple-touch-icon" href="/hog/app-192.png">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<div id="hud">
+  <div><span class="lbl">SCORE</span><br><span class="val" id="score">000000</span></div>
+  <div class="hud-hi"><span class="lbl">HIGH</span><br><span class="val" id="hiscore">000000</span></div>
+  <div><span class="lbl">LEVEL</span><br><span class="val" id="level">1</span></div>
+  <div id="lives"></div>
+  <button id="pauseBtn" aria-label="Pause">II</button>
+</div>
+<canvas id="game"></canvas>
+<div id="banner"></div>
+<div id="hint">ARROW KEYS / WASD TO HOP</div>
+<div id="pad">
+  <div class="dpad">
+    <div class="pbtn up" data-k="up">&#9650;</div>
+    <div class="pbtn left" data-k="left">&#9664;</div>
+    <div class="pbtn down" data-k="down">&#9660;</div>
+    <div class="pbtn right" data-k="right">&#9654;</div>
+  </div>
+</div>
+
+<div class="arcade" id="arcade">
+  <div class="crt" id="crt">
+    <h1 class="logo" id="logo">HEDGEHOG HOP</h1>
+    <div class="amsg" id="arcadeMsg"></div>
+    <div class="entry" id="entry" hidden>
+      <div class="blink yellow">NEW HIGH SCORE!</div>
+      <div id="entryInfo"></div>
+      <div>ENTER YOUR NAME</div>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><br>
+      <button class="abtn primary" id="entrySave">SAVE</button><button class="abtn" id="entrySkip">SKIP</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+
+<script type="module">
+import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { music } from "../music.js";
+const $ = id => document.getElementById(id);
+const GAME_ID = "hedgehoghop";
+const TOUCH = matchMedia("(pointer: coarse)").matches;
+if (TOUCH) document.body.classList.add("touch");
+
+/* ================= board =================
+   13 columns x 13 rows.  row 0: hedge with 5 leaf-pile homes
+   rows 1-5: river   row 6: grass verge (safe)   rows 7-11: road   row 12: start verge          */
+const COLS = 13, ROWS = 13;
+const HOMES = [1, 3.5, 6, 8.5, 11];
+const LANES = [
+  // river (things you ride)
+  { row: 1, kind: "log", dir: 1, speed: 1.4, len: 4, count: 2 },
+  { row: 2, kind: "duck", dir: -1, speed: 1.6, len: 2, count: 4 },
+  { row: 3, kind: "log", dir: 1, speed: 2.2, len: 6, count: 2 },
+  { row: 4, kind: "log", dir: 1, speed: 1.1, len: 3, count: 3 },
+  { row: 5, kind: "duck", dir: -1, speed: 1.4, len: 3, count: 3 },
+  // road (things that squash you)
+  { row: 7, kind: "lorry", dir: -1, speed: 1.5, len: 2.6, count: 2 },
+  { row: 8, kind: "bike", dir: 1, speed: 3.6, len: 1, count: 1 },
+  { row: 9, kind: "car", dir: -1, speed: 1.9, len: 1.3, count: 3 },
+  { row: 10, kind: "tractor", dir: 1, speed: 1.2, len: 1.4, count: 3 },
+  { row: 11, kind: "car", dir: -1, speed: 1.4, len: 1.3, count: 3 },
+];
+const CAR_COLOURS = ["#ff4d4d", "#4dd2ff", "#ffcc33", "#c77dff", "#5dff8f", "#ff9a4d"];
+
+/* ================= canvas ================= */
+const cv = $("game"), ctx = cv.getContext("2d");
+let T = 20, DPR = 1;
+const VIEW_ROWS = ROWS + 0.8;   // + timer bar
+function resize() {
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  const top = $("hud").getBoundingClientRect().bottom + 4;
+  let bottom = innerHeight - 26, left = 4, right = innerWidth - 4;
+  if (TOUCH) {
+    if (innerWidth > innerHeight) { left = 200; right = innerWidth - 200; bottom = innerHeight - 6; }
+    else bottom = innerHeight - 150;
+  }
+  T = Math.max(10, Math.floor(Math.min((right - left) / COLS, (bottom - top) / VIEW_ROWS)));
+  const w = T * COLS, h = Math.round(T * VIEW_ROWS);
+  const ox = Math.floor(left + (right - left - w) / 2), oy = Math.floor(top + (bottom - top - h) / 2);
+  Object.assign(cv.style, { left: ox + "px", top: oy + "px", width: w + "px", height: h + "px" });
+  cv.width = w * DPR; cv.height = h * DPR;
+  $("banner").style.top = (oy + T * 6.1) + "px";
+}
+addEventListener("resize", resize);
+
+/* ================= sound fx ================= */
+let actx = null, muted = localStorage.getItem("hog-muted") === "1";
+function beep(freq, dur = 0.06, type = "square", vol = 0.05, slide = 0) {
+  if (muted) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), gn = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch {}
+}
+const sfx = {
+  hop: () => beep(520, 0.05, "square", 0.035, 200),
+  squash: () => beep(160, 0.5, "sawtooth", 0.06, -100),
+  splash: () => beep(900, 0.45, "triangle", 0.05, -800),
+  home: () => { [659, 784, 988, 1319].forEach((f, i) => setTimeout(() => beep(f, 0.08, "square", 0.05), i * 70)); },
+  bonus: () => { [1319, 1568, 2093].forEach((f, i) => setTimeout(() => beep(f, 0.07, "square", 0.05), i * 60)); },
+  tick: () => beep(1200, 0.03, "square", 0.03),
+};
+
+/* ================= state ================= */
+let level = 1, score = 0, lives = 3, hiscore = 0;
+let hog, objs = [], homes = [], bonus = null, fox = null, popups = [];
+let state = "title", stateT = 0, timeLeft = 30, bestRow = 12, deathKind = "", overDone = false;
+const TIME = 30;
+
+function speedMul() { return 1 + (level - 1) * 0.14; }
+function buildLanes() {
+  objs = [];
+  for (const L of LANES) {
+    const span = COLS + 4, step = span / L.count;
+    const extra = level >= 3 && L.kind !== "bike" && L.kind !== "lorry" ? 1 : 0;
+    const n = Math.min(L.count + extra, Math.floor(span / (L.len + 1.2)));
+    for (let i = 0; i < n; i++) {
+      const o = { lane: L, x: -2 + i * (span / n) + Math.random() * 0.6, w: L.len, colour: CAR_COLOURS[(i + L.row) % CAR_COLOURS.length], dive: 0, diveT: Math.random() * 6 };
+      if (L.kind === "duck") o.diver = level >= 2 && i % 2 === 0;   // some duck groups dive
+      objs.push(o);
+    }
+  }
+}
+function newHog() { hog = { x: 6, y: 12, fx: 6, fy: 12, tx: 6, ty: 12, hopT: 0, face: 0, ride: null }; bestRow = 12; timeLeft = TIME; }
+function startGame() {
+  level = 1; score = 0; lives = 3; homes = HOMES.map(() => false); bonus = null; fox = null;
+  buildLanes(); newHog(); setState("ready"); updateHud();
+}
+function setState(s) {
+  state = s; stateT = 0;
+  const b = $("banner");
+  const text = { ready: `LEVEL ${level}`, clear: "ALL HOME SAFE!", over: "GAME OVER", paused: "PAUSED" }[s] || "";
+  b.textContent = text; b.classList.remove("pop"); void b.offsetWidth; if (text) b.classList.add("pop");
+  b.style.color = s === "over" ? "#ff5a5a" : "#ffcc33";
+}
+function addScore(n, x, y) {
+  score += n; if (score > hiscore) hiscore = score;
+  if (x != null) popups.push({ x, y, text: String(n), t: 0 });
+}
+
+/* ================= movement ================= */
+const HOP = 0.12;
+function hop(dx, dy) {
+  if (state !== "play" || hog.hopT > 0) return;
+  const nx = Math.round(hog.x + dx), ny = hog.y + dy;
+  if (nx < 0 || nx > COLS - 1 || ny < 0 || ny > ROWS - 1) return;
+  hog.fx = hog.x; hog.fy = hog.y; hog.tx = dx ? nx : hog.x; hog.ty = ny; hog.hopT = HOP;
+  hog.face = dx > 0 ? 1 : dx < 0 ? 3 : dy > 0 ? 2 : 0;
+  sfx.hop();
+}
+function laneAt(row) { return LANES.find(L => L.row === row); }
+function objectUnder(x, row) {
+  return objs.find(o => o.lane.row === row && !(o.lane.kind === "duck" && o.dive > 0.6) && x >= o.x - 0.15 && x <= o.x + o.w - 0.85);
+}
+function hitByVehicle(x, row) {
+  return objs.some(o => o.lane.row === row && x + 0.32 > o.x + 0.08 && x - 0.32 < o.x + o.w - 1 + 0.92);
+}
+
+/* ================= update ================= */
+function update(dt) {
+  stateT += dt;
+  if (state === "ready") { if (stateT > 1.2) setState("play"); }
+  if (state === "dying") { if (stateT > 1.2) afterDeath(); }
+  if (state === "clear") { if (stateT > 2) nextLevel(); }
+  if (state === "over") { if (stateT > 1.5 && !overDone) { overDone = true; gameOver(); } return; }
+  // traffic always moves
+  const m = speedMul();
+  for (const o of objs) {
+    const L = o.lane; o.x += L.dir * L.speed * m * dt;
+    if (L.dir > 0 && o.x > COLS + 1) o.x -= COLS + 4 + o.w - 1;
+    if (L.dir < 0 && o.x + o.w < -1) o.x += COLS + 4 + o.w - 1;
+    if (o.diver) { o.diveT += dt; const ph = o.diveT % 7; o.dive = ph < 4.5 ? 0 : ph < 5 ? (ph - 4.5) * 2 : ph < 6.3 ? 1 : 1 - (ph - 6.3) / 0.7; }
+  }
+  for (const p of popups) p.t += dt; popups = popups.filter(p => p.t < 1);
+  if (bonus) { bonus.t -= dt; if (bonus.t <= 0) bonus = null; }
+  else if (state === "play" && Math.random() < dt / 9) { const free = homes.map((h, i) => h ? -1 : i).filter(i => i >= 0 && i !== fox?.i); if (free.length) bonus = { i: free[Math.floor(Math.random() * free.length)], t: 5 }; }
+  if (level >= 3) {
+    if (fox) { fox.t -= dt; if (fox.t <= 0) fox = null; }
+    else if (state === "play" && Math.random() < dt / 7) { const free = homes.map((h, i) => h ? -1 : i).filter(i => i >= 0 && i !== bonus?.i); if (free.length) fox = { i: free[Math.floor(Math.random() * free.length)], t: 4 }; }
+  }
+  if (state !== "play") return;
+
+  // hop animation
+  if (hog.hopT > 0) {
+    hog.hopT -= dt;
+    const k = 1 - Math.max(0, hog.hopT) / HOP;
+    hog.x = hog.fx + (hog.tx - hog.fx) * k; hog.y = k < 1 ? hog.fy : hog.ty;
+    if (hog.hopT <= 0) {
+      hog.x = hog.tx; hog.y = hog.ty; landed(); if (state !== "play") return;
+      if (queued) { const q = queued; queued = null; hop(...q); }   // buffered swipe / key press
+    }
+  }
+  // riding on the river
+  const L = laneAt(hog.y);
+  if (hog.hopT <= 0 && L && hog.y <= 5) {
+    const o = objectUnder(hog.x, hog.y);
+    if (!o) return die("splash");
+    hog.x += L.dir * L.speed * m * dt; hog.tx = hog.x;
+    if (hog.x < -0.45 || hog.x > COLS - 0.55) return die("splash");
+  }
+  if (hog.hopT <= 0 && L && hog.y >= 7 && hitByVehicle(hog.x, hog.y)) return die("squash");
+  timeLeft -= dt;
+  if (timeLeft <= 5 && Math.floor(timeLeft + dt) !== Math.floor(timeLeft)) sfx.tick();
+  if (timeLeft <= 0) return die("time");
+  updateHud();
+}
+function landed() {
+  if (hog.y < bestRow) { addScore(10 * (bestRow - hog.y)); bestRow = hog.y; }
+  if (hog.y === 0) {
+    const i = HOMES.findIndex(h => Math.abs(h - hog.x) < 0.6);
+    if (i < 0 || homes[i]) return die("hedge");
+    if (fox && fox.i === i) return die("fox");
+    homes[i] = true; hog.x = HOMES[i];
+    addScore(50 + Math.ceil(timeLeft) * 5, HOMES[i] + 0.5, 0.5); sfx.home();
+    if (bonus && bonus.i === i) { addScore(200, HOMES[i] + 0.5, 0); sfx.bonus(); bonus = null; }
+    if (homes.every(Boolean)) { addScore(1000); setState("clear"); music.enabled && music.jingle("clear"); return; }
+    newHog();
+  }
+}
+function die(kind) {
+  if (state !== "play") return;
+  deathKind = kind; (kind === "splash" ? sfx.splash : sfx.squash)(); setState("dying");
+}
+function afterDeath() {
+  lives--; updateHud();
+  if (lives <= 0) { overDone = false; setState("over"); music.jingle("over"); return; }
+  newHog(); setState("ready");
+}
+function nextLevel() { level++; homes = HOMES.map(() => false); bonus = null; fox = null; buildLanes(); newHog(); setState("ready"); updateHud(); }
+
+/* ================= drawing ================= */
+function drawHog(g, x, y, face, s = T, squash = 0) {
+  g.save(); g.translate(x, y); g.rotate([0, Math.PI / 2, Math.PI, -Math.PI / 2][face]);
+  g.scale(1 + squash * 0.15, 1 - squash * 0.15);
+  // spiky back
+  g.fillStyle = "#6b4a2b";
+  for (let i = 0; i < 9; i++) { const a = Math.PI * (0.15 + i * 0.0875) + Math.PI / 2; g.beginPath(); g.moveTo(Math.cos(a) * s * 0.22, Math.sin(a) * s * 0.22 + s * 0.05); g.lineTo(Math.cos(a) * s * 0.44, Math.sin(a) * s * 0.44 + s * 0.05); g.lineTo(Math.cos(a + 0.2) * s * 0.22, Math.sin(a + 0.2) * s * 0.22 + s * 0.05); g.fill(); }
+  g.fillStyle = "#8a6238"; g.beginPath(); g.ellipse(0, s * 0.08, s * 0.3, s * 0.3, 0, 0, 7); g.fill();
+  // face pointing "up" (direction of travel)
+  g.fillStyle = "#f1d7a8"; g.beginPath(); g.ellipse(0, -s * 0.18, s * 0.17, s * 0.22, 0, 0, 7); g.fill();
+  g.fillStyle = "#111"; g.beginPath(); g.arc(0, -s * 0.39, s * 0.055, 0, 7); g.fill();
+  g.beginPath(); g.arc(-s * 0.08, -s * 0.2, s * 0.035, 0, 7); g.arc(s * 0.08, -s * 0.2, s * 0.035, 0, 7); g.fill();
+  g.fillStyle = "#f1d7a8"; g.beginPath(); g.arc(-s * 0.2, s * 0.32, s * 0.06, 0, 7); g.arc(s * 0.2, s * 0.32, s * 0.06, 0, 7); g.fill();
+  g.restore();
+}
+function drawVehicle(g, o) {
+  const L = o.lane, x = o.x * T, y = L.row * T, w = o.w * T, f = L.dir;
+  g.save();
+  if (L.kind === "car") {
+    g.fillStyle = "#111"; g.fillRect(x + w * 0.15, y + T * 0.12, T * 0.22, T * 0.14); g.fillRect(x + w * 0.65, y + T * 0.12, T * 0.22, T * 0.14);
+    g.fillRect(x + w * 0.15, y + T * 0.74, T * 0.22, T * 0.14); g.fillRect(x + w * 0.65, y + T * 0.74, T * 0.22, T * 0.14);
+    g.fillStyle = o.colour; g.beginPath(); g.roundRect(x + 2, y + T * 0.2, w - 4, T * 0.6, T * 0.15); g.fill();
+    g.fillStyle = "#cfefff"; const wx = f > 0 ? x + w * 0.6 : x + w * 0.15; g.fillRect(wx, y + T * 0.28, w * 0.22, T * 0.44);
+    g.fillStyle = "#ffef9a"; g.fillRect(f > 0 ? x + w - 5 : x + 2, y + T * 0.24, 3, T * 0.12); g.fillRect(f > 0 ? x + w - 5 : x + 2, y + T * 0.64, 3, T * 0.12);
+  } else if (L.kind === "lorry") {
+    g.fillStyle = "#ddd"; g.fillRect(x + (f > 0 ? 0 : T * 0.7), y + T * 0.12, w - T * 0.7, T * 0.76);
+    g.fillStyle = "#3a6bd8"; g.fillRect(f > 0 ? x + w - T * 0.7 : x, y + T * 0.18, T * 0.66, T * 0.64);
+    g.fillStyle = "#cfefff"; g.fillRect(f > 0 ? x + w - T * 0.25 : x + T * 0.08, y + T * 0.26, T * 0.15, T * 0.48);
+    g.fillStyle = "#aaa"; g.font = `${T * 0.35}px PS2P, monospace`; g.textAlign = "center"; g.fillText("HEDGE", x + (f > 0 ? (w - T * 0.7) / 2 : T * 0.7 + (w - T * 0.7) / 2), y + T * 0.62);
+  } else if (L.kind === "tractor") {
+    g.fillStyle = "#222"; g.beginPath(); g.arc(x + (f > 0 ? w * 0.25 : w * 0.75), y + T * 0.5, T * 0.36, 0, 7); g.fill();
+    g.fillStyle = "#2f9a3a"; g.fillRect(x + w * 0.1, y + T * 0.25, w * 0.8, T * 0.5);
+    g.fillStyle = "#ffcc33"; g.beginPath(); g.arc(x + (f > 0 ? w * 0.25 : w * 0.75), y + T * 0.5, T * 0.14, 0, 7); g.fill();
+    g.fillStyle = "#555"; g.fillRect(x + (f > 0 ? w * 0.7 : w * 0.2), y + T * 0.1, T * 0.1, T * 0.2);
+  } else if (L.kind === "bike") {
+    g.fillStyle = "#333"; g.fillRect(x + T * 0.1, y + T * 0.45, T * 0.8, T * 0.1);
+    g.fillStyle = "#ff4d8a"; g.beginPath(); g.arc(x + T * 0.5, y + T * 0.5, T * 0.22, 0, 7); g.fill();
+    g.fillStyle = "#ffcc33"; g.beginPath(); g.arc(x + T * 0.5 + f * T * 0.1, y + T * 0.5, T * 0.13, 0, 7); g.fill();
+  }
+  g.restore();
+}
+function drawFloater(g, o, t) {
+  const L = o.lane, x = o.x * T, y = L.row * T, w = o.w * T;
+  if (L.kind === "log") {
+    g.fillStyle = "#7a4f2a"; g.beginPath(); g.roundRect(x + 2, y + T * 0.14, w - 4, T * 0.72, T * 0.3); g.fill();
+    g.fillStyle = "#946338"; g.fillRect(x + T * 0.3, y + T * 0.3, w - T * 0.6, T * 0.08); g.fillRect(x + T * 0.5, y + T * 0.58, w - T * 1, T * 0.08);
+    g.fillStyle = "#c79a64"; g.beginPath(); g.ellipse(x + w - T * 0.22, y + T * 0.5, T * 0.16, T * 0.32, 0, 0, 7); g.fill();
+    g.strokeStyle = "#7a4f2a"; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x + w - T * 0.22, y + T * 0.5, T * 0.08, T * 0.16, 0, 0, 7); g.stroke();
+  } else {   // a row of paddling ducks
+    for (let i = 0; i < o.w; i++) {
+      const cx = x + (i + 0.5) * T, cy = y + T * 0.55 + Math.sin(t * 5 + i) * T * 0.03;
+      const sink = o.dive;
+      if (sink > 0.95) { g.strokeStyle = "#ffffff88"; g.beginPath(); g.ellipse(cx, cy, T * 0.3, T * 0.1, 0, 0, 7); g.stroke(); continue; }
+      g.globalAlpha = 1 - sink * 0.7;
+      g.fillStyle = "#ffffff"; g.beginPath(); g.ellipse(cx, cy, T * 0.36, T * 0.24 * (1 - sink * 0.5), 0, 0, 7); g.fill();
+      const hx = cx + o.lane.dir * T * 0.22;
+      g.beginPath(); g.arc(hx, cy - T * 0.18, T * 0.15, 0, 7); g.fill();
+      g.fillStyle = "#ff9a1a"; g.beginPath(); g.moveTo(hx + o.lane.dir * T * 0.12, cy - T * 0.2); g.lineTo(hx + o.lane.dir * T * 0.28, cy - T * 0.16); g.lineTo(hx + o.lane.dir * T * 0.12, cy - T * 0.12); g.fill();
+      g.fillStyle = "#111"; g.fillRect(hx, cy - T * 0.24, T * 0.05, T * 0.05);
+      g.globalAlpha = 1;
+    }
+  }
+}
+function draw(t) {
+  const g = ctx;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const W = COLS * T;
+  // hedge + homes
+  g.fillStyle = "#1f5a24"; g.fillRect(0, 0, W, T);
+  for (let i = 0; i < 26; i++) { g.fillStyle = i % 2 ? "#2d7a33" : "#246a2a"; g.beginPath(); g.arc(i * T * 0.5, T * 0.15, T * 0.3, 0, 7); g.fill(); }
+  HOMES.forEach((hx, i) => {
+    const cx = (hx + 0.5) * T;
+    g.fillStyle = "#3b2a16"; g.beginPath(); g.ellipse(cx, T * 0.55, T * 0.48, T * 0.42, 0, 0, 7); g.fill();
+    g.fillStyle = "#c46a1a"; for (let k = 0; k < 5; k++) { g.beginPath(); g.ellipse(cx + Math.cos(k * 1.3) * T * 0.3, T * 0.78 + Math.sin(k * 2) * T * 0.06, T * 0.13, T * 0.07, k, 0, 7); g.fill(); }
+    if (homes[i]) drawHog(g, cx, T * 0.5, 2, T * 0.9);
+    else if (fox && fox.i === i) { g.fillStyle = "#e8651a"; g.beginPath(); g.moveTo(cx - T * 0.3, T * 0.2); g.lineTo(cx - T * 0.15, T * 0.45); g.lineTo(cx + T * 0.15, T * 0.45); g.lineTo(cx + T * 0.3, T * 0.2); g.lineTo(cx + T * 0.25, T * 0.75); g.lineTo(cx, T * 0.88); g.lineTo(cx - T * 0.25, T * 0.75); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.moveTo(cx - T * 0.2, T * 0.65); g.lineTo(cx, T * 0.9); g.lineTo(cx + T * 0.2, T * 0.65); g.fill(); g.fillStyle = "#111"; g.fillRect(cx - T * 0.14, T * 0.5, T * 0.07, T * 0.07); g.fillRect(cx + T * 0.08, T * 0.5, T * 0.07, T * 0.07); }
+    else if (bonus && bonus.i === i) { const b = Math.sin(t * 8) * T * 0.04; g.fillStyle = "#3fd36b"; g.beginPath(); g.ellipse(cx, T * 0.52 + b, T * 0.18, T * 0.24, 0, 0, 7); g.fill(); g.fillStyle = "#111"; g.fillRect(cx - 1, T * 0.3 + b, 2, T * 0.44); g.beginPath(); g.arc(cx, T * 0.3 + b, T * 0.1, 0, 7); g.fill(); }
+  });
+  // river
+  g.fillStyle = "#1d5fa8"; g.fillRect(0, T, W, T * 5);
+  g.strokeStyle = "#ffffff22"; g.lineWidth = 2;
+  for (let r = 1; r <= 5; r++) for (let i = 0; i < 5; i++) { const wx = ((i * 61 + t * 20 * (r % 2 ? 1 : -1)) % (W + 40) + W + 40) % (W + 40) - 20; g.beginPath(); g.arc(wx, r * T + T * 0.6, T * 0.25, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+  // verges
+  for (const r of [6, 12]) { g.fillStyle = "#4fa83a"; g.fillRect(0, r * T, W, T); g.fillStyle = "#6cc455"; for (let c = 0; c < COLS * 3; c++) g.fillRect(c * T / 3 + ((c * 7) % 5), r * T + ((c * 11) % 7) * T / 9, 2, T * 0.15); }
+  // road
+  g.fillStyle = "#3a3a42"; g.fillRect(0, 7 * T, W, 5 * T);
+  g.fillStyle = "#e8e8e8"; for (let r = 8; r <= 11; r++) for (let c = 0; c < COLS; c++) g.fillRect(c * T + T * 0.2, r * T - 1, T * 0.5, 2);
+  g.fillStyle = "#ffcc33"; g.fillRect(0, 7 * T + 2, W, 2); g.fillRect(0, 12 * T - 4, W, 2);
+  for (const o of objs) if (o.lane.row <= 5) drawFloater(g, o, t);
+  for (const o of objs) if (o.lane.row >= 7) drawVehicle(g, o);
+  // hedgehog
+  if (hog && state !== "title") {
+    const k = hog.hopT > 0 ? 1 - hog.hopT / HOP : 1;
+    const hx = (hog.x + 0.5) * T, hy = ((hog.hopT > 0 ? hog.fy + (hog.ty - hog.fy) * k : hog.y) + 0.5) * T;
+    const lift = hog.hopT > 0 ? Math.sin(k * Math.PI) * T * 0.15 : 0;
+    if (state === "dying") {
+      if (deathKind === "splash") { g.strokeStyle = "#fff"; g.lineWidth = 2; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(hx, hy, T * (0.15 + i * 0.15) * (stateT * 2), 0, 7); g.stroke(); } }
+      else { g.globalAlpha = Math.max(0, 1 - stateT); drawHog(g, hx, hy, hog.face, T, 1); g.globalAlpha = 1; g.fillStyle = "#ffcc33"; g.font = `${T * 0.5}px PS2P, monospace`; g.textAlign = "center"; g.fillText(deathKind === "time" ? "TIME!" : deathKind === "fox" ? "FOX!" : "OUCH!", hx, hy - T * 0.7); }
+    } else drawHog(g, hx, hy - lift, hog.face, T, hog.hopT > 0 ? 0 : 0);
+  }
+  g.font = `${Math.max(8, T * 0.4)}px PS2P, monospace`; g.textAlign = "center";
+  for (const p of popups) { g.fillStyle = "#fff"; g.globalAlpha = 1 - p.t; g.fillText(p.text, p.x * T, (p.y - p.t) * T); }
+  g.globalAlpha = 1;
+  // timer bar
+  const by = ROWS * T + T * 0.2;
+  g.fillStyle = "#000"; g.fillRect(0, ROWS * T, W, T * 0.8);
+  g.fillStyle = timeLeft < 8 ? "#ff4d4d" : "#5dff8f"; g.fillRect(T * 1.6, by, (W - T * 1.8) * Math.max(0, timeLeft / TIME), T * 0.4);
+  g.fillStyle = "#ffcc33"; g.font = `${T * 0.35}px PS2P, monospace`; g.textAlign = "left"; g.fillText("TIME", T * 0.1, by + T * 0.36);
+}
+
+/* ================= HUD ================= */
+const pad = n => String(n).padStart(6, "0");
+let lastLives = -1;
+function updateHud() {
+  $("score").textContent = pad(score);
+  $("hiscore").textContent = pad(Math.max(hiscore, score));
+  $("level").textContent = level;
+  const shown = Math.max(0, lives - 1);
+  if (shown !== lastLives) {
+    lastLives = shown;
+    const box = $("lives"); box.innerHTML = "";
+    for (let i = 0; i < Math.min(shown, 5); i++) { const c = document.createElement("canvas"); c.width = c.height = 40; box.appendChild(c); drawHog(c.getContext("2d"), 20, 22, 0, 34); }
+  }
+}
+
+/* ================= input ================= */
+const KEYS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], W: [0, -1], S: [0, 1], A: [-1, 0], D: [1, 0] };
+let queued = null;
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if ($("arcade").classList.contains("show")) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("arcadeActions").querySelector(".primary")?.click(); }
+    return;
+  }
+  if (KEYS[e.key]) { e.preventDefault(); request(...KEYS[e.key]); }
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") togglePause();
+});
+function request(dx, dy) { if (hog && hog.hopT > 0) queued = [dx, dy]; else hop(dx, dy); }
+// swipe anywhere (tap = hop forward); the on-screen pad also works
+let sw = null;
+addEventListener("pointerdown", e => {
+  if ($("arcade").classList.contains("show") || e.target.closest("button, .pbtn")) return;
+  sw = { x: e.clientX, y: e.clientY, moved: false };
+});
+addEventListener("pointermove", e => {
+  if (!sw || sw.moved) return;                 // one swipe = one hop
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (Math.hypot(dx, dy) < 24) return;
+  if (Math.abs(dx) > Math.abs(dy)) request(Math.sign(dx), 0); else request(0, Math.sign(dy));
+  sw.moved = true;
+});
+addEventListener("pointerup", () => { if (sw && !sw.moved && state === "play") request(0, -1); sw = null; });
+addEventListener("pointercancel", () => { sw = null; });
+for (const el of document.querySelectorAll(".pbtn")) {
+  const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[el.dataset.k];
+  if (!d) { el.remove(); continue; }
+  let rep = null;
+  el.addEventListener("pointerdown", e => { e.preventDefault(); el.classList.add("on"); request(...d); clearInterval(rep); rep = setInterval(() => request(...d), 190); });
+  const up = () => { el.classList.remove("on"); clearInterval(rep); };
+  el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("pointerleave", up);
+}
+
+let prevState = null;
+function togglePause() {
+  if (state === "paused") { state = prevState; $("banner").textContent = ""; return; }
+  if (state === "play" || state === "ready") { prevState = state; setState("paused"); showPauseMenu(); }
+}
+$("pauseBtn").onclick = togglePause;
+document.addEventListener("visibilitychange", () => { if (document.hidden && (state === "play" || state === "ready")) togglePause(); });
+
+
+/* ================= arcade screens ================= */
+let board = null;
+
+function showPauseMenu() {
+  showPause(GAME_ID, togglePause);
+}
+function enterName(score) {
+  return submitScore(GAME_ID, score);
+}
+async function gameOver() {
+  board = await fetchBoard(GAME_ID);
+  let id = null;
+  if (qualifies(board, score)) id = await enterName(score);
+  returnToMenu(GAME_ID, `YOU SCORED <b>${pad(score)}</b> &middot; LEVEL ${level}`, id);
+}
+
+/* ================= main loop ================= */
+let last = performance.now();
+function frame(now) {
+  requestAnimationFrame(frame);
+  music.play(state === "title" ? "attract" : (state === "ready" || state === "play" || state === "dying") ? "hop" : null);
+  const dt = Math.min((now - last) / 1000, 0.033); last = now;
+  try {
+    if (state !== "paused") update(dt);
+    draw(now / 1000);
+  } catch (err) { console.error("frame error", err); }
+}
+
+homes = HOMES.map(() => false); buildLanes(); newHog();
+resize();
+document.fonts?.ready.then(resize);
+updateHud();
+requestAnimationFrame(frame);
+if (location.hash === "#play") { history.replaceState(null, "", location.pathname); board = await fetchBoard(GAME_ID); if (board?.[0]) hiscore = board[0].score; startGame(); }
+
+// a back swipe pauses the game instead of leaving the page
+guardBack(() => ["play", "ready", "dying", "clear"].includes(state), () => { if (state === "play" || state === "ready") togglePause(); });
+
+// test hooks
+window.__hog = { get state() { return state; }, get score() { return score; }, get lives() { return lives; }, get level() { return level; },
+  get hog() { return hog; }, get homes() { return homes; }, get objs() { return objs; }, hop: (dx, dy) => request(dx, dy),
+  place: (x, y) => { hog.x = hog.tx = x; hog.y = hog.ty = y; hog.hopT = 0; }, fillHomes: n => { for (let i = 0; i < n; i++) homes[i] = true; }, kill: () => die("squash"), setLives: n => { lives = n; updateHud(); } };
+</script>
+</body>
+</html>

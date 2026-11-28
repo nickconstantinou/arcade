@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Hidden Atlas</title>
+<link rel="manifest" href="/find/app.webmanifest">
+<link rel="apple-touch-icon" href="/find/atlas-192.png">
+<meta name="theme-color" content="#1a2923">
+<script type="module" src="/pwa.js"></script>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main id="game">
+  <header>
+    <div class="place"><small id="chapter"></small><h1 id="place"></h1></div>
+    <div class="tally"><small>Score</small><strong id="score">0</strong></div>
+    <button type="button" id="pause" aria-label="Pause">Ⅱ</button>
+  </header>
+  <section id="viewport" aria-label="Search scene">
+    <canvas id="picture" aria-label="Illustrated search scene"></canvas>
+    <div id="effects" aria-hidden="true"></div>
+    <div class="zoom" aria-label="Zoom controls">
+      <button type="button" id="fit">Fit</button>
+      <button type="button" id="out" aria-label="Zoom out">−</button>
+      <button type="button" id="in" aria-label="Zoom in">+</button>
+    </div>
+    <div id="notice" role="status"></div>
+    <div id="chapterEnd" hidden>
+      <div class="chapter-card">
+        <small id="endChapter"></small>
+        <h2 id="endTitle"></h2>
+        <p id="bonus"></p>
+        <button type="button" id="next"></button>
+      </div>
+    </div>
+  </section>
+  <footer>
+    <div class="tray-title"><span class="mouse-instruction">Double-click to find</span><span class="touch-instruction">Double-tap to find</span><span id="count"></span></div>
+    <ul id="objects" tabindex="0" aria-label="Objects to find"></ul>
+  </footer>
+</main>
+<div class="arcade" id="arcade">
+  <div id="crt">
+    <h2 id="logo">THE HIDDEN ATLAS</h2>
+    <p id="arcadeMsg"></p>
+    <div id="entry" hidden>
+      <div id="entryInfo"></div>
+      <label for="entryName">Enter your name</label>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="abtn primary" id="entrySave">Save</button>
+      <button class="abtn" id="entrySkip">Skip &amp; return</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+<script type="module" src="./game.js"></script>
+</body>
+</html>

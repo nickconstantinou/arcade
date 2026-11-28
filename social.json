@@ -1,0 +1,18 @@
+{
+  "arcade": ["Arcade", "", "Fifteen games. One arcade. Find your favourite and chase a high score.", "#f0ab54", "ARCADE COLLECTION"],
+  "shutbox": ["Shut the Box", "box", "Roll the dice, flip the tiles and shut the box.", "#efbd74", "DICE • TABLETOP"],
+  "pacnpaint": ["Pac ’n’ Paint", "paint", "Paint every path and outsmart the blobs.", "#fccc52", "MAZE • ARCADE"],
+  "honeyheist": ["Honey Heist", "honey", "Climb for honey and stay one step ahead of the beetles.", "#ffbf5a", "PLATFORM • ARCADE"],
+  "sockhunt": ["Sock Hunt", "sock", "Explore the house and find all the odd socks before morning.", "#e6a6ef", "PLATFORM • EXPLORATION"],
+  "puffclimb": ["Puff Climb", "puff", "Bounce from platform to platform and see how high you can climb.", "#9bd4f6", "BOUNCE • ARCADE"],
+  "hedgehoghop": ["Hedgehog Hop", "hog", "Dodge traffic and ride logs and ducks to get home.", "#bdd87b", "CROSSING • ARCADE"],
+  "bubblereef": ["Bubble Reef", "reef", "Aim, bounce and match colourful bubbles under the sea.", "#89e8d8", "BUBBLE SHOOTER"],
+  "potionpour": ["Potion Pour", "potion", "Sort colourful potions in a wizard’s 3D laboratory.", "#d1a7fd", "WATER SORT • PUZZLE"],
+  "starjet": ["Star Jet", "jet", "Assemble your rocket, collect fuel and blast off.", "#a8c8ff", "JETPACK • ARCADE"],
+  "yachtroll": ["Yacht Roll", "yacht", "Roll five dice and make every box on the scorecard count.", "#c8e0a0", "FIVE DICE • TABLETOP"],
+  "regrummy": ["Regimental Rummy", "rummy", "Play thirteen rounds with a new wildcard each round.", "#f1cf81", "CARDS • TABLETOP"],
+  "dinopinball": ["Dino Pinball", "pinball", "Shoot the volcano and trigger multiball across three prehistoric tables.", "#b6de7e", "3D PINBALL"],
+  "critterkart": ["Critter Kart", "kart", "Race, drift and dodge flying items across three 3D tracks.", "#ffbf75", "3D KART RACING"],
+  "splatattack": ["Splat Attack", "splat", "Explore three forts with snowballs and paintball blasters.", "#95e9ff", "FIRST-PERSON • ARCADE"],
+  "hiddenatlas": ["The Hidden Atlas", "find", "Explore three illustrated worlds and hunt for 27 hidden treasures.", "#f1cf81", "HIDDEN OBJECTS"]
+}

@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b2419">
+<title>REGIMENTAL RUMMY</title>
+<script>if (location.hash !== "#play") location.replace("/?game=regrummy");</script>
+<style>
+  @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(circle at 50% 35%, #164832 0%, #0b2419 72%, #06150e 100%);
+    color: #fff; font-family: "PS2P", monospace; }
+  body { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+
+  /* Top HUD */
+  #hud { position: fixed; top: 0; left: 0; right: 0; height: 50px; display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 10px; font-size: clamp(8px, 2.2vw, 11px); line-height: 1.45; gap: 6px; z-index: 6;
+    background: rgba(5, 18, 12, .94); border-bottom: 2px solid #c99b3b; }
+  #hud .lbl { color: #8ec9ad; }
+  #hud .val { color: #fff; }
+  #wildPill { background: linear-gradient(180deg, #ffdf6b, #d99b1e); color: #1a0f00; border: 2px solid #fff3c4;
+    border-radius: 8px; padding: 4px 8px; font-size: clamp(8px, 2.3vw, 11px); box-shadow: 0 0 12px rgba(255,204,51,.5); white-space: nowrap; }
+  #hudBtns { display: flex; gap: 6px; align-items: center; }
+  .hbtn { font-family: inherit; font-size: clamp(8px, 2.2vw, 11px); background: #102b1e; color: #ffcc33; border: 2px solid #c99b3b;
+    height: 34px; padding: 0 9px; border-radius: 6px; cursor: pointer; }
+  .hbtn:active { transform: translateY(1px); }
+
+  /* Main vertical table layout */
+  #table { position: fixed; top: 50px; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Opponents strip */
+  #seats { display: flex; gap: 6px; justify-content: center; padding: 6px 8px 4px; flex: none; flex-wrap: wrap; }
+  .seat { flex: 1 1 0; max-width: 190px; min-width: 92px; background: rgba(7,22,15,.85); border: 2px solid #265941; border-radius: 8px;
+    padding: 5px 7px; font-size: clamp(7px, 1.9vw, 9px); line-height: 1.5; transition: border-color .15s, box-shadow .15s; }
+  .seat.turn { border-color: #ffcc33; box-shadow: 0 0 12px rgba(255,204,51,.4); background: rgba(24,58,41,.92); }
+  .seat.out { border-color: #5dff8f; }
+  .seat .sname { color: #ffcc33; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seat .smeta { display: flex; justify-content: space-between; color: #b8dfcb; margin-top: 2px; }
+  .seat .smeta b { color: #fff; font-weight: normal; }
+  .seat .outTag { color: #5dff8f; }
+
+  /* Center decks + ticker */
+  #centerBar { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 4px 10px 6px; flex: none; }
+  .pileWrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .pileLbl { font-size: clamp(6.5px, 1.8vw, 8px); color: #9cd4b8; }
+  .pileCard { width: 58px; height: 80px; border-radius: 7px; cursor: pointer; position: relative; transition: transform .12s, box-shadow .12s; }
+  .pileCard.glow { box-shadow: 0 0 0 3px #ffcc33, 0 0 18px rgba(255,204,51,.75); animation: pglow 1.1s ease-in-out infinite; }
+  @keyframes pglow { 50% { transform: translateY(-2px); } }
+  .deckBack { background: repeating-linear-gradient(45deg, #7a1b24 0 5px, #5c1118 5px 10px); border: 3px solid #f0d796;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; color: #f7e4b2; font-size: 9px; box-shadow: 3px 3px 0 #07140d; }
+  .deckBack .cnt { font-size: 11px; margin-top: 4px; color: #ffcc33; }
+  .emptyPile { border: 2px dashed #3d7d5e; background: rgba(0,0,0,.22); display: flex; align-items: center; justify-content: center; font-size: 8px; color: #6fa68a; }
+
+  #ticker { flex: 1; max-width: 280px; min-width: 110px; background: rgba(5,16,11,.72); border: 2px solid #265941; border-radius: 8px;
+    padding: 7px 9px; font-size: clamp(7.5px, 2vw, 9.5px); line-height: 1.65; color: #e2f5eb; text-align: center; min-height: 64px;
+    display: flex; flex-direction: column; justify-content: center; }
+  #ticker .phase { color: #ffcc33; margin-bottom: 2px; }
+  #ticker .warn { color: #ff6e6e; }
+
+  /* Table melds area */
+  #meldsArea { flex: 1; min-height: 60px; overflow-y: auto; overflow-x: hidden; padding: 6px 10px;
+    display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; gap: 8px;
+    background: rgba(0,0,0,.16); border-top: 1px solid rgba(201,155,59,.28); border-bottom: 1px solid rgba(201,155,59,.28); }
+  #meldsEmpty { color: #699e83; font-size: clamp(7.5px, 2vw, 9.5px); align-self: center; text-align: center; line-height: 1.8; }
+  .meldGroup { background: rgba(7,22,15,.82); border: 2px solid #2c6b4e; border-radius: 8px; padding: 4px 6px 5px;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: default; transition: border-color .12s, transform .12s; }
+  .meldGroup.canAdd { border-color: #5dff8f; box-shadow: 0 0 14px rgba(93,255,143,.55); cursor: pointer; }
+  .meldGroup.canAdd:hover, .meldGroup.canSwap:hover { transform: translateY(-2px); }
+  .meldGroup.canSwap { border-color: #ffcc33; box-shadow: 0 0 16px rgba(255,204,51,.65); cursor: pointer; }
+  .meldHdr { font-size: 7px; color: #8ec9ad; display: flex; gap: 6px; align-items: center; }
+  .meldHdr .addBadge { background: #5dff8f; color: #052012; padding: 1px 4px; border-radius: 3px; }
+  .meldHdr .swapBadge { background: #ffcc33; color: #2a1400; padding: 1px 4px; border-radius: 3px; }
+  .meldCards { display: flex; }
+  .mcard { width: 34px; height: 48px; border-radius: 5px; background: #fbf8f0; border: 1.5px solid #8a7b61; color: #161b26;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 9px; line-height: 1.15;
+    margin-left: -9px; box-shadow: 1px 1px 4px rgba(0,0,0,.45); position: relative; }
+  .mcard:first-child { margin-left: 0; }
+  .mcard.red { color: #c9222b; }
+  .mcard.wild { background: linear-gradient(160deg, #fff6c9, #f7c948); border-color: #fff; color: #5c3200; }
+  .mcard .asTag { font-size: 6px; color: #7a4200; margin-top: 1px; }
+
+  /* Player action buttons */
+  #actionBar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; padding: 6px 8px 4px; flex: none; }
+  .actBtn { font-family: inherit; font-size: clamp(8px, 2.3vw, 11px); padding: 9px 11px; border-radius: 8px; cursor: pointer;
+    background: #102a1d; color: #fff; border: 2px solid #3c7d5e; transition: transform .08s, box-shadow .12s; }
+  .actBtn:active { transform: translateY(1px); }
+  .actBtn:disabled { opacity: .35; cursor: default; }
+  .actBtn.go { background: linear-gradient(180deg, #4df087, #1ca653); color: #042110; border-color: #d4ffe3; box-shadow: 0 0 12px rgba(93,255,143,.45); }
+  .actBtn.warn { background: linear-gradient(180deg, #ffbd3b, #d97a16); color: #1c0c00; border-color: #fff2c2; }
+  .actBtn.subtle { border-color: #6c8f7e; color: #cfe8dc; }
+
+  /* Player Hand */
+  #handWrap { flex: none; padding: 22px 10px max(12px, env(safe-area-inset-bottom)); overflow-x: auto; overflow-y: hidden;
+    display: flex; justify-content: safe center; background: linear-gradient(0deg, rgba(4,13,9,.94) 0%, rgba(4,13,9,.45) 100%); }
+  #hand { display: flex; align-items: flex-end; min-height: 98px; padding: 0 8px; }
+
+  /* Standard full playing card */
+  .card { width: 62px; height: 88px; border-radius: 8px; background: linear-gradient(180deg, #ffffff 0%, #f5efe1 100%);
+    border: 2px solid #96866a; color: #161d2b; position: relative; flex: none; cursor: pointer;
+    box-shadow: 0 3px 8px rgba(0,0,0,.5); transition: transform .12s, box-shadow .12s, border-color .12s;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 5px 5px; }
+  #hand .card { margin-left: var(--overlap, -14px); }
+  #hand .card:first-child { margin-left: 0; }
+  .card.red { color: #c9202a; }
+  .card.wild { background: linear-gradient(155deg, #fff9d6 0%, #ffd24c 65%, #e39b18 100%); border-color: #fff3b0; color: #4a2500;
+    box-shadow: 0 3px 12px rgba(255,204,51,.55); }
+  .card.sel { transform: translateY(-16px); border-color: #5dff8f; box-shadow: 0 8px 18px rgba(93,255,143,.65); z-index: 20 !important; }
+  .card .tl { font-size: 11px; line-height: 1.1; text-align: left; }
+  .card .mid { font-size: 22px; text-align: center; line-height: 1; }
+  .card .br { font-size: 9px; text-align: right; opacity: .75; }
+  .card .wBadge { position: absolute; top: 3px; right: 3px; font-size: 6px; background: #4a2500; color: #ffe066; padding: 2px 3px; border-radius: 3px; }
+  .pileCard.card { width: 58px; height: 80px; }
+  .pileCard.card .mid { font-size: 19px; }
+
+  @media (max-width: 480px) {
+    .card { width: 54px; height: 78px; padding: 4px; }
+    .card .tl { font-size: 9.5px; }
+    .card .mid { font-size: 18px; }
+    .pileCard, .pileCard.card { width: 50px; height: 70px; }
+    #hand { min-height: 88px; }
+  }
+  @media (max-height: 520px) and (orientation: landscape) {
+    #hud { height: 40px; }
+    #table { top: 40px; }
+    .card { width: 50px; height: 70px; padding: 3px; }
+    .card .mid { font-size: 16px; }
+    .pileCard, .pileCard.card { width: 46px; height: 64px; }
+    #hand { min-height: 76px; }
+    #handWrap { padding: 10px 8px 6px; }
+  }
+
+  /* Pass-device privacy screen & Round summary modal */
+  .modal { position: fixed; inset: 0; z-index: 15; display: none; align-items: center; justify-content: center; background: rgba(4,13,9,.92); padding: 14px; }
+  .modal.show { display: flex; }
+  .mcardBox { width: min(520px, 100%); max-height: 92vh; overflow: auto; background: #0c2419; border: 4px solid #c99b3b; border-radius: 12px;
+    padding: 16px 14px; text-align: center; font-size: clamp(9px, 2.4vw, 12px); line-height: 1.8; box-shadow: 0 0 30px rgba(0,0,0,.8); }
+  .mcardBox h2 { color: #ffcc33; font-size: 1.25em; margin: 0 0 8px; font-weight: normal; }
+  .mcardBox .sub { color: #5dff8f; margin-bottom: 10px; }
+  table.rtbl { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: .88em; }
+  table.rtbl th, table.rtbl td { padding: 5px 6px; border-bottom: 1px solid #22523b; text-align: left; }
+  table.rtbl th { color: #4dd2ff; }
+  table.rtbl td.r, table.rtbl th.r { text-align: right; }
+  table.rtbl tr.win td { color: #5dff8f; }
+  .deadCards { font-size: .82em; color: #c7e6d6; }
+
+  /* Arcade CRT screens */
+  .arcade { position: fixed; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.85); padding: 12px; }
+  .arcade.show { display: flex; }
+  .crt { font-family: "PS2P", monospace; color: #fff; text-align: center; width: min(580px, 100%); max-height: 100%; overflow: auto;
+    padding: 16px 12px; border: 4px solid #e0892b; border-radius: 14px; background: #05060a; position: relative;
+    box-shadow: 0 0 30px rgba(224,137,43,.45), inset 0 0 60px rgba(0,0,0,.9); font-size: clamp(9px, 2.6vw, 13px); line-height: 1.85; touch-action: pan-y; }
+  .crt::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: 10px;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); }
+  .logo { font-size: clamp(15px, 5.2vw, 26px); color: #ffcc33; text-shadow: 3px 3px 0 #c0392b, 0 0 14px rgba(255,200,50,.6); margin: 4px 0 4px; letter-spacing: 1px; font-weight: normal; }
+  .tag { color: #5dff8f; margin-bottom: 6px; }
+  .crt h2 { font-size: 1.05em; color: #3cf; margin: 10px 0 6px; font-weight: normal; }
+  table.hs { margin: 0 auto; border-collapse: collapse; }
+  table.hs td { padding: 1px 8px; white-space: pre; }
+  table.hs td.r { text-align: right; }
+  .c0 { color: #ff5a5a } .c1 { color: #ffa64d } .c2 { color: #ffee4d } .c3 { color: #5dff8f } .c4 { color: #4dd2ff } .c5 { color: #c77dff }
+  .hi, .blink { animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  .amsg { min-height: 1em; margin: 4px 0; }
+  .amsg b { color: #ffcc33; font-weight: normal; }
+  .foot { color: #888; margin-top: 8px; font-size: .85em; }
+  .abtn { font-family: inherit; font-size: .95em; background: #111; color: #fff; border: 3px solid #fff; padding: 9px 11px; margin: 4px 3px; cursor: pointer; }
+  .abtn.primary { border-color: #ffcc33; color: #ffcc33; }
+  .abtn.sel { background: #ffcc33; color: #000; border-color: #ffcc33; }
+  .abtn.start { display: block; margin: 8px auto 4px; font-size: 1.4em; padding: 12px 30px; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 22px #ffcc33; } }
+  .entry .yellow { color: #ffcc33; }
+  .entry input { font-family: inherit; font-size: 17px; width: 12ch; text-align: center; background: #000; color: #ffcc33;
+    border: none; border-bottom: 3px solid #ffcc33; outline: none; padding: 6px; margin: 6px 0; text-transform: uppercase; }
+  .howto { color: #aaa; font-size: .8em; margin: 5px 0; }
+  .optRow { display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; align-items: center; margin: 4px 0; font-size: .85em; }
+  .optLbl { color: #4dd2ff; margin-right: 4px; }
+</style>
+<link rel="manifest" href="/rummy/app.webmanifest">
+<link rel="apple-touch-icon" href="/rummy/app-192.png">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<div id="hud">
+  <div><span class="lbl">ROUND</span> <span class="val" id="roundVal">1/13</span></div>
+  <div id="wildPill">WILD: A&#9733;</div>
+  <div id="hudBtns">
+    <button class="hbtn" id="pauseBtn" aria-label="Pause">II</button>
+  </div>
+</div>
+
+<div id="table">
+  <div id="seats"></div>
+  <div id="centerBar">
+    <div class="pileWrap">
+      <div class="pileCard deckBack" id="stockPile"><div>DECK</div><div class="cnt" id="stockCnt">0</div></div>
+      <div class="pileLbl">STOCK</div>
+    </div>
+    <div id="ticker"><div class="phase" id="phaseLbl">YOUR TURN</div><div id="tickerMsg">DRAW A CARD</div></div>
+    <div class="pileWrap">
+      <div class="pileCard" id="discardPile"></div>
+      <div class="pileLbl">DISCARD</div>
+    </div>
+  </div>
+  <div id="meldsArea"></div>
+  <div id="actionBar"></div>
+  <div id="handWrap"><div id="hand"></div></div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="mcardBox" id="modalBox"></div>
+</div>
+
+<div class="arcade" id="arcade">
+  <div class="crt" id="crt">
+    <h1 class="logo" id="logo">REGIMENTAL RUMMY</h1>
+    <div class="amsg" id="arcadeMsg"></div>
+    <div class="entry" id="entry" hidden>
+      <div class="blink yellow">NEW LOW SCORE!</div>
+      <div id="entryInfo"></div>
+      <div>ENTER YOUR NAME</div>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done"><br>
+      <button class="abtn primary" id="entrySave">SAVE</button><button class="abtn" id="entrySkip">SKIP</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+
+<script type="module">
+import { fetchBoard, qualifies, guardBack, showPause, submitScore, returnToMenu } from "../arcade.js";
+import { music } from "../music.js";
+const $ = id => document.getElementById(id);
+const GAME_ID = "regrummy";
+
+/* ================= Cards & Progressive Rules (A -> K wildcards) ================= */
+const RANKS = ["", "A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"];
+const SUITS = ["♠", "♥", "♦", "♣"];
+const IS_RED = s => s === 1 || s === 2;
+const NPC_NAMES = ["GEN. TONY", "COL. ALEX", "MAJ. PHIL", "CAPT. ANDY", "BRIG. NICK"];
+
+const isWild = (c, w) => c.rank === w;
+const cardPts = (c, w) => c.rank === w ? 20 : c.rank;   // A=1, 2..10=face, J=11, Q=12, K=13, current Wild=20
+const cardStr = c => `${RANKS[c.rank]}${SUITS[c.suit]}`;
+
+let nextCardId = 1;
+function makeSingleDeck() {
+  const d = [];
+  for (let s = 0; s < 4; s++) {
+    for (let r = 1; r <= 13; r++) d.push({ id: nextCardId++, rank: r, suit: s });
+  }
+  for (let i = d.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [d[i], d[j]] = [d[j], d[i]];
+  }
+  return d;
+}
+
+/* ================= Meld Validation (Books & Runs with Wildcards) ================= */
+function checkBook(cards, wildRank) {
+  if (cards.length < 3) return null;
+  const nats = cards.filter(c => !isWild(c, wildRank));
+  const wilds = cards.filter(c => isWild(c, wildRank));
+  if (nats.length > 0 && !nats.every(c => c.rank === nats[0].rank)) return null;
+  const rank = nats.length ? nats[0].rank : wildRank;
+  const ordered = [...nats.sort((a, b) => a.suit - b.suit), ...wilds];
+  return { type: "book", rank, cards: ordered, label: `BOOK ${RANKS[rank]}s` };
+}
+
+function tryRun(cards, wildRank, aceHigh) {
+  const nats = cards.filter(c => !isWild(c, wildRank));
+  const wilds = cards.filter(c => isWild(c, wildRank));
+  if (!nats.length) return null;
+  const suit = nats[0].suit;
+  if (!nats.every(c => c.suit === suit)) return null;
+  const mapR = r => (aceHigh && r === 1) ? 14 : r;
+  const minB = aceHigh ? 2 : 1, maxB = aceHigh ? 14 : 13;
+
+  const byR = new Map();
+  for (const c of nats) {
+    const mr = mapR(c.rank);
+    if (byR.has(mr)) return null;   // duplicate rank in run
+    byR.set(mr, c);
+  }
+  const rs = [...byR.keys()].sort((a, b) => a - b);
+  const lo = rs[0], hi = rs[rs.length - 1];
+  const span = hi - lo + 1;
+  if (span > cards.length) return null;
+  const extra = cards.length - span;
+  // Place extra wilds at high end first, then low end
+  let end = Math.min(maxB, hi + extra);
+  let start = end - cards.length + 1;
+  if (start < minB) {
+    start = minB;
+    end = start + cards.length - 1;
+    if (end > maxB) return null;
+  }
+  const slots = [];
+  let wi = 0;
+  for (let r = start; r <= end; r++) {
+    if (byR.has(r)) slots.push({ card: byR.get(r), asRank: r === 14 ? 1 : r });
+    else slots.push({ card: wilds[wi++], asRank: r === 14 ? 1 : r, isWildSlot: true });
+  }
+  return {
+    type: "run", suit, start, end, aceHigh,
+    cards: slots.map(s => s.card),
+    slots,
+    label: `RUN ${SUITS[suit]}`,
+  };
+}
+
+function checkRun(cards, wildRank) {
+  if (cards.length < 3 || cards.length > 13) return null;
+  return tryRun(cards, wildRank, false) || tryRun(cards, wildRank, true);
+}
+
+function validateMeld(cards, wildRank) {
+  return checkBook(cards, wildRank) || checkRun(cards, wildRank);
+}
+
+function canLayOff(meld, addCards, wildRank) {
+  if (!addCards.length) return null;
+  const combined = [...meld.cards, ...addCards];
+  return meld.type === "book" ? checkBook(combined, wildRank) : checkRun(combined, wildRank);
+}
+
+function canSwapWild(meld, card, wildRank) {
+  if (!card || isWild(card, wildRank)) return null;
+  if (meld.type === "run" && meld.slots) {
+    const slotIdx = meld.slots.findIndex(sl => sl.isWildSlot && meld.suit === card.suit && sl.asRank === card.rank);
+    if (slotIdx < 0) return null;
+    const wildCard = meld.slots[slotIdx].card;
+    const nextCards = meld.cards.map(c => c.id === wildCard.id ? card : c);
+    const updated = checkRun(nextCards, wildRank);
+    return updated ? { updated, wildCard } : null;
+  }
+  if (meld.type === "book") {
+    const wildCard = meld.cards.find(c => isWild(c, wildRank));
+    if (!wildCard) return null;
+    const nats = meld.cards.filter(c => !isWild(c, wildRank));
+    if (!nats.length || card.rank !== meld.rank) return null;
+    if (nats.some(c => c.suit === card.suit)) return null;
+    const nextCards = meld.cards.map(c => c.id === wildCard.id ? card : c);
+    const updated = checkBook(nextCards, wildRank);
+    return updated ? { updated, wildCard } : null;
+  }
+  return null;
+}
+
+/* ================= Smart NPC Meld Finder & Decision Engine ================= */
+function findBestMelds(hand, wildRank) {
+  const wilds = hand.filter(c => isWild(c, wildRank));
+  const nats = hand.filter(c => !isWild(c, wildRank));
+  const cands = [];
+
+  // Candidate books
+  const byRank = {};
+  for (const c of nats) (byRank[c.rank] ||= []).push(c);
+  for (const arr of Object.values(byRank)) {
+    for (let wn = 0; wn <= Math.min(wilds.length, 3); wn++) {
+      if (arr.length + wn >= 3) {
+        const takeN = Math.min(arr.length, 4);
+        const set = [...arr.slice(0, takeN), ...wilds.slice(0, wn)];
+        const m = checkBook(set, wildRank);
+        if (m) cands.push(m);
+        if (arr.length >= 3 && wn === 0 && arr.length > 3) {
+          const m3 = checkBook(arr.slice(0, 3), wildRank);
+          if (m3) cands.push(m3);
+        }
+      }
+    }
+  }
+  if (wilds.length >= 3) {
+    const m = checkBook(wilds.slice(0, 3), wildRank);
+    if (m) cands.push(m);
+  }
+
+  // Candidate runs per suit
+  const bySuit = [[], [], [], []];
+  for (const c of nats) bySuit[c.suit].push(c);
+  for (let s = 0; s < 4; s++) {
+    // deduplicate by rank for run building
+    const uniqMap = new Map();
+    for (const c of bySuit[s]) if (!uniqMap.has(c.rank)) uniqMap.set(c.rank, c);
+    for (const aceHigh of [false, true]) {
+      const mapR = r => (aceHigh && r === 1) ? 14 : r;
+      const sorted = [...uniqMap.values()].sort((a, b) => mapR(a.rank) - mapR(b.rank));
+      for (let i = 0; i < sorted.length; i++) {
+        for (let j = i; j < sorted.length; j++) {
+          const slice = sorted.slice(i, j + 1);
+          const span = mapR(slice[slice.length - 1].rank) - mapR(slice[0].rank) + 1;
+          const needW = Math.max(span - slice.length, Math.max(0, 3 - slice.length));
+          if (needW <= wilds.length && slice.length + needW >= 3 && slice.length + needW <= 13) {
+            const m = tryRun([...slice, ...wilds.slice(0, needW)], wildRank, aceHigh);
+            if (m) cands.push(m);
+          }
+        }
+      }
+    }
+  }
+
+  // Deduplicate by card-id set and sort by deadwood reduction descending
+  const seen = new Set();
+  const unique = [];
+  for (const m of cands) {
+    const k = m.cards.map(c => c.id).sort((a, b) => a - b).join(",");
+    if (seen.has(k)) continue;
+    seen.add(k);
+    m.pts = m.cards.reduce((a, c) => a + cardPts(c, wildRank), 0);
+    unique.push(m);
+  }
+  unique.sort((a, b) => b.pts - a.pts || b.cards.length - a.cards.length);
+
+  let bestPts = 0, bestSet = [];
+  let nodes = 0;
+  function dfs(idx, usedIds, curPts, curSet) {
+    if (curPts > bestPts) { bestPts = curPts; bestSet = curSet.slice(); }
+    if (++nodes > 3500 || idx >= unique.length) return;
+    for (let i = idx; i < unique.length; i++) {
+      const m = unique[i];
+      if (m.cards.some(c => usedIds.has(c.id))) continue;
+      for (const c of m.cards) usedIds.add(c.id);
+      curSet.push(m);
+      dfs(i + 1, usedIds, curPts + m.pts, curSet);
+      curSet.pop();
+      for (const c of m.cards) usedIds.delete(c.id);
+    }
+  }
+  dfs(0, new Set(), 0, []);
+  return bestSet;
+}
+
+function handDeadwood(hand, wildRank) {
+  const best = findBestMelds(hand, wildRank);
+  const used = new Set(best.flatMap(m => m.cards.map(c => c.id)));
+  return hand.filter(c => !used.has(c.id)).reduce((a, c) => a + cardPts(c, wildRank), 0);
+}
+
+/* ================= Sound FX ================= */
+let actx = null, muted = localStorage.getItem("rummy-muted") === "1";
+function beep(freq, dur = 0.06, type = "triangle", vol = 0.05, slide = 0) {
+  if (muted) return;
+  try {
+    actx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), gn = actx.createGain(), t = actx.currentTime;
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
+    gn.gain.setValueAtTime(vol, t); gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(gn).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch {}
+}
+const sfx = {
+  card: () => beep(520, 0.045, "triangle", 0.045, 90),
+  draw: () => beep(360, 0.06, "triangle", 0.045, 160),
+  discard: () => beep(280, 0.055, "triangle", 0.045, -80),
+  meld: () => { [523, 659, 784].forEach((f, i) => setTimeout(() => beep(f, 0.08, "triangle", 0.055), i * 55)); },
+  out: () => { [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => beep(f, 0.1, "square", 0.05), i * 70)); },
+  nope: () => beep(160, 0.12, "square", 0.04, -40),
+};
+
+/* ================= Game State ================= */
+let totalSeats = 3;
+let humanCount = 1;
+let players = [];
+let round = 1;              // 1..13 (wildcard = round: A..K)
+let deck = [], discard = [], tableMelds = [];
+let turnIdx = 0;
+let phase = "draw";         // "draw" | "play" | "npc" | "pass" | "roundOver" | "gameOver"
+let wentOutIdx = -1;        // index of player who first went out this round
+let finalTurnsLeft = 0;
+let selected = new Set();   // selected card IDs in current human player's hand
+let sortMode = "rank";      // "rank" | "suit"
+let tickerText = "DRAW A CARD";
+let state = "title";        // "title" | "play" | "paused" | "over"
+let board = null;
+let npcTimer = null;
+
+function clearNpcTimer() { if (npcTimer) { clearTimeout(npcTimer); npcTimer = null; } }
+const wildRank = () => round;
+const handSizeFor = () => 7; // Every round starts with 7 cards from a single 52-card deck
+
+function sortHand(hand) {
+  const w = wildRank();
+  if (sortMode === "rank") {
+    hand.sort((a, b) => (isWild(a, w) ? 99 : a.rank) - (isWild(b, w) ? 99 : b.rank) || a.suit - b.suit);
+  } else {
+    hand.sort((a, b) => (isWild(a, w) ? 9 : a.suit) - (isWild(b, w) ? 9 : b.suit) || a.rank - b.rank);
+  }
+}
+
+function createPlayers() {
+  const saved = localStorage.getItem("pnp-name") || "YOU";
+  const pool = NPC_NAMES.slice().sort(() => Math.random() - 0.5);
+  const arr = [];
+  let npcI = 0;
+  for (let i = 0; i < totalSeats; i++) {
+    const isHuman = i < humanCount;
+    arr.push({
+      name: isHuman ? (humanCount === 1 ? saved : `PLAYER ${i + 1}`) : pool[npcI++],
+      human: isHuman,
+      hand: [],
+      hasMelded: false,
+      score: 0,
+      rounds: [],
+    });
+  }
+  return arr;
+}
+
+function startNewGame() {
+  clearNpcTimer();
+  players = createPlayers();
+  round = 1;
+  state = "play";
+  $("arcade").classList.remove("show");
+  $("modal").classList.remove("show");
+  startRound();
+}
+
+function startRound() {
+  clearNpcTimer();
+  deck = makeSingleDeck();
+  discard = [];
+  tableMelds = [];
+  wentOutIdx = -1;
+  finalTurnsLeft = 0;
+  selected.clear();
+  const nCards = handSizeFor(round);
+  for (const p of players) {
+    p.hand = deck.splice(0, nCards);
+    p.hasMelded = false;
+    sortHand(p.hand);
+  }
+  discard.push(deck.pop());
+  turnIdx = (round - 1) % players.length;
+  tickerText = `ROUND ${round}: ${RANKS[round]}s ARE WILD!`;
+  beginTurn();
+}
+
+function replenishDeckIfEmpty() {
+  if (deck.length > 0 || discard.length <= 1) return;
+  const top = discard.pop();
+  deck = discard.splice(0);
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  discard.push(top);
+}
+
+function beginTurn() {
+  clearNpcTimer();
+  selected.clear();
+  const P = players[turnIdx];
+  if (P.human) {
+    if (humanCount > 1) {
+      phase = "pass";
+      render();
+      showPassCurtain(P.name);
+    } else {
+      phase = "draw";
+      tickerText = wentOutIdx >= 0 ? "FINAL TURN! DRAW A CARD" : "TAP DECK OR DISCARD TO DRAW";
+      render();
+    }
+  } else {
+    phase = "npc";
+    tickerText = `${P.name} IS THINKING…`;
+    render();
+    npcTimer = setTimeout(() => runNpcTurn(), 650);
+  }
+}
+
+function showPassCurtain(name) {
+  $("modalBox").innerHTML = `
+    <h2>PASS THE DEVICE</h2>
+    <div class="sub">${name}'S TURN</div>
+    <div>ROUND ${round}/13 &middot; WILD: <b>${RANKS[round]}★</b></div>
+    ${wentOutIdx >= 0 ? `<div style="color:#ff8080;margin-top:6px">${players[wentOutIdx].name} WENT OUT — FINAL TURN!</div>` : ""}
+    <div style="margin-top:14px"><button class="abtn primary start" id="revealBtn">REVEAL HAND</button></div>`;
+  $("modal").classList.add("show");
+  $("revealBtn").onclick = () => {
+    $("modal").classList.remove("show");
+    phase = "draw";
+    tickerText = wentOutIdx >= 0 ? "FINAL TURN! DRAW A CARD" : `${name}: DRAW A CARD`;
+    render();
+  };
+}
+
+function drawFrom(source) {
+  if (state !== "play" || phase !== "draw") return;
+  const P = players[turnIdx];
+  let card;
+  if (source === "discard") {
+    if (!discard.length) { sfx.nope(); return; }
+    card = discard.pop();
+    tickerText = `TOOK ${cardStr(card)} FROM DISCARD`;
+  } else {
+    replenishDeckIfEmpty();
+    if (!deck.length) { sfx.nope(); return; }
+    card = deck.pop();
+    tickerText = `DREW ${cardStr(card)}`;
+  }
+  P.hand.push(card);
+  sortHand(P.hand);
+  phase = "play";
+  sfx.draw();
+  render();
+}
+
+function meldSelected() {
+  if (state !== "play" || phase !== "play") return;
+  const P = players[turnIdx];
+  const chosen = P.hand.filter(c => selected.has(c.id));
+  const m = validateMeld(chosen, wildRank());
+  if (!m) { sfx.nope(); return; }
+  P.hand = P.hand.filter(c => !selected.has(c.id));
+  P.hasMelded = true;
+  selected.clear();
+  tableMelds.push({ ...m, owner: P.name });
+  sfx.meld();
+  tickerText = `MELDED ${m.label}!`;
+  if (P.hand.length === 0) { handlePlayerOut(turnIdx); return; }
+  render();
+}
+
+function layOffSelected(meldIdx) {
+  if (state !== "play" || phase !== "play") return;
+  const P = players[turnIdx];
+  if (!P.hasMelded) { sfx.nope(); tickerText = "LAY DOWN YOUR OWN MELD FIRST!"; render(); return; }
+  const chosen = P.hand.filter(c => selected.has(c.id));
+  const updated = canLayOff(tableMelds[meldIdx], chosen, wildRank());
+  if (!updated) { sfx.nope(); return; }
+  P.hand = P.hand.filter(c => !selected.has(c.id));
+  selected.clear();
+  tableMelds[meldIdx] = { ...updated, owner: tableMelds[meldIdx].owner };
+  sfx.meld();
+  tickerText = `LAID OFF ONTO ${updated.label}!`;
+  if (P.hand.length === 0) { handlePlayerOut(turnIdx); return; }
+  render();
+}
+
+function swapWildSelected(meldIdx) {
+  if (state !== "play" || phase !== "play") return;
+  const P = players[turnIdx];
+  if (!P.hasMelded) { sfx.nope(); tickerText = "LAY DOWN YOUR OWN MELD FIRST!"; render(); return; }
+  const chosen = P.hand.filter(c => selected.has(c.id));
+  if (chosen.length !== 1) { sfx.nope(); return; }
+  const res = canSwapWild(tableMelds[meldIdx], chosen[0], wildRank());
+  if (!res) { sfx.nope(); return; }
+  P.hand = P.hand.filter(c => c.id !== chosen[0].id);
+  P.hand.push(res.wildCard);
+  sortHand(P.hand);
+  selected.clear();
+  tableMelds[meldIdx] = { ...res.updated, owner: tableMelds[meldIdx].owner };
+  sfx.out();
+  tickerText = `SWAPPED ${cardStr(chosen[0])} FOR WILD ${cardStr(res.wildCard)}!`;
+  render();
+}
+
+function discardSelected(cardId = null) {
+  if (state !== "play" || phase !== "play") return;
+  const P = players[turnIdx];
+  const id = cardId ?? (selected.size === 1 ? [...selected][0] : null);
+  if (id == null) { sfx.nope(); return; }
+  const idx = P.hand.findIndex(c => c.id === id);
+  if (idx < 0) return;
+  const [card] = P.hand.splice(idx, 1);
+  discard.push(card);
+  selected.clear();
+  sfx.discard();
+  tickerText = `${P.name} DISCARDED ${cardStr(card)}`;
+  if (P.hand.length === 0) { handlePlayerOut(turnIdx); return; }
+  advanceTurn();
+}
+
+function handlePlayerOut(idx) {
+  const P = players[idx];
+  sfx.out();
+  if (wentOutIdx < 0) {
+    wentOutIdx = idx;
+    finalTurnsLeft = players.length - 1;
+    tickerText = `${P.name} WENT OUT! LAST TURN FOR OTHERS!`;
+    advanceTurn(true);
+  } else {
+    tickerText = `${P.name} ALSO WENT OUT!`;
+    advanceTurn();
+  }
+}
+
+function advanceTurn(justWentOut = false) {
+  if (!justWentOut && wentOutIdx >= 0) {
+    finalTurnsLeft--;
+    if (finalTurnsLeft <= 0) { endRound(); return; }
+  }
+  turnIdx = (turnIdx + 1) % players.length;
+  if (turnIdx === wentOutIdx) { endRound(); return; }
+  beginTurn();
+}
+
+/* ================= NPC Turn AI ================= */
+function runNpcTurn() {
+  if (state !== "play" || phase !== "npc") return;
+  const P = players[turnIdx];
+  const w = wildRank();
+
+  // 1. Decide whether to take top discard or draw from stock
+  const topD = discard[discard.length - 1];
+  let tookDiscard = false;
+  if (topD) {
+    const curDw = handDeadwood(P.hand, w);
+    const withDw = handDeadwood([...P.hand, topD], w);
+    const laysOff = P.hasMelded && tableMelds.some(m => canLayOff(m, [topD], w));
+    if (isWild(topD, w) || laysOff || withDw <= curDw - 4) {
+      P.hand.push(discard.pop());
+      tookDiscard = true;
+    }
+  }
+  if (!tookDiscard) {
+    replenishDeckIfEmpty();
+    if (deck.length) P.hand.push(deck.pop());
+  }
+  sfx.draw();
+  tickerText = `${P.name} ${tookDiscard ? "TOOK " + cardStr(P.hand[P.hand.length - 1]) : "DREW FROM DECK"}`;
+  render();
+
+  npcTimer = setTimeout(() => {
+    if (state !== "play" || phase !== "npc") return;
+    // 2. Lay down best melds (always lay down on final turn, or whenever we have a meld!)
+    const melds = findBestMelds(P.hand, w);
+    let actionsDone = [];
+    for (const m of melds) {
+      const ids = new Set(m.cards.map(c => c.id));
+      P.hand = P.hand.filter(c => !ids.has(c.id));
+      P.hasMelded = true;
+      tableMelds.push({ ...m, owner: P.name });
+      actionsDone.push(m.label);
+    }
+    // 2b. If NPC already melded, check if swapping a wildcard off the table lets it form an extra meld right away!
+    if (P.hasMelded && P.hand.length >= 2) {
+      for (let ci = 0; ci < P.hand.length; ci++) {
+        const c = P.hand[ci];
+        let swapped = false;
+        for (let mi = 0; mi < tableMelds.length; mi++) {
+          const res = canSwapWild(tableMelds[mi], c, w);
+          if (!res) continue;
+          const testHand = P.hand.filter((_, k) => k !== ci).concat(res.wildCard);
+          const newMelds = findBestMelds(testHand, w);
+          if (newMelds.length > 0) {
+            P.hand = testHand;
+            tableMelds[mi] = { ...res.updated, owner: tableMelds[mi].owner };
+            actionsDone.push(`SWAP ${cardStr(res.wildCard)}★`);
+            for (const nm of newMelds) {
+              const ids = new Set(nm.cards.map(x => x.id));
+              P.hand = P.hand.filter(x => !ids.has(x.id));
+              tableMelds.push({ ...nm, owner: P.name });
+              actionsDone.push(nm.label);
+            }
+            swapped = true;
+            break;
+          }
+        }
+        if (swapped) break;
+      }
+    }
+    // 3. Lay off remaining cards onto table melds (only once this NPC has laid down its own meld!)
+    let progress = P.hasMelded;
+    while (progress && P.hand.length > 0) {
+      progress = false;
+      for (let ci = 0; ci < P.hand.length; ci++) {
+        const c = P.hand[ci];
+        for (let mi = 0; mi < tableMelds.length; mi++) {
+          const upd = canLayOff(tableMelds[mi], [c], w);
+          if (upd) {
+            P.hand.splice(ci, 1);
+            tableMelds[mi] = { ...upd, owner: tableMelds[mi].owner };
+            actionsDone.push(`+${cardStr(c)}`);
+            progress = true;
+            break;
+          }
+        }
+        if (progress) break;
+      }
+    }
+    if (actionsDone.length) {
+      sfx.meld();
+      tickerText = `${P.name}: ${actionsDone.slice(0, 2).join(", ")}`;
+      render();
+    }
+    if (P.hand.length === 0) { handlePlayerOut(turnIdx); return; }
+
+    npcTimer = setTimeout(() => {
+      if (state !== "play" || phase !== "npc") return;
+      // 4. Discard highest deadwood card that contributes least to potential melds
+      let worstIdx = 0, bestScore = -1e9;
+      for (let i = 0; i < P.hand.length; i++) {
+        const c = P.hand[i];
+        const rem = P.hand.filter((_, k) => k !== i);
+        // keep wilds unless it's our very last card!
+        let sc = cardPts(c, w) * 2 - (isWild(c, w) && P.hand.length > 1 ? 100 : 0);
+        // penalize breaking near-pairs or near-runs
+        const sameRank = rem.filter(x => x.rank === c.rank).length;
+        const nearSuit = rem.filter(x => x.suit === c.suit && Math.abs(x.rank - c.rank) <= 2).length;
+        sc -= sameRank * 10 + nearSuit * 6;
+        if (sc > bestScore) { bestScore = sc; worstIdx = i; }
+      }
+      const [drop] = P.hand.splice(worstIdx, 1);
+      discard.push(drop);
+      sfx.discard();
+      tickerText = `${P.name} DISCARDED ${cardStr(drop)}`;
+      if (P.hand.length === 0) { handlePlayerOut(turnIdx); return; }
+      advanceTurn();
+    }, 520);
+  }, 550);
+}
+
+/* ================= Round End & Game End ================= */
+function endRound() {
+  clearNpcTimer();
+  phase = "roundOver";
+  const w = wildRank();
+  const rows = players.map((p, idx) => {
+    const pts = p.hand.reduce((a, c) => a + cardPts(c, w), 0);
+    p.rounds.push(pts);
+    p.score += pts;
+    return { p, idx, pts, left: p.hand.map(cardStr).join(" ") || "WENT OUT!" };
+  });
+  render();
+
+  const isFinal = round >= 13;
+  const sorted = rows.slice().sort((a, b) => a.p.score - b.p.score);
+  $("modalBox").innerHTML = `
+    <h2>${isFinal ? "CAMPAIGN COMPLETE!" : `ROUND ${round} COMPLETE`}</h2>
+    <div class="sub">${isFinal ? `WINNER: ${sorted[0].p.name} (${sorted[0].p.score} PTS)` : `NEXT WILD: ${RANKS[round + 1]}★ (${handSizeFor(round + 1)} CARDS)`}</div>
+    <table class="rtbl">
+      <tr><th>PLAYER</th><th>LEFTOVER</th><th class="r">+PTS</th><th class="r">TOTAL</th></tr>
+      ${rows.map(r => `<tr class="${r.pts === 0 ? "win" : ""}"><td>${r.p.name}</td><td class="deadCards">${r.left}</td><td class="r">${r.pts}</td><td class="r"><b>${r.p.score}</b></td></tr>`).join("")}
+    </table>
+    <button class="abtn primary start" id="nextRoundBtn">${isFinal ? "FINISH &amp; LEADERBOARD" : `▶ ROUND ${round + 1} (${RANKS[round + 1]}★)`}</button>`;
+  $("modal").classList.add("show");
+  $("nextRoundBtn").onclick = () => {
+    $("modal").classList.remove("show");
+    if (isFinal) finishGame();
+    else { round++; startRound(); }
+  };
+}
+
+
+async function finishGame() {
+  state = "over";
+  music.jingle("clear");
+  const score = players[0].score;
+  const best = Math.min(...players.map(player => player.score));
+  const id = qualifies(await fetchBoard(GAME_ID), score, true) ? await enterName(score) : null;
+  returnToMenu(GAME_ID, `YOUR SCORE: ${score} · ${score === best ? "YOU WON" : `LOWEST SCORE: ${best}`}`, id);
+}
+
+/* ================= Rendering ================= */
+function cardHTML(c, w, extraCls = "", clickable = false) {
+  const wild = isWild(c, w);
+  const cls = `card${IS_RED(c.suit) ? " red" : ""}${wild ? " wild" : ""}${extraCls ? " " + extraCls : ""}`;
+  return `<div class="${cls}" ${clickable ? `data-cid="${c.id}"` : ""}>
+    <div class="tl">${RANKS[c.rank]}<br>${SUITS[c.suit]}</div>
+    ${wild ? `<div class="wBadge">WILD</div>` : ""}
+    <div class="mid">${SUITS[c.suit]}</div>
+    <div class="br">${RANKS[c.rank]}</div>
+  </div>`;
+}
+
+function render() {
+  const w = wildRank();
+  $("roundVal").textContent = `${round}/13`;
+  $("wildPill").innerHTML = `WILD: ${RANKS[w]}&#9733;`;
+
+  // Seats strip
+  $("seats").innerHTML = players.map((p, idx) => `
+    <div class="seat${idx === turnIdx && state === "play" ? " turn" : ""}${idx === wentOutIdx ? " out" : ""}">
+      <div class="sname">${p.name}${p.human ? "" : " 🤖"}</div>
+      <div class="smeta"><span>${idx === wentOutIdx ? `<span class="outTag">OUT!</span>` : `${p.hand.length} CARDS`}</span><b>${p.score}</b></div>
+    </div>`).join("");
+
+  // Stock & Discard piles
+  const isDraw = state === "play" && phase === "draw";
+  const isPlay = state === "play" && phase === "play";
+  $("stockCnt").textContent = deck.length;
+  $("stockPile").classList.toggle("glow", isDraw);
+
+  const dp = $("discardPile");
+  const topD = discard[discard.length - 1];
+  if (topD) {
+    const wild = isWild(topD, w);
+    dp.className = `pileCard card${IS_RED(topD.suit) ? " red" : ""}${wild ? " wild" : ""}${isDraw ? " glow" : ""}`;
+    dp.innerHTML = `<div class="tl">${RANKS[topD.rank]}<br>${SUITS[topD.suit]}</div>${wild ? `<div class="wBadge">WILD</div>` : ""}<div class="mid">${SUITS[topD.suit]}</div><div class="br">${RANKS[topD.rank]}</div>`;
+  } else {
+    dp.className = "pileCard emptyPile";
+    dp.innerHTML = "EMPTY";
+  }
+
+  // Ticker
+  const curP = players[turnIdx];
+  $("phaseLbl").textContent = curP ? (curP.human ? (isDraw ? `${curP.name}: DRAW` : `${curP.name}: MELD OR DISCARD`) : `${curP.name}'S TURN`) : "";
+  $("tickerMsg").textContent = tickerText;
+
+  // Table melds
+  const viewer = players[turnIdx]?.human ? players[turnIdx] : players.find(p => p.human) || players[0];
+  const selCards = (isPlay || isDraw) && viewer ? viewer.hand.filter(c => selected.has(c.id)) : [];
+  if (isDraw && selCards.length >= 3) {
+    const pm = validateMeld(selCards, w);
+    if (pm) $("tickerMsg").textContent = `DRAW A CARD FIRST TO MELD ${pm.label}!`;
+  }
+  const canUserLayOff = !!viewer?.hasMelded;
+  const ma = $("meldsArea");
+  if (!tableMelds.length) {
+    ma.innerHTML = `<div id="meldsEmpty">NO MELDS ON TABLE YET<br>SELECT 3+ CARDS FOR A BOOK OR RUN</div>`;
+  } else {
+    ma.innerHTML = tableMelds.map((m, mi) => {
+      const canSwap = isPlay && canUserLayOff && selCards.length === 1 && !!canSwapWild(m, selCards[0], w);
+      const eligible = isPlay && canUserLayOff && selCards.length > 0 && !!canLayOff(m, selCards, w);
+      const cardsMarkup = m.type === "run" && m.slots
+        ? m.slots.map(sl => {
+            const c = sl.card, wild = isWild(c, w);
+            return `<div class="mcard${IS_RED(c.suit) ? " red" : ""}${wild ? " wild" : ""}"><div>${RANKS[c.rank]}${SUITS[c.suit]}</div>${sl.isWildSlot ? `<div class="asTag">${RANKS[sl.asRank]}</div>` : ""}</div>`;
+          }).join("")
+        : m.cards.map(c => {
+            const wild = isWild(c, w);
+            return `<div class="mcard${IS_RED(c.suit) ? " red" : ""}${wild ? " wild" : ""}"><div>${RANKS[c.rank]}${SUITS[c.suit]}</div></div>`;
+          }).join("");
+      const badge = canSwap ? `<span class="swapBadge">&#8644; SWAP WILD</span>` : eligible ? `<span class="addBadge">+ ADD</span>` : "";
+      const cls = `meldGroup${canSwap ? " canSwap" : eligible ? " canAdd" : ""}`;
+      return `<div class="${cls}" data-mi="${mi}" data-act="${canSwap ? "swap" : eligible ? "add" : ""}">
+        <div class="meldHdr"><span>${m.label}</span>${badge}</div>
+        <div class="meldCards">${cardsMarkup}</div>
+      </div>`;
+    }).join("");
+    ma.querySelectorAll(".meldGroup[data-act='swap']").forEach(el => el.onclick = () => swapWildSelected(+el.dataset.mi));
+    ma.querySelectorAll(".meldGroup[data-act='add']").forEach(el => el.onclick = () => layOffSelected(+el.dataset.mi));
+  }
+
+  // Action bar
+  const ab = $("actionBar");
+  if (isDraw) {
+    ab.innerHTML = `
+      <button class="actBtn warn" id="btnDrawDeck">DRAW DECK</button>
+      <button class="actBtn go" id="btnDrawDisc" ${topD ? "" : "disabled"}>TAKE ${topD ? cardStr(topD) : "—"}</button>
+      <button class="actBtn subtle" id="btnSort">SORT: ${sortMode.toUpperCase()}</button>`;
+    $("btnDrawDeck").onclick = () => drawFrom("deck");
+    $("btnDrawDisc").onclick = () => drawFrom("discard");
+    $("btnSort").onclick = toggleSort;
+  } else if (isPlay) {
+    const validM = validateMeld(selCards, w);
+    const rawLayOffIdx = selCards.length ? tableMelds.findIndex(m => canLayOff(m, selCards, w)) : -1;
+    const rawSwapIdx = selCards.length === 1 ? tableMelds.findIndex(m => canSwapWild(m, selCards[0], w)) : -1;
+    const eligibleMeldIdx = canUserLayOff ? rawLayOffIdx : -1;
+    const swapMeldIdx = canUserLayOff ? rawSwapIdx : -1;
+    const blockedLayOff = !canUserLayOff && (rawLayOffIdx >= 0 || rawSwapIdx >= 0);
+    if (blockedLayOff && !validM) $("tickerMsg").textContent = "LAY DOWN YOUR OWN MELD FIRST TO LAY OFF OR SWAP!";
+    ab.innerHTML = `
+      <button class="actBtn${validM ? " go" : ""}" id="btnMeld" ${validM ? "" : "disabled"}>${validM ? `MELD ${validM.label}` : "MELD (3+)"}</button>
+      ${swapMeldIdx >= 0 ? `<button class="actBtn warn" id="btnSwapWild">&#8644; SWAP WILD</button>` : ""}
+      <button class="actBtn${eligibleMeldIdx >= 0 ? " go" : ""}" id="btnLayOff" ${eligibleMeldIdx >= 0 ? "" : "disabled"}>${blockedLayOff ? "MELD FIRST" : "+ LAY OFF"}</button>
+      <button class="actBtn${selCards.length === 1 ? " warn" : ""}" id="btnDiscard" ${selCards.length === 1 ? "" : "disabled"}>DISCARD</button>
+      <button class="actBtn subtle" id="btnSort">SORT: ${sortMode.toUpperCase()}</button>`;
+    $("btnMeld").onclick = meldSelected;
+    if ($("btnSwapWild")) $("btnSwapWild").onclick = () => swapWildSelected(swapMeldIdx);
+    $("btnLayOff").onclick = () => { if (eligibleMeldIdx >= 0) layOffSelected(eligibleMeldIdx); };
+    $("btnDiscard").onclick = () => discardSelected();
+    $("btnSort").onclick = toggleSort;
+  } else {
+    ab.innerHTML = `<button class="actBtn subtle" id="btnSort">SORT: ${sortMode.toUpperCase()}</button>`;
+    $("btnSort").onclick = toggleSort;
+  }
+
+  // Human Hand (hide during pass-device curtain; preserve horizontal scroll position on tap)
+  const handWrap = $("handWrap");
+  const prevScroll = handWrap.scrollLeft;
+  const handEl = $("hand");
+  if (!viewer || phase === "pass") {
+    handEl.innerHTML = "";
+    return;
+  }
+  const n = viewer.hand.length;
+  const overlap = n <= 6 ? -4 : n <= 10 ? -14 : n <= 13 ? -20 : -25;
+  handEl.style.setProperty("--overlap", overlap + "px");
+  handEl.innerHTML = viewer.hand.map(c => cardHTML(c, w, selected.has(c.id) ? "sel" : "", true)).join("");
+  handWrap.scrollLeft = prevScroll;
+  handEl.querySelectorAll("[data-cid]").forEach(el => {
+    el.onclick = () => {
+      if (state !== "play" || (phase !== "play" && phase !== "draw")) return;
+      const cid = +el.dataset.cid;
+      if (selected.has(cid)) selected.delete(cid); else selected.add(cid);
+      sfx.card();
+      render();
+    };
+  });
+}
+
+function toggleSort() {
+  sortMode = sortMode === "rank" ? "suit" : "rank";
+  for (const p of players) if (p.human) sortHand(p.hand);
+  sfx.card();
+  render();
+}
+
+$("stockPile").onclick = () => drawFrom("deck");
+$("discardPile").onclick = () => {
+  if (phase === "draw") drawFrom("discard");
+  else if (phase === "play" && selected.size === 1) discardSelected();
+};
+
+/* ================= Pause & Arcade Screens ================= */
+let prevState = null;
+function togglePause() {
+  if (state === "paused") { state = prevState; $("arcade").classList.remove("show"); if (phase === "npc") npcTimer = setTimeout(runNpcTurn, 400); return; }
+  if (state === "play") { clearNpcTimer(); prevState = state; state = "paused"; showPauseMenu(); }
+}
+$("pauseBtn").onclick = togglePause;
+
+addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if ($("arcade").classList.contains("show")) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("arcadeActions").querySelector(".primary")?.click(); }
+    return;
+  }
+  if (e.key === "p" || e.key === "P" || e.key === "Escape") togglePause();
+});
+
+
+
+function showPauseMenu() {
+  showPause(GAME_ID, togglePause);
+}
+
+function enterName(score) {
+  return submitScore(GAME_ID, score);
+}
+
+/* ================= Music Loop & Boot ================= */
+setInterval(() => {
+  music.play(state === "title" ? "attract" : state === "play" ? "rummy" : null);
+}, 250);
+
+players = createPlayers();
+render();
+
+if (location.hash === "#play") {
+  window.history.replaceState(null, "", location.pathname);
+  board = await fetchBoard(GAME_ID);
+  startNewGame();
+}
+
+guardBack(() => state === "play", () => { if (state === "play") togglePause(); });
+
+// Test hooks
+window.__rr = {
+  get state() { return state; }, get phase() { return phase; }, get round() { return round; },
+  get wildRank() { return wildRank(); }, get players() { return players; }, get turnIdx() { return turnIdx; },
+  get tableMelds() { return tableMelds; }, get discard() { return discard; }, get deck() { return deck; },
+  get wentOutIdx() { return wentOutIdx; },
+  validateMeld, canLayOff, canSwapWild, findBestMelds, cardPts,
+  startNewGame, setConfig(s, h) { totalSeats = s; humanCount = h; },
+  drawFrom, selectIds(ids) { selected = new Set(ids); render(); },
+  meldSelected, layOffSelected, swapWildSelected, discardSelected, endRound, setRound(r) { round = r; startRound(); },
+};
+</script>
+</body>
+</html>
