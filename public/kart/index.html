@@ -676,7 +676,7 @@ let diffIdx = savedIdx("kart-diff", 1, DIFFS.length);
 let karts = [], player = null, raceIdx = 0, raceT = 0, countT = 0, endT = 0, finishOrder = [];
 let gp = null;   // { pts: {charId: points}, results: [], timeBonus }
 let projectiles = [];
-const input = { steer: 0, gas: false, brake: false, drift: false, item: false, keySteer: 0, stick: 0 };
+const input = { keyTarget: 0, gas: false, brake: false, drift: false, item: false, keySteer: 0, stick: 0 };
 let autopilot = false;
 
 function newKart(ci, isPlayer, gridPos) {
@@ -902,11 +902,15 @@ function driveKart(k, ctl, dt) {
     let rate;
     if (k.drift) {
       k.driftT += dt * (1 + 0.6 * Math.max(0, ctl.steer * k.drift));
-      rate = k.drift * (1.0 + 0.85 * ctl.steer * k.drift) * 1.45;
+      rate = k.drift * (1 + 0.68 * ctl.steer * k.drift) * 1.35;
       k.v -= k.v * 0.06 * dt;
     } else {
       const sp = Math.abs(k.v);
-      rate = ctl.steer * (k.isPlayer && !autopilot ? 2.3 : 2.6) * (1 - 0.27 * Math.min(1, sp / VMAX)) * Math.min(1, sp / 7) * Math.sign(k.v || 1);
+      const manual = k.isPlayer && !autopilot;
+      // Keep low-speed lock for hairpins and reduce the same input at racing speed.
+      const speedRatio = clamp((sp - 12) / (VMAX - 12), 0, 1);
+      const gain = manual ? lerp(2.2, 1.42, speedRatio) : 2.6 * (1 - 0.27 * Math.min(1, sp / VMAX));
+      rate = ctl.steer * gain * Math.min(1, sp / 7) * Math.sign(k.v || 1);
     }
     k.h -= rate * dt;
   }
@@ -914,7 +918,7 @@ function driveKart(k, ctl, dt) {
   if (k.boostT > 0) k.boostT -= dt;
   if (k.shieldT > 0) k.shieldT -= dt;
   // move (drifting karts slide slightly outwards)
-  const slide = k.drift ? -k.drift * 0.28 : 0;
+  const slide = k.drift ? -k.drift * 0.22 : 0;
   const mh = k.h - slide;
   k.x += Math.sin(mh) * k.v * dt; k.z += Math.cos(mh) * k.v * dt;
   k.hopV -= 22 * dt; k.hopY = Math.max(0, k.hopY + k.hopV * dt); if (k.hopY <= 0) k.hopV = Math.max(0, k.hopV);
@@ -1217,7 +1221,7 @@ addEventListener("keydown", e => {
   keys.add(e.key); syncKeys();
 });
 addEventListener("keyup", e => { keys.delete(e.key); if (e.key.length === 1) { keys.delete(e.key.toLowerCase()); keys.delete(e.key.toUpperCase()); } syncKeys(); });
-function releaseInputs() { keys.clear(); input.stick = 0; input.touchDrift = input.touchBrake = false; stickId = null; resetStick(); ["driftBtn", "brakeBtn", "itemBtn"].forEach(id => $(id).classList.remove("on")); syncKeys(); }
+function releaseInputs() { keys.clear(); input.stick = input.keySteer = 0; input.touchDrift = input.touchBrake = false; stickId = null; resetStick(); ["driftBtn", "brakeBtn", "itemBtn"].forEach(id => $(id).classList.remove("on")); syncKeys(); }
 addEventListener("blur", releaseInputs);
 // touch: floating thumb-stick on the left half, buttons on the right
 let stickId = null, stickX = 0, stickY = 0;
@@ -1225,6 +1229,7 @@ const stick = $("stick"), knob = $("knob");
 function resetStick() { stick.style.left = "90px"; stick.style.top = ""; stick.style.bottom = "50px"; stick.style.marginTop = "0"; knob.style.transform = ""; }
 resetStick();
 $("steerZone").addEventListener("pointerdown", e => {
+  if (stickId !== null) return;
   e.preventDefault(); stickId = e.pointerId; stickX = e.clientX; stickY = e.clientY;
   stick.style.left = stickX + "px"; stick.style.top = stickY + "px"; stick.style.bottom = ""; stick.style.marginTop = "-60px";
   try { $("steerZone").setPointerCapture(e.pointerId); } catch {}
@@ -1235,11 +1240,11 @@ $("steerZone").addEventListener("pointermove", e => {
   // let the stick follow a thumb that drifts too far, so it never runs out of room
   if (Math.abs(dx) > 60) { stickX += dx - Math.sign(dx) * 60; dx = Math.sign(dx) * 60; stick.style.left = stickX + "px"; }
   const s = dx / 52;
-  input.stick = Math.abs(s) < 0.08 ? 0 : clamp(Math.sign(s) * Math.pow((Math.abs(s) - 0.08) / 0.92, 1.25), -1, 1);
+  input.stick = Math.abs(s) < 0.10 ? 0 : clamp(Math.sign(s) * Math.pow((Math.abs(s) - 0.10) / 0.90, 1.6), -1, 1);
   knob.style.transform = `translateX(${dx}px)`;
 });
 const endStick = e => { if (e.pointerId !== stickId) return; stickId = null; input.stick = 0; resetStick(); };
-$("steerZone").addEventListener("pointerup", endStick); $("steerZone").addEventListener("pointercancel", endStick);
+$("steerZone").addEventListener("pointerup", endStick); $("steerZone").addEventListener("pointercancel", endStick); $("steerZone").addEventListener("lostpointercapture", endStick);
 function holdBtn(id, on, off) {
   const el = $(id), ids = new Set();
   el.addEventListener("pointerdown", e => { e.preventDefault(); ids.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch {} el.classList.add("on"); on(); });
@@ -1261,8 +1266,9 @@ function frame(now) {
   music.play(state === "title" ? "attract" : racing ? "kart" : null);
   const dt = last === null ? 0 : Math.max(0, Math.min((now - last) / 1000, 0.05)); last = now;
   // smooth keyboard steering
-  const kt = input.keyTarget || 0;
-  input.keySteer = kt === 0 ? (Math.abs(input.keySteer) < dt * 8 ? 0 : input.keySteer - Math.sign(input.keySteer) * dt * 8) : clamp(input.keySteer + Math.sign(kt - input.keySteer) * dt * 7, -1, 1);
+  const change = input.keyTarget - input.keySteer;
+  const rate = input.keyTarget === 0 ? 14 : 5;
+  input.keySteer += clamp(change, -dt * rate, dt * rate);
   try {
     if (state === "title" && player) {
       const t = now / 1000;
