@@ -5,7 +5,7 @@ import { selectInstallTarget } from "./pwa.js";
 const guides = {
   starstep: [
     "Guide Pip through four stages, from Sunbell Hills to Clockglass Keep. Stomp enemies and bosses, ride lifts, and jump into marked blocks to break them. Look for hidden gem caches and touch flags to save a checkpoint. Coins, gems, stomps and stage clears earn points. Fast clears and keeping all your lives earn bonuses.",
-    "Hold the arrows to move, add Run for extra speed, and hold Jump to jump higher. Release and tap Jump again in the air to double jump. Tap Pause above the playfield.",
+    "Hold or slide across the left pad with one thumb and jump with the other. Tap Run once to toggle extra speed. Hold Jump for height, then release and tap again in the air to double jump. Tap Pause above the playfield.",
     "Use Left/Right or A/D to move, Shift or X to run, and Space, Up or Z to jump. Release and press Jump again in the air to double jump. P or Escape pauses.",
   ],
   mahjong: [

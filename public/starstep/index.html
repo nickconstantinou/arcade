@@ -19,8 +19,8 @@
   </header>
   <canvas tabindex="-1" width="320" height="208" aria-label="Starstep Trail playfield"></canvas>
   <div id="touch" aria-label="Touch controls">
-    <div><button data-input="left" aria-label="Move left">◀</button><button data-input="right" aria-label="Move right">▶</button></div>
-    <div><button data-input="run">Run</button><button data-input="jump">Jump</button></div>
+    <div id="movePad"><button data-input="left" aria-label="Move left">◀</button><button data-input="right" aria-label="Move right">▶</button></div>
+    <div><button id="touchRun" type="button" aria-pressed="false">Run</button><button data-input="jump" type="button">Jump</button></div>
   </div>
   <p id="keys">← → Move · Shift Run · Space Jump · P Pause</p>
 </main>

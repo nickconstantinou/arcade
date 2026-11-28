@@ -15,8 +15,13 @@ button:active,button.held{background:#75586c;border-color:#ffcc90}
 #keys{font-size:9px;line-height:1.6;text-align:center;color:#d1b8dc}
 #touch{display:none;width:100%;justify-content:space-between;gap:12px;touch-action:none;user-select:none}
 #touch div{display:flex;gap:8px}
-#touch button{min-width:60px;min-height:56px;font-size:12px;text-transform:uppercase}
-#touch [data-input=jump]{background:#65465f;border-color:#ca86a2}
+#touch button{min-width:56px;min-height:64px;touch-action:none;font-size:12px;text-transform:uppercase}
+#touch #movePad{gap:0;touch-action:none}
+#movePad button{min-width:clamp(56px,16vw,84px)}
+#movePad button:first-child{border-radius:10px 0 0 10px}
+#movePad button:last-child{border-radius:0 10px 10px 0}
+#touchRun[aria-pressed=true]{background:#75586c;border-color:#ffcc90}
+#touch [data-input=jump]{min-width:clamp(76px,22vw,112px);background:#65465f;border-color:#ca86a2}
 #touch [data-input=jump].held{background:#9c6080}
 dialog{color:inherit;background:#272037;border:2px solid #d69379;border-radius:12px;max-width:min(390px,90vw);text-align:center;padding:20px}
 dialog::backdrop{background:#181521bb}
@@ -30,9 +35,11 @@ dialog button{font-size:10px;padding-inline:16px}
 }
 @media(pointer:coarse) and (orientation:landscape) and (min-width:580px){
   #game{position:relative}
-  canvas,header{width:min(calc(100% - 300px),calc((100dvh - 68px)*1.538))}
+  canvas,header{width:min(calc(100% - 316px),calc((100dvh - 68px)*1.538))}
   #touch{position:absolute;bottom:0;left:0;pointer-events:none}
-  #touch button{pointer-events:auto}
+  #touch button,#movePad{pointer-events:auto}
+  #movePad button{min-width:66px}
+  #touch [data-input=jump]{min-width:76px}
 }
 @media(max-width:345px){#touch button{min-width:52px}}
 .arcade{position:fixed;inset:0;z-index:20;display:none;place-items:center;overflow:auto;background:#181521bb}

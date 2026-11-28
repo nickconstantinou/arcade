@@ -13,7 +13,7 @@ const keyMap = {ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right",
   ShiftLeft:"run",ShiftRight:"run",KeyX:"run",Space:"jump",ArrowUp:"jump",KeyZ:"jump"};
 const pressed = action => [...keyboard].some(code => keyMap[code]===action) ||
   [...pointers.values()].some(button => button.dataset.input===action);
-let jumpPending=false, paused=false, camera=0, particles=[];
+let touchRun=false, jumpPending=false, paused=false, camera=0, particles=[];
 let last=performance.now(), lag=0, stageText="";
 const frameTime=1000/60;
 const sounds = {
@@ -80,18 +80,49 @@ addEventListener("keydown",event => {
   keyboard.add(event.code);
 });
 addEventListener("keyup",event => keyboard.delete(event.code));
-for (const button of document.querySelectorAll("[data-input]")) {
-  button.addEventListener("pointerdown",event => {
-    if (paused || run.state!=="play" || event.button!==0) return;
-    event.preventDefault();
-    if (button.dataset.input==="jump" && !pressed("jump")) jumpPending=true;
-    pointers.set(event.pointerId,button);
-    button.setPointerCapture(event.pointerId);
-    button.classList.add("held");
-  });
-  for (const type of ["pointerup","pointercancel","lostpointercapture"])
-    button.addEventListener(type,event => release(event.pointerId));
+const movePad=$("movePad");
+const jumpButton=document.querySelector('[data-input="jump"]');
+const [leftButton,rightButton]=movePad.querySelectorAll("button");
+const canPlay=() => !paused && run.state==="play";
+function hold(id,button) {
+  if (pointers.get(id)===button) return;
+  release(id);
+  pointers.set(id,button);
+  button.classList.add("held");
 }
+function steer(event) {
+  const bounds=movePad.getBoundingClientRect();
+  const offset=event.clientX-(bounds.left+bounds.width/2);
+  // A small overlap keeps slight thumb drift from reversing direction.
+  const previous=pointers.get(event.pointerId);
+  if (previous && Math.abs(offset)<6) return;
+  hold(event.pointerId,offset<0 ? leftButton : rightButton);
+}
+movePad.addEventListener("pointerdown",event => {
+  if (!canPlay() || event.button!==0) return;
+  event.preventDefault();
+  movePad.setPointerCapture(event.pointerId);
+  steer(event);
+});
+movePad.addEventListener("pointermove",event => {
+  if (pointers.has(event.pointerId)) steer(event);
+});
+jumpButton.addEventListener("pointerdown",event => {
+  if (!canPlay() || event.button!==0) return;
+  event.preventDefault();
+  if (!pressed("jump")) jumpPending=true;
+  jumpButton.setPointerCapture(event.pointerId);
+  hold(event.pointerId,jumpButton);
+});
+for (const control of [movePad,jumpButton]) {
+  for (const type of ["pointerup","pointercancel","lostpointercapture"])
+    control.addEventListener(type,event => release(event.pointerId));
+}
+$("touchRun").addEventListener("click",() => {
+  if (!canPlay()) return;
+  touchRun=!touchRun;
+  $("touchRun").setAttribute("aria-pressed",String(touchRun));
+});
 function setText(id,text) {
   const el=$(id);
   if (el.textContent!==text) el.textContent=text;
@@ -133,7 +164,11 @@ $("result").addEventListener("cancel",event => event.preventDefault());
 
 function tick() {
   const previous=run.player;
-  run.step({left:pressed("left"),right:pressed("right"),run:pressed("run"),jump:pressed("jump"),press:jumpPending});
+  const touchSteering=[...pointers.values()].some(button => button===leftButton || button===rightButton);
+  run.step({
+    left:pressed("left"), right:pressed("right"), run:pressed("run") || (touchRun && touchSteering),
+    jump:pressed("jump"), press:jumpPending,
+  });
   jumpPending=false;
   const target=cameraTarget(run);
   camera=previous!==run.player ? target : camera+(target-camera)*0.16;
