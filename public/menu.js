@@ -1,3 +1,4 @@
+import { refreshMedals, setupPlayers } from "./players.js";
 import { metricsEnabled, setMetricsEnabled } from "./play-metrics.js";
 import { readSavedGame } from "./saved-game.js";
 import { POTION_SAVE_KEY, readPotionProgress, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade } from "./arcade.js";
@@ -220,6 +221,7 @@ async function display(game) {
   $("touch").textContent = touch;
   $("keyboard").textContent = keyboard;
   updateOptions(game);
+  refreshMedals(game);
   $("arcadeActions").scrollTop = 0;
   const scores = await fetchBoard(game.id);
   if (request === token) $("hs").innerHTML = boardHTML(scores, completed?.highlight, game.digits);
@@ -230,6 +232,7 @@ const selector = gameSelector($("gameSel"), initial, game => {
   history.replaceState(null, "", menuURL(game.id));
   display(game);
 }, $("crt"));
+setupPlayers(GAMES);
 display(selector.game);
 
 $("share").onclick = event => {
@@ -271,7 +274,7 @@ updateMetrics();
 addEventListener("storage", updateMetrics);
 
 addEventListener("keydown", event => {
-  if (settings.open || event.target.closest("select, input")) return;
+  if (settings.open || $("playersDialog").open || event.target.closest("select, input")) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault();
     $("crt")._gsGo(event.key === "ArrowLeft" ? -1 : 1);

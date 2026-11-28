@@ -1,4 +1,4 @@
-import { observePlay, recordExit, recordResult, recordScoreSaved } from "./play-metrics.js";
+import { observePlay, recordExit, recordProgressScore, recordResult, recordScoreSaved } from "./play-metrics.js";
 
 // Shared arcade bits: list of games, the game slider and leaderboard helpers.
 export const GAMES = [
@@ -332,7 +332,8 @@ function manageModal(overlay, label, first, escape) {
 
 export async function offerScore(game, score, low = false) {
   // Potion Pour offers scores when leaving an ongoing save.
-  if (game !== "potionpour") recordResult(game);
+  if (game === "potionpour") recordProgressScore(game, score);
+  else recordResult(game, score);
   if (low ? score < 0 : score <= 0) return null;
   const overlay = document.getElementById("arcade");
   const actions = document.getElementById("arcadeActions");

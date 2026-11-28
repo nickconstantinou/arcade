@@ -1,3 +1,5 @@
+import { creditPlay, profileActive } from "./player-credit.js";
+
 const KEY = "arcade-play-metrics";
 let play;
 
@@ -14,13 +16,15 @@ function elapsed() {
   play.seconds += play.active ? Math.max(0, now - play.time) / 1000 : 0;
   play.time = now;
   play.active = !document.hidden && !play.result && !play.left && play.isActive() &&
-    !document.querySelector("#arcade.shared-pause.show");
+    !document.querySelector("#arcade.show, .modal.show, dialog[open]");
 }
 
 function send(beacon = false) {
-  if (!play || !metricsEnabled()) return;
+  if (!play) return;
   play.stage = Math.max(play.stage, play.getStage());
   const {id, game, stage, result, left, scoreSaved, seconds} = play;
+  creditPlay(game, Math.floor(seconds), result, play.score);
+  if (!metricsEnabled()) return;
   const body = JSON.stringify({id, game, stage, result, left, scoreSaved,
     seconds: Math.min(86400, Math.floor(seconds))});
   if (beacon && navigator.sendBeacon?.("/api/play-metrics", body)) return;
@@ -29,7 +33,7 @@ function send(beacon = false) {
 
 export function observePlay(game, isActive, getStage) {
   queueMicrotask(() => {
-    if (play || !metricsEnabled() || typeof crypto.randomUUID !== "function") return;
+    if (play || (!metricsEnabled() && !profileActive()) || typeof crypto.randomUUID !== "function") return;
     function sample() {
       if (!play) {
         if (document.hidden || !isActive()) return;
@@ -67,8 +71,10 @@ export function observePlay(game, isActive, getStage) {
   });
 }
 
-export function recordResult(game) {
-  if (play?.game !== game || play.result) return;
+export function recordResult(game, score) {
+  if (play?.game !== game) return;
+  if (Number.isInteger(score) && score >= 0) play.score = score;
+  if (play.result) { if (play.score !== undefined) send(true); return; }
   elapsed();
   play.result = true;
   play.active = false;
@@ -86,5 +92,12 @@ export function recordExit(game) {
   elapsed();
   play.left = true;
   play.active = false;
+  send(true);
+}
+
+export function recordProgressScore(game, score) {
+  if (play?.game !== game || !Number.isInteger(score) || score < 0) return;
+  elapsed();
+  play.score = score;
   send(true);
 }

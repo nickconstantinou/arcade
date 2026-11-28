@@ -275,7 +275,7 @@ function completeLevel() {
   points += bonus;
   updateScore();
   const final = level === levels.length - 1;
-  if (final) recordResult(ID);
+  if (final) recordResult(ID, Math.max(0,points));
   $("endChapter").textContent = `Scene ${level + 1} of ${levels.length}`;
   $("endTitle").textContent = final ? "Atlas complete" : "Scene complete";
   $("bonus").textContent = `Time bonus +${bonus}`;

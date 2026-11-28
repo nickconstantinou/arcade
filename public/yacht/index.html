@@ -191,6 +191,7 @@
 import * as THREE from "three";
 import { offerScore, fetchBoard, guardBack, showPause, returnToMenu } from "../arcade.js";
 import { between, clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
+import { persistPlayerRun, playerRunSnapshot, resumePlayerRun } from "../player-credit.js";
 import { recordResult } from "../play-metrics.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
@@ -642,6 +643,7 @@ function resumeGame(save) {
       (save.finished === true && save.round !== 13) ||
       !scores.every(([id, points]) => allowed.has(id) && between(points, 0, 50))) return false;
 
+  resumePlayerRun(save.playerRun);
   players = [save.card];
   round = save.round;
   resetTurnDice();
@@ -755,9 +757,9 @@ function scoreCategory(catId) {
   // Advance to next player / next round
   const allDone = players.every(pl => Object.keys(pl.scores).length === ALL_CATS.length);
   if (allDone) {
-    recordResult(GAME_ID);
+    recordResult(GAME_ID, totalScore(players[0]));
     state = "over";
-    if (numPlayers === 1) saveGame(GAME_ID, {card:players[0], round, dice, held, rollsLeft, finished:true});
+    if (numPlayers === 1) saveGame(GAME_ID, {card:players[0], round, dice, held, rollsLeft, finished:true, playerRun:playerRunSnapshot()});
     renderUI();
     music.jingle("clear");
     setTimeout(finishGame, 900);
@@ -774,8 +776,14 @@ function scoreCategory(catId) {
 /* ================= Render Scorecard & HUD ================= */
 const pad4 = n => String(n).padStart(4, "0");
 
+function saveProgress() {
+  if (["play","paused"].includes(state) && numPlayers === 1) saveGame(GAME_ID, {card:players[0], round, dice, held, rollsLeft,
+    playerRun:playerRunSnapshot()});
+}
+persistPlayerRun(saveProgress);
+
 function renderUI() {
-  if (state === "play" && numPlayers === 1) saveGame(GAME_ID, {card:players[0], round, dice, held, rollsLeft});
+  saveProgress();
   const P = players[curPlayer] || { name: "PLAYER 1", scores: {}, yachtBonus: 0 };
   const tot = totalScore(P);
   $("playerLbl").textContent = P.name;

@@ -229,6 +229,7 @@
 <script type="module">
 import { esc, offerScore, guardBack, showPause, returnToMenu } from "../arcade.js";
 import { between, clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
+import { persistPlayerRun, playerRunSnapshot, resumePlayerRun } from "../player-credit.js";
 import { recordResult } from "../play-metrics.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
@@ -505,6 +506,7 @@ function resumeGame(save) {
 
   ({ players, round, deck, discard, tableMelds, turnIdx, phase, wentOutIdx,
     finalTurnsLeft, sortMode, tickerText, npcStep } = save);
+  resumePlayerRun(save.playerRun);
   selected = new Set(save.selected);
   nextCardId = Math.max(...cards.map(c => c.id)) + 1;
   state = "play";
@@ -884,7 +886,7 @@ function showRoundResult() {
   const rows = players.map(p => ({p, pts:p.rounds.at(-1), left:p.hand.map(cardStr).join(" ") || "WENT OUT!"}));
 
   const isFinal = round >= 13;
-  if (isFinal) recordResult(GAME_ID);
+  if (isFinal) recordResult(GAME_ID, players[0].score);
   const sorted = rows.slice().sort((a, b) => a.p.score - b.p.score);
   $("modalBox").innerHTML = `
     <h2>${isFinal ? "CAMPAIGN COMPLETE!" : `ROUND ${round} COMPLETE`}</h2>
@@ -925,11 +927,17 @@ function cardHTML(c, w, extraCls = "", clickable = false) {
   </div>`;
 }
 
-function render() {
-  if (state === "play" && humanCount === 1 && totalSeats === 3) {
+function saveProgress() {
+  if (["play","paused"].includes(state) && humanCount === 1 && totalSeats === 3) {
     saveGame(GAME_ID, {players, round, deck, discard, tableMelds, turnIdx, phase,
-      wentOutIdx, finalTurnsLeft, selected:[...selected], sortMode, tickerText, npcStep});
+      wentOutIdx, finalTurnsLeft, selected:[...selected], sortMode, tickerText, npcStep,
+      playerRun:playerRunSnapshot()});
   }
+}
+persistPlayerRun(saveProgress);
+
+function render() {
+  saveProgress();
   const w = wildRank();
   $("roundVal").textContent = `${round}/13`;
   $("wildPill").innerHTML = `WILD: ${RANKS[w]}&#9733;`;

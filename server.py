@@ -9,6 +9,7 @@ from functools import partial
 from urllib.parse import parse_qs, urlparse
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
+import players
 from play_metrics import report, save_snapshot, snapshot_valid
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -60,7 +61,7 @@ def ranked(scores, game=None):
 
 
 NO_CACHE_PATHS = {
-    "/", "/index.html", "/classic.html", "/arcade.js", "/saved-game.js", "/play-metrics.js", "/music.js", "/menu.js", "/pwa.js",
+    "/", "/index.html", "/classic.html", "/arcade.js", "/saved-game.js", "/play-metrics.js", "/players.js", "/player-credit.js", "/players.css", "/music.js", "/menu.js", "/pwa.js",
     "/hidden-atlas-worker.js", "/find/pwa.js",
     *{f"/starstep/{file}" for file in ("game.js", "engine.mjs", "levels.mjs", "art.mjs", "style.css")},
     "/find/game.js", "/find/style.css", "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",
@@ -70,7 +71,7 @@ NO_CACHE_PATHS = {
 
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
-        if getattr(self, "path", "").split("?")[0] == "/api/play-metrics":
+        if getattr(self, "path", "").split("?")[0] in {"/api/play-metrics", "/api/players/credit"}:
             return
         sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
 
@@ -81,10 +82,13 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
-    def send_json(self, code, obj):
+    def send_json(self, code, obj, cookie=None):
         body = json.dumps(obj).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
+        if cookie is not None:
+            age = 31536000 if cookie else 0
+            self.send_header("Set-Cookie", f"{players.COOKIE}={cookie}; Path=/; Max-Age={age}; HttpOnly; Secure; SameSite=Strict")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -131,7 +135,84 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         return BytesIO(body)
 
+    def player_get(self, path, query):
+        token = players.token_from(self.headers.get("Cookie"))
+        with players.database(DATA_DIR) as db:
+            if path == "/api/players/me":
+                profile = players.current(db, token)
+                return self.send_json(200, {"profile": players.profile_view(db, profile) if profile else None})
+            if path == "/api/players/rankings":
+                period = query.get("period", ["week"])[0]
+                game = query.get("game", [None])[0]
+                if period not in {"week", "all"} or (game is not None and game not in GAMES):
+                    return self.send_json(400, {"error": "Invalid ranking."})
+                return self.send_json(200, players.rankings(db, period, game))
+            if path == "/api/players/profile":
+                ident = query.get("id", [""])[0]
+                profile = db.execute("SELECT id,name,listed,favourite FROM profiles WHERE id=? AND listed=1",
+                                     (ident,)).fetchone()
+                if profile:
+                    return self.send_json(200, {"profile": players.profile_view(db, profile)})
+        return self.send_json(404, {"error": "Profile unavailable."})
+
+    def player_post(self, path):
+        if self.headers.get("Sec-Fetch-Site") not in {None, "same-origin", "none"}:
+            return self.send_json(403, {"error": "Same-origin only."})
+        origin = self.headers.get("Origin")
+        if origin and origin not in {PUBLIC_ORIGIN, "http://" + (self.headers.get("Host") or ""),
+                                     "https://" + (self.headers.get("Host") or "")}:
+            return self.send_json(403, {"error": "Same-origin only."})
+        token = players.token_from(self.headers.get("Cookie"))
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 512:
+                raise ValueError
+            entry = json.loads(self.rfile.read(size))
+            if not isinstance(entry, dict):
+                raise ValueError
+        except (ValueError, UnicodeError, RecursionError):
+            return self.send_json(400, {"error": "Invalid request."})
+        try:
+            if path == "/api/players/create":
+                code = players.create(DATA_DIR, entry.get("name"))
+                return self.send_json(201, {"code": code}, code)
+            if path == "/api/players/recover":
+                code = entry.get("code")
+                with players.database(DATA_DIR) as db:
+                    if not isinstance(code, str) or not players.CODE.fullmatch(code) or not players.current(db, code):
+                        return self.send_json(401, {"error": "Recovery code was not recognised."})
+                return self.send_json(200, {}, code)
+            if path == "/api/players/logout":
+                return self.send_json(200, {}, "")
+            if path == "/api/players/settings":
+                if players.settings(DATA_DIR, token, entry.get("listed"), entry.get("favourite"), GAMES):
+                    return self.send_json(200, {})
+                return self.send_json(401, {"error": "Sign in to edit your profile."})
+            if path == "/api/players/credit":
+                game, ident, seconds, result = (entry.get(key) for key in ("game", "id", "seconds", "result"))
+                score = entry.get("score")
+                if (not isinstance(game, str) or game not in GAMES or
+                        not isinstance(ident, str) or not players.ID.fullmatch(ident) or
+                        not isinstance(entry.get("profile"), str) or not players.ID.fullmatch(entry["profile"]) or
+                        type(seconds) is not int or not 0 <= seconds <= 86400 or type(result) is not bool or
+                        (score is not None and ((not result and game != "potionpour") or type(score) is not int or not 0 <= score <= SCORE_CAPS.get(game, MAX_SCORE)))):
+                    raise ValueError("Invalid play credit.")
+                if token and players.credit(DATA_DIR, token, entry):
+                    if score is not None:
+                        players.personal_best(DATA_DIR, token, game, score, game in LOW_GAMES)
+                    return self.send_json(200, {})
+                return self.send_json(401, {"error": "Sign in to earn points."})
+        except ValueError as error:
+            return self.send_json(400, {"error": str(error)})
+        return self.send_json(404, {"error": "Unknown action."})
+
     def do_GET(self):
+        url = urlparse(self.path)
+        if url.path.startswith("/api/players/"):
+            try:
+                return self.player_get(url.path, parse_qs(url.query))
+            except (OSError, sqlite3.Error):
+                return self.send_json(503, {"error": "Profiles are temporarily unavailable."})
         if self.path.split("?")[0] == "/api/scores":
             qs = parse_qs(urlparse(self.path).query)
             game = qs.get("game", ["shutbox"])[0]
@@ -161,6 +242,21 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        path = self.path.split("?")[0]
+        if path.startswith("/api/players/"):
+            if path in {"/api/players/create", "/api/players/recover"}:
+                ip = self.client_address[0]
+                key = ("profile", ip)
+                now = time.time()
+                with lock:
+                    hits = [t for t in recent.get(key, []) if now - t < 60]
+                    if len(hits) >= 30:
+                        return self.send_json(429, {"error": "Try again in a minute."})
+                    recent[key] = hits + [now]
+            try:
+                return self.player_post(path)
+            except (OSError, sqlite3.Error):
+                return self.send_json(503, {"error": "Profiles are temporarily unavailable."})
         if self.path.split("?")[0] == "/api/play-metrics":
             return self.receive_metrics()
         if self.path.split("?")[0] != "/api/scores":

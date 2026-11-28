@@ -33,3 +33,21 @@ random ID per visit and store no display names, score values, or persistent
 player IDs. Records older than 90 days are removed on the next write. Players
 can turn collection off under **Arcade menu → Play analytics**. The report is
 available locally and is not served by the arcade website.
+
+## Player profiles
+
+Players can create a private nickname profile from the arcade menu. A recovery
+code is shown once. Profiles can opt in to weekly medals and the public
+rankings. Favourite games are chosen by the player. Most-played games are
+calculated from qualifying plays. Weekly rankings use Monday at 00:00 UTC.
+
+Loyalty awards 10 points per play after two active minutes or a result after
+five seconds, plus one point per active minute, capped at 120 time points per
+UTC day. Saved Rummy and Yacht Roll runs retain their loyalty run identifiers.
+Rankings and bests begin with new signed-in play. The point system is intended
+for friendly competition and uses browser-reported activity.
+
+Profiles and aggregate player stats live in `data/players.sqlite3`. The
+profile cookie is HttpOnly and Secure, so use HTTPS or a loopback origin for
+testing. The recovery code is stored as a hash. Anonymous telemetry uses its
+existing settings and database.

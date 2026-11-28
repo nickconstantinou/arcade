@@ -142,7 +142,7 @@ function result() {
   music.play(null);
   if (run.state==="clear") music.jingle("fanfare");
   const nextLevel=run.state==="clear" && run.index+1<LEVELS.length;
-  if (!nextLevel) recordResult(ID);
+  if (!nextLevel) recordResult(ID, run.score);
   setText("resultTitle", nextLevel ? "Trail cleared!" : run.state==="clear" ? "The keep is free!" : "Game over");
   setText("resultText",`${run.score.toLocaleString()} points${run.state==="clear" ? ` · +${run.bonus.toLocaleString()} stage bonus` : ""}`);
   setText("next",nextLevel?"Next stage":"High scores");

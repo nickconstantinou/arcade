@@ -73,6 +73,8 @@
       <p>Use Pause in the game to resume or return to the leaderboard. On a keyboard, press P.</p>
     </section>
   </details>
+  <div class="player-menu"><button id="myProfile" class="abtn" type="button">My Profile</button>
+  <button id="arcadeRankings" class="abtn" type="button">Arcade Rankings</button></div>
   <button id="music" class="abtn" type="button">MUSIC</button>
   <div id="options"></div>
   <details>
@@ -86,6 +88,10 @@
     <a id="otherInstall" href="/">Install the whole arcade</a>
   </details>
 </dialog>
+<dialog id="playersDialog" aria-labelledby="playerTitle">
+  <header><h2 id="playerTitle">My profile</h2><button id="closePlayers" class="abtn" type="button" autofocus>Close</button></header>
+  <div id="playerPanel"></div>
+</dialog>
 <main id="arcade">
   <section id="crt" class="crt" aria-label="Arcade main menu">
     <div id="gameSel"></div>
@@ -96,10 +102,12 @@
     <div id="arcadeMsg" role="status"></div>
     <div id="arcadeActions">
       <button id="play" class="abtn primary" type="button">▶ START</button>
+      <div id="gameMedals" aria-label="Most played this week"></div>
       <button id="newRun" class="abtn" type="button" hidden>NEW GAME</button>
     </div>
   </section>
 </main>
+<link rel="stylesheet" href="/players.css">
 <script type="module" src="/menu.js"></script>
 </body>
 </html>

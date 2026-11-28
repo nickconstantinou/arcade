@@ -156,7 +156,7 @@ function pick(id) {
     return;
   }
   state="complete";
-  recordResult(ID);
+  recordResult(ID, scoreFor(0,clock(),penalties));
   music.jingle("fanfare");
   $("finished").textContent=`${scoreFor(0,clock(),penalties).toLocaleString("en-GB")} points · ${displayTime()}`;
   $("completeDialog").showModal();

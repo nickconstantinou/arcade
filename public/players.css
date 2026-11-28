@@ -1,0 +1,22 @@
+.player-menu,.ranking-controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#playersDialog{width:min(580px,calc(100% - 24px));max-height:86dvh;background:#161929;color:#fff4d4;border:2px solid #ffcc33;border-radius:14px;padding:clamp(14px,4vw,24px);font:15px/1.45 system-ui,sans-serif}
+#playersDialog::backdrop{background:#07101bd9}
+#playersDialog header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#playerTitle{font:clamp(12px,3vw,18px)/1.6 PS2P,monospace;color:#ffcc33}
+#playersDialog button{min-height:44px;padding:8px 12px;font:700 14px system-ui,sans-serif}
+#playersDialog button[aria-pressed=true]{background:#ffcc33;color:#171820}
+#playersDialog input:not([type=checkbox]),#playersDialog select{display:block;box-sizing:border-box;width:100%;padding:10px;min-height:44px;margin:5px 0 10px;border:1px solid #9e8b61;border-radius:6px;background:#262a3d;color:inherit;font:inherit}
+#playersDialog input[type=checkbox]{margin-left:10px;inline-size:18px;block-size:18px;vertical-align:middle}
+#playersDialog label{display:block;padding-block:5px}
+#playersDialog dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:8px}
+#playersDialog dl div{padding:8px;border-radius:7px;background:#272b3e}
+#playersDialog dt{color:#c1c5d9;font-size:.85em}
+#playersDialog dd{margin:0;font-weight:bold}
+#playersDialog table{border-collapse:collapse;width:100%}
+#playersDialog th,#playersDialog td{text-align:left;padding:6px 4px;border-bottom:1px solid #47465c}
+#playersDialog a,#gameMedals a{color:#ffdb71}
+#gameMedals{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:5px 8px;font:700 12px/1.2 system-ui,sans-serif}
+#gameMedals:empty{display:none}
+#gameMedals>span:first-child{flex-basis:100%;text-align:center;color:#fff0cb;font-size:10px}
+#gameMedals{flex:none;max-width:100%}
+#gameMedals span:not(:first-child){max-width:100%;overflow-wrap:anywhere}

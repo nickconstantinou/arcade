@@ -1,0 +1,55 @@
+import tempfile
+import unittest
+from uuid import uuid4
+
+import players
+
+
+class PlayerTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.data = self.directory.name
+        self.code = players.create(self.data, "Racing Fox")
+        with players.database(self.data) as db:
+            self.ident = players.current(db, self.code)["id"]
+        self.run = dict(id=str(uuid4()), profile=self.ident, game="starstep", seconds=0, result=False)
+        self.now = players.monday() * players.DAY + 100
+
+    def test_private_profile_and_nickname_uniqueness(self):
+        with self.assertRaises(ValueError):
+            players.create(self.data, "racing fox")
+        self.assertFalse(players.settings(self.data, None, True, None, {"starstep"}))
+        with players.database(self.data) as db:
+            private = players.current(db, self.code)
+            self.assertFalse(private["listed"])
+            self.assertIsNone(players.current(db, "invalid"))
+            self.assertNotIn("secret", players.profile_view(db, private))
+
+    def test_one_qualifying_play_across_resumes_and_out_of_order_updates(self):
+        players.settings(self.data, self.code, True, "starstep", {"starstep"})
+        for seconds, offset in [(0,0),(60,60),(120,120),(95,124),(180,180)]:
+            self.assertTrue(players.credit(self.data, self.code, dict(self.run, seconds=seconds), self.now+offset))
+        with players.database(self.data) as db:
+            board = players.rankings(db,"week","starstep")
+            self.assertEqual((board["plays"][0]["plays"], board["loyalty"][0]["points"]), (1,13))
+            profile = players.profile_view(db, players.current(db,self.code))
+            self.assertEqual(profile["favourite"],"starstep")
+            self.assertEqual(profile["games"][0]["seconds"],180)
+            self.assertEqual(len(profile["medals"]),2)
+
+    def test_daily_cap_timing_and_best_score_order(self):
+        self.assertFalse(players.credit(self.data,self.code,dict(self.run, profile=str(uuid4())),self.now))
+        players.credit(self.data,self.code,self.run,self.now)
+        players.credit(self.data,self.code,dict(self.run, seconds=15000),self.now+5)
+        with players.database(self.data) as db:
+            self.assertEqual(players.profile_view(db,players.current(db,self.code))["points"],0)
+        players.credit(self.data,self.code,dict(self.run, seconds=15000),self.now+15000)
+        for value in [80,130,90]:
+            players.personal_best(self.data,self.code,"regrummy",value,True)
+            players.personal_best(self.data,self.code,"starstep",value,False)
+        with players.database(self.data) as db:
+            profile=players.profile_view(db,players.current(db,self.code))
+            self.assertEqual(profile["points"],130)
+            self.assertEqual(profile["bests"],{"regrummy":80,"starstep":130})
+            self.assertEqual(players.rankings(db,"all")["plays"],[])
