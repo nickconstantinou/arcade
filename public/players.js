@@ -82,6 +82,9 @@ async function loadMe() {
   me = response.profile;
   markProfile(me?.id);
   setProfileScoreName(me?.name);
+  const points = $("homePoints");
+  points.textContent = me ? `${count(me.points)} POINTS` : "";
+  points.hidden = !me;
   return me;
 }
 function stats(profile) {
@@ -90,7 +93,7 @@ function stats(profile) {
   const summary = element("dl");
   const blocks = [
     ["Plays",count(plays)], ["Active time",duration(seconds)], ["Games tried",count(profile.games.length)],
-    ["Loyalty",count(profile.points)], ["Most played",profile.games.find(row => row.plays) ? title(profile.games[0].game) : "—"],
+    ["Points",count(profile.points)], ["Most played",profile.games.find(row => row.plays) ? title(profile.games[0].game) : "—"],
     ["Favourite",profile.favourite ? title(profile.favourite) : "—"],
   ];
   for (const [label,value] of blocks) {
@@ -172,7 +175,7 @@ function showRankings() {
   open("Arcade rankings",async () => {
     const controls = element("div");
     controls.className = "ranking-controls";
-    for (const [value,label] of [["plays","Most plays"],["loyalty","Loyalty points"]]) {
+    for (const [value,label] of [["plays","Most plays"],["loyalty","Points"]]) {
       const node = button(label,()=>{metric=value;showRankings();});
       node.setAttribute("aria-pressed",String(metric===value));
       controls.append(node);
@@ -212,7 +215,10 @@ export function setupPlayers(registry) {
   $("myProfile").onclick = showMine;
   $("arcadeRankings").onclick = showRankings;
   $("closePlayers").onclick = () => $("playersDialog").close();
-  loadMe().catch(() => {});
+  const refreshProfile = () => loadMe().catch(() => {});
+  refreshProfile();
+  addEventListener("pageshow", event => { if (event.persisted) refreshProfile(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshProfile(); });
   const id = new URLSearchParams(location.search).get("player");
   if (id) showPublic(id);
 }

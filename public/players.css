@@ -1,3 +1,4 @@
+#homePoints{position:fixed;z-index:1;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:calc(100% - 176px);min-height:44px;align-content:center;text-align:center;color:#ffcc33;font:clamp(9px,2.7vw,14px)/1.45 PS2P,monospace}
 .player-menu,.ranking-controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .ranking-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .ranking-controls button{min-width:0}
