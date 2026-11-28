@@ -1,4 +1,4 @@
-import { observePlay, recordResult, recordScoreSaved } from "./play-metrics.js";
+import { observePlay, recordExit, recordResult, recordScoreSaved } from "./play-metrics.js";
 
 // Shared arcade bits: list of games, the game slider and leaderboard helpers.
 export const GAMES = [
@@ -250,11 +250,15 @@ export async function shareArcade(button, gameId) {
 
 
 export function returnToMenu(game, summary = "", highlight = null) {
+  recordExit(game);
   // Carry the result across navigation as text. Scores themselves stay in the API.
   const nodes = new DOMParser().parseFromString(summary, "text/html");
   try { sessionStorage.setItem("arcade-result", JSON.stringify({game, summary: nodes.body.textContent, highlight})); } catch {}
   const go = () => location.replace(menuURL(game));
-  if (!history.state?.arcadeGuard) { go(); return; }
+  // A direct launch can have its initial game entry skipped by browser back navigation.
+  const cameFromMenu = document.referrer && new URL(document.referrer).origin === location.origin &&
+    ["/", "/index.html"].includes(new URL(document.referrer).pathname);
+  if (!history.state?.arcadeGuard || !cameFromMenu) { go(); return; }
   // Remove the temporary back-to-pause entry before replacing the game page.
   addEventListener("popstate", event => {
     event.stopImmediatePropagation();

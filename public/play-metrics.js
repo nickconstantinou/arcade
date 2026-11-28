@@ -80,3 +80,11 @@ export function recordScoreSaved(game) {
   play.scoreSaved = true;
   send(true);
 }
+
+export function recordExit(game) {
+  if (play?.game !== game || play.left) return;
+  elapsed();
+  play.left = true;
+  play.active = false;
+  send(true);
+}
