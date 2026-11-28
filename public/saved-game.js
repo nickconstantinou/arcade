@@ -1,0 +1,17 @@
+// Saved runs are local to this browser profile and use a per-game schema.
+const keyFor = game => `arcade-save:${game}`;
+export const between = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
+export function readSavedGame(game) {
+  try {
+    const save = JSON.parse(localStorage.getItem(keyFor(game)));
+    return save?.version === 1 && between(save.round, 1, 13) ? save : null;
+  } catch { return null; }
+}
+
+export function saveGame(game, data) {
+  try { localStorage.setItem(keyFor(game), JSON.stringify({...data, version:1})); } catch {}
+}
+
+export function clearSavedGame(game) {
+  try { localStorage.removeItem(keyFor(game)); } catch {}
+}

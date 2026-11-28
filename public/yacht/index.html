@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b1f17">
 <title>YACHT ROLL 3D</title>
-<script>if (location.hash !== "#play") location.replace("/?game=yachtroll");</script>
+<script>if (!["#play", "#new"].includes(location.hash)) location.replace("/?game=yachtroll");</script>
 <style>
   @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -190,6 +190,7 @@
 <script type="module">
 import * as THREE from "three";
 import { offerScore, fetchBoard, guardBack, showPause, returnToMenu } from "../arcade.js";
+import { between, clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "yachtroll";
@@ -626,6 +627,37 @@ function startNewGame(n = numPlayers) {
   if (numPlayers > 1) showToast(`${players[0].name}'S TURN`);
 }
 
+function resumeGame(save) {
+  const allowed = new Set(ALL_CATS.map(cat => cat.id));
+  if (!save || !save.card || typeof save.card.name !== "string" || save.card.name.length > 40 ||
+      !save.card.scores || typeof save.card.scores !== "object" || Array.isArray(save.card.scores) ||
+      !between(save.card.yachtBonus, 0, 1200) || !between(save.rollsLeft, 0, 3) ||
+      !Array.isArray(save.dice) || save.dice.length !== 5 ||
+      !save.dice.every(v => save.rollsLeft === 3 ? v === 0 : between(v, 1, 6)) ||
+      !Array.isArray(save.held) || save.held.length !== 5 ||
+      !save.held.every(v => typeof v === "boolean" && (save.rollsLeft < 3 || !v))) return false;
+  const scores = Object.entries(save.card.scores);
+  if (scores.length !== save.round - (save.finished === true ? 0 : 1) ||
+      (save.finished === true && save.round !== 13) ||
+      !scores.every(([id, points]) => allowed.has(id) && between(points, 0, 50))) return false;
+
+  players = [save.card];
+  round = save.round;
+  resetTurnDice();
+  ({ dice, held, rollsLeft } = save);
+  diceObjs.forEach((d,i) => {
+    if (!dice[i]) return;
+    if (held[i]) d.pos.set(HOLD_XS[i], 0.28 + DIE_SIZE / 2, HOLD_Z);
+    d.targetPos.copy(d.pos);
+    d.mesh.position.copy(d.pos);
+    setDieFacePose(d,dice[i]);
+  });
+  state = save.finished === true ? "over" : "play";
+  renderUI();
+  if (state === "over") finishGame();
+  return true;
+}
+
 function roll(forcedValues = null) {
   if (state !== "play" || rolling || rollsLeft <= 0) return;
   const toRoll = [];
@@ -722,8 +754,9 @@ function scoreCategory(catId) {
   // Advance to next player / next round
   const allDone = players.every(pl => Object.keys(pl.scores).length === ALL_CATS.length);
   if (allDone) {
-    renderUI();
     state = "over";
+    if (numPlayers === 1) saveGame(GAME_ID, {card:players[0], round, dice, held, rollsLeft, finished:true});
+    renderUI();
     music.jingle("clear");
     setTimeout(finishGame, 900);
     return;
@@ -740,6 +773,7 @@ function scoreCategory(catId) {
 const pad4 = n => String(n).padStart(4, "0");
 
 function renderUI() {
+  if (state === "play" && numPlayers === 1) saveGame(GAME_ID, {card:players[0], round, dice, held, rollsLeft});
   const P = players[curPlayer] || { name: "PLAYER 1", scores: {}, yachtBonus: 0 };
   const tot = totalScore(P);
   $("playerLbl").textContent = P.name;
@@ -865,6 +899,7 @@ function showPauseMenu() {
 async function finishGame() {
   const score = totalScore(players[0]);
   const id = await offerScore(GAME_ID, score);
+  clearSavedGame(GAME_ID);
   returnToMenu(GAME_ID, `FINAL SCORE: ${score}`, id);
 }
 
@@ -958,10 +993,11 @@ fitCamera();
 document.fonts?.ready.then(fitCamera);
 requestAnimationFrame(frame);
 
+const fresh = location.hash === "#new";
+if (fresh) history.replaceState(null, "", "#play");
 if (location.hash === "#play") {
-  window.history.replaceState(null, "", location.pathname);
   fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) { hiscore = Math.max(hiscore, scores[0].score); renderUI(); } });
-  startNewGame(1);
+  if (fresh || !resumeGame(readSavedGame(GAME_ID))) startNewGame(1);
 }
 
 guardBack(() => state === "play", () => { if (state === "play") togglePause(); });

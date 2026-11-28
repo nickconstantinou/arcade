@@ -58,7 +58,7 @@ def ranked(scores, game=None):
 
 
 NO_CACHE_PATHS = {
-    "/", "/index.html", "/classic.html", "/arcade.js", "/music.js", "/menu.js", "/pwa.js",
+    "/", "/index.html", "/classic.html", "/arcade.js", "/saved-game.js", "/music.js", "/menu.js", "/pwa.js",
     "/hidden-atlas-worker.js", "/find/pwa.js",
     *{f"/starstep/{file}" for file in ("game.js", "engine.mjs", "levels.mjs", "art.mjs", "style.css")},
     "/find/game.js", "/find/style.css", "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",

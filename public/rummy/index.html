@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b2419">
 <title>REGIMENTAL RUMMY</title>
-<script>if (location.hash !== "#play") location.replace("/?game=regrummy");</script>
+<script>if (!["#play", "#new"].includes(location.hash)) location.replace("/?game=regrummy");</script>
 <style>
   @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -227,7 +227,8 @@
 </div>
 
 <script type="module">
-import { offerScore, guardBack, showPause, returnToMenu } from "../arcade.js";
+import { esc, offerScore, guardBack, showPause, returnToMenu } from "../arcade.js";
+import { between, clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "regrummy";
@@ -473,6 +474,52 @@ let tickerText = "DRAW A CARD";
 let state = "title";        // "title" | "play" | "paused" | "over"
 
 let npcTimer = null;
+let npcStep = 0;
+
+function resumeGame(save) {
+  if (!save || !Array.isArray(save.players) || save.players.length !== 3 ||
+      !between(save.turnIdx, 0, 2) || !between(save.wentOutIdx, -1, 2) ||
+      !between(save.finalTurnsLeft, 0, 2) || !between(save.npcStep, 0, 2) ||
+      !["draw", "play", "npc", "roundOver"].includes(save.phase) ||
+      !["rank", "suit"].includes(save.sortMode) || typeof save.tickerText !== "string" ||
+      ![save.deck, save.discard, save.tableMelds, save.selected].every(Array.isArray)) return false;
+  if (!save.players.every((p,i) => p && typeof p.name === "string" && p.name.length <= 40 &&
+      p.human === (i === 0) && Array.isArray(p.hand) && typeof p.hasMelded === "boolean" &&
+      between(p.score, 0, 15000) && Array.isArray(p.rounds) &&
+      p.rounds.length === save.round - (save.phase === "roundOver" ? 0 : 1) &&
+      p.rounds.every(points => between(points, 0, 1000)))) return false;
+  if (!save.tableMelds.every(m => m && Array.isArray(m.cards) &&
+      ["book", "run"].includes(m.type) && typeof m.label === "string" &&
+      typeof m.owner === "string" && (m.type === "book" ||
+        Array.isArray(m.slots) && m.slots.length === m.cards.length &&
+        m.slots.every((slot,i) => slot?.card?.id === m.cards[i]?.id && between(slot?.asRank, 1, 13))))) return false;
+  const cards = [...save.deck, ...save.discard, ...save.players.flatMap(p => p.hand),
+    ...save.tableMelds.flatMap(m => m.cards)];
+  if (cards.length !== 52 || !cards.every(c => c && between(c.rank, 1, 13) &&
+      between(c.suit, 0, 3) && between(c.id, 1, Number.MAX_SAFE_INTEGER - 52)) ||
+      new Set(cards.map(c => c.id)).size !== 52 ||
+      new Set(cards.map(c => c.suit * 13 + c.rank)).size !== 52) return false;
+  if ((save.phase === "npc" && save.turnIdx === 0) ||
+      (["draw","play"].includes(save.phase) && save.turnIdx !== 0)) return false;
+
+  ({ players, round, deck, discard, tableMelds, turnIdx, phase, wentOutIdx,
+    finalTurnsLeft, sortMode, tickerText, npcStep } = save);
+  selected = new Set(save.selected);
+  nextCardId = Math.max(...cards.map(c => c.id)) + 1;
+  state = "play";
+  render();
+  if (phase === "roundOver") showRoundResult();
+  if (phase === "npc") scheduleNpc(400);
+  return true;
+}
+
+function scheduleNpc(delay) {
+  const action = [runNpcTurn, playNpcMelds, discardNpc][npcStep];
+  npcTimer = setTimeout(() => {
+    npcTimer = null;
+    if (state === "play" && phase === "npc") action();
+  }, delay);
+}
 
 function clearNpcTimer() { if (npcTimer) { clearTimeout(npcTimer); npcTimer = null; } }
 const wildRank = () => round;
@@ -551,6 +598,7 @@ function replenishDeckIfEmpty() {
 function beginTurn() {
   clearNpcTimer();
   selected.clear();
+  npcStep = 0;
   const P = players[turnIdx];
   if (P.human) {
     if (humanCount > 1) {
@@ -566,7 +614,7 @@ function beginTurn() {
     phase = "npc";
     tickerText = `${P.name} IS THINKING…`;
     render();
-    npcTimer = setTimeout(() => runNpcTurn(), 650);
+    scheduleNpc(650);
   }
 }
 
@@ -618,7 +666,7 @@ function meldSelected() {
   selected.clear();
   tableMelds.push({ ...m, owner: P.name });
   sfx.meld();
-  tickerText = `MELDED ${m.label}!`;
+  tickerText = `MELDED ${esc(m.label)}!`;
   if (P.hand.length === 0) { handlePlayerOut(turnIdx); return; }
   render();
 }
@@ -721,96 +769,100 @@ function runNpcTurn() {
   }
   sfx.draw();
   tickerText = `${P.name} ${tookDiscard ? "TOOK " + cardStr(P.hand[P.hand.length - 1]) : "DREW FROM DECK"}`;
+  npcStep = 1;
   render();
+  scheduleNpc(550);
+}
 
-  npcTimer = setTimeout(() => {
-    if (state !== "play" || phase !== "npc") return;
-    // 2. Lay down best melds (always lay down on final turn, or whenever we have a meld!)
-    const melds = findBestMelds(P.hand, w);
-    let actionsDone = [];
-    for (const m of melds) {
-      const ids = new Set(m.cards.map(c => c.id));
-      P.hand = P.hand.filter(c => !ids.has(c.id));
-      P.hasMelded = true;
-      tableMelds.push({ ...m, owner: P.name });
-      actionsDone.push(m.label);
-    }
-    // 2b. If NPC already melded, check if swapping a wildcard off the table lets it form an extra meld right away!
-    if (P.hasMelded && P.hand.length >= 2) {
-      for (let ci = 0; ci < P.hand.length; ci++) {
-        const c = P.hand[ci];
-        let swapped = false;
-        for (let mi = 0; mi < tableMelds.length; mi++) {
-          const res = canSwapWild(tableMelds[mi], c, w);
-          if (!res) continue;
-          const testHand = P.hand.filter((_, k) => k !== ci).concat(res.wildCard);
-          const newMelds = findBestMelds(testHand, w);
-          if (newMelds.length > 0) {
-            P.hand = testHand;
-            tableMelds[mi] = { ...res.updated, owner: tableMelds[mi].owner };
-            actionsDone.push(`SWAP ${cardStr(res.wildCard)}★`);
-            for (const nm of newMelds) {
-              const ids = new Set(nm.cards.map(x => x.id));
-              P.hand = P.hand.filter(x => !ids.has(x.id));
-              tableMelds.push({ ...nm, owner: P.name });
-              actionsDone.push(nm.label);
-            }
-            swapped = true;
-            break;
+function playNpcMelds() {
+  const P = players[turnIdx], w = wildRank();
+  // 2. Lay down best melds (always lay down on final turn, or whenever we have a meld!)
+  const melds = findBestMelds(P.hand, w);
+  let actionsDone = [];
+  for (const m of melds) {
+    const ids = new Set(m.cards.map(c => c.id));
+    P.hand = P.hand.filter(c => !ids.has(c.id));
+    P.hasMelded = true;
+    tableMelds.push({ ...m, owner: P.name });
+    actionsDone.push(m.label);
+  }
+  // 2b. If NPC already melded, check if swapping a wildcard off the table lets it form an extra meld right away!
+  if (P.hasMelded && P.hand.length >= 2) {
+    for (let ci = 0; ci < P.hand.length; ci++) {
+      const c = P.hand[ci];
+      let swapped = false;
+      for (let mi = 0; mi < tableMelds.length; mi++) {
+        const res = canSwapWild(tableMelds[mi], c, w);
+        if (!res) continue;
+        const testHand = P.hand.filter((_, k) => k !== ci).concat(res.wildCard);
+        const newMelds = findBestMelds(testHand, w);
+        if (newMelds.length > 0) {
+          P.hand = testHand;
+          tableMelds[mi] = { ...res.updated, owner: tableMelds[mi].owner };
+          actionsDone.push(`SWAP ${cardStr(res.wildCard)}★`);
+          for (const nm of newMelds) {
+            const ids = new Set(nm.cards.map(x => x.id));
+            P.hand = P.hand.filter(x => !ids.has(x.id));
+            tableMelds.push({ ...nm, owner: P.name });
+            actionsDone.push(nm.label);
           }
+          swapped = true;
+          break;
         }
-        if (swapped) break;
       }
+      if (swapped) break;
     }
-    // 3. Lay off remaining cards onto table melds (only once this NPC has laid down its own meld!)
-    let progress = P.hasMelded;
-    while (progress && P.hand.length > 0) {
-      progress = false;
-      for (let ci = 0; ci < P.hand.length; ci++) {
-        const c = P.hand[ci];
-        for (let mi = 0; mi < tableMelds.length; mi++) {
-          const upd = canLayOff(tableMelds[mi], [c], w);
-          if (upd) {
-            P.hand.splice(ci, 1);
-            tableMelds[mi] = { ...upd, owner: tableMelds[mi].owner };
-            actionsDone.push(`+${cardStr(c)}`);
-            progress = true;
-            break;
-          }
+  }
+  // 3. Lay off remaining cards onto table melds (only once this NPC has laid down its own meld!)
+  let progress = P.hasMelded;
+  while (progress && P.hand.length > 0) {
+    progress = false;
+    for (let ci = 0; ci < P.hand.length; ci++) {
+      const c = P.hand[ci];
+      for (let mi = 0; mi < tableMelds.length; mi++) {
+        const upd = canLayOff(tableMelds[mi], [c], w);
+        if (upd) {
+          P.hand.splice(ci, 1);
+          tableMelds[mi] = { ...upd, owner: tableMelds[mi].owner };
+          actionsDone.push(`+${cardStr(c)}`);
+          progress = true;
+          break;
         }
-        if (progress) break;
       }
+      if (progress) break;
     }
-    if (actionsDone.length) {
-      sfx.meld();
-      tickerText = `${P.name}: ${actionsDone.slice(0, 2).join(", ")}`;
-      render();
-    }
-    if (P.hand.length === 0) { handlePlayerOut(turnIdx); return; }
+  }
+  if (actionsDone.length) {
+    sfx.meld();
+    tickerText = `${P.name}: ${actionsDone.slice(0, 2).join(", ")}`;
+  }
+  if (P.hand.length === 0) { handlePlayerOut(turnIdx); return; }
+  npcStep = 2;
+  render();
+  scheduleNpc(520);
+}
 
-    npcTimer = setTimeout(() => {
-      if (state !== "play" || phase !== "npc") return;
-      // 4. Discard highest deadwood card that contributes least to potential melds
-      let worstIdx = 0, bestScore = -1e9;
-      for (let i = 0; i < P.hand.length; i++) {
-        const c = P.hand[i];
-        const rem = P.hand.filter((_, k) => k !== i);
-        // keep wilds unless it's our very last card!
-        let sc = cardPts(c, w) * 2 - (isWild(c, w) && P.hand.length > 1 ? 100 : 0);
-        // penalize breaking near-pairs or near-runs
-        const sameRank = rem.filter(x => x.rank === c.rank).length;
-        const nearSuit = rem.filter(x => x.suit === c.suit && Math.abs(x.rank - c.rank) <= 2).length;
-        sc -= sameRank * 10 + nearSuit * 6;
-        if (sc > bestScore) { bestScore = sc; worstIdx = i; }
-      }
-      const [drop] = P.hand.splice(worstIdx, 1);
-      discard.push(drop);
-      sfx.discard();
-      tickerText = `${P.name} DISCARDED ${cardStr(drop)}`;
-      if (P.hand.length === 0) { handlePlayerOut(turnIdx); return; }
-      advanceTurn();
-    }, 520);
-  }, 550);
+function discardNpc() {
+  const P = players[turnIdx], w = wildRank();
+  // 4. Discard highest deadwood card that contributes least to potential melds
+  let worstIdx = 0, bestScore = -1e9;
+  for (let i = 0; i < P.hand.length; i++) {
+    const c = P.hand[i];
+    const rem = P.hand.filter((_, k) => k !== i);
+    // keep wilds unless it's our very last card!
+    let sc = cardPts(c, w) * 2 - (isWild(c, w) && P.hand.length > 1 ? 100 : 0);
+    // penalize breaking near-pairs or near-runs
+    const sameRank = rem.filter(x => x.rank === c.rank).length;
+    const nearSuit = rem.filter(x => x.suit === c.suit && Math.abs(x.rank - c.rank) <= 2).length;
+    sc -= sameRank * 10 + nearSuit * 6;
+    if (sc > bestScore) { bestScore = sc; worstIdx = i; }
+  }
+  const [drop] = P.hand.splice(worstIdx, 1);
+  discard.push(drop);
+  sfx.discard();
+  tickerText = `${P.name} DISCARDED ${cardStr(drop)}`;
+  if (P.hand.length === 0) { handlePlayerOut(turnIdx); return; }
+  advanceTurn();
 }
 
 /* ================= Round End & Game End ================= */
@@ -818,22 +870,26 @@ function endRound() {
   clearNpcTimer();
   phase = "roundOver";
   const w = wildRank();
-  const rows = players.map((p, idx) => {
+  for (const p of players) {
     const pts = p.hand.reduce((a, c) => a + cardPts(c, w), 0);
     p.rounds.push(pts);
     p.score += pts;
-    return { p, idx, pts, left: p.hand.map(cardStr).join(" ") || "WENT OUT!" };
-  });
+  }
   render();
+  showRoundResult();
+}
+
+function showRoundResult() {
+  const rows = players.map(p => ({p, pts:p.rounds.at(-1), left:p.hand.map(cardStr).join(" ") || "WENT OUT!"}));
 
   const isFinal = round >= 13;
   const sorted = rows.slice().sort((a, b) => a.p.score - b.p.score);
   $("modalBox").innerHTML = `
     <h2>${isFinal ? "CAMPAIGN COMPLETE!" : `ROUND ${round} COMPLETE`}</h2>
-    <div class="sub">${isFinal ? `WINNER: ${sorted[0].p.name} (${sorted[0].p.score} PTS)` : `NEXT WILD: ${RANKS[round + 1]}★ (${handSizeFor(round + 1)} CARDS)`}</div>
+    <div class="sub">${isFinal ? `WINNER: ${esc(sorted[0].p.name)} (${sorted[0].p.score} PTS)` : `NEXT WILD: ${RANKS[round + 1]}★ (${handSizeFor(round + 1)} CARDS)`}</div>
     <table class="rtbl">
       <tr><th>PLAYER</th><th>LEFTOVER</th><th class="r">+PTS</th><th class="r">TOTAL</th></tr>
-      ${rows.map(r => `<tr class="${r.pts === 0 ? "win" : ""}"><td>${r.p.name}</td><td class="deadCards">${r.left}</td><td class="r">${r.pts}</td><td class="r"><b>${r.p.score}</b></td></tr>`).join("")}
+      ${rows.map(r => `<tr class="${r.pts === 0 ? "win" : ""}"><td>${esc(r.p.name)}</td><td class="deadCards">${r.left}</td><td class="r">${r.pts}</td><td class="r"><b>${r.p.score}</b></td></tr>`).join("")}
     </table>
     <button class="abtn primary start" id="nextRoundBtn">${isFinal ? "FINISH &amp; LEADERBOARD" : `▶ ROUND ${round + 1} (${RANKS[round + 1]}★)`}</button>`;
   $("modal").classList.add("show");
@@ -851,6 +907,7 @@ async function finishGame() {
   const score = players[0].score;
   const best = Math.min(...players.map(player => player.score));
   const id = await offerScore(GAME_ID, score, true);
+  clearSavedGame(GAME_ID);
   returnToMenu(GAME_ID, `YOUR SCORE: ${score} · ${score === best ? "YOU WON" : `LOWEST SCORE: ${best}`}`, id);
 }
 
@@ -867,6 +924,10 @@ function cardHTML(c, w, extraCls = "", clickable = false) {
 }
 
 function render() {
+  if (state === "play" && humanCount === 1 && totalSeats === 3) {
+    saveGame(GAME_ID, {players, round, deck, discard, tableMelds, turnIdx, phase,
+      wentOutIdx, finalTurnsLeft, selected:[...selected], sortMode, tickerText, npcStep});
+  }
   const w = wildRank();
   $("roundVal").textContent = `${round}/13`;
   $("wildPill").innerHTML = `WILD: ${RANKS[w]}&#9733;`;
@@ -874,7 +935,7 @@ function render() {
   // Seats strip
   $("seats").innerHTML = players.map((p, idx) => `
     <div class="seat${idx === turnIdx && state === "play" ? " turn" : ""}${idx === wentOutIdx ? " out" : ""}">
-      <div class="sname">${p.name}${p.human ? "" : " 🤖"}</div>
+      <div class="sname">${esc(p.name)}${p.human ? "" : " 🤖"}</div>
       <div class="smeta"><span>${idx === wentOutIdx ? `<span class="outTag">OUT!</span>` : `${p.hand.length} CARDS`}</span><b>${p.score}</b></div>
     </div>`).join("");
 
@@ -927,7 +988,7 @@ function render() {
       const badge = canSwap ? `<span class="swapBadge">&#8644; SWAP WILD</span>` : eligible ? `<span class="addBadge">+ ADD</span>` : "";
       const cls = `meldGroup${canSwap ? " canSwap" : eligible ? " canAdd" : ""}`;
       return `<div class="${cls}" data-mi="${mi}" data-act="${canSwap ? "swap" : eligible ? "add" : ""}">
-        <div class="meldHdr"><span>${m.label}</span>${badge}</div>
+        <div class="meldHdr"><span>${esc(m.label)}</span>${badge}</div>
         <div class="meldCards">${cardsMarkup}</div>
       </div>`;
     }).join("");
@@ -1009,7 +1070,7 @@ $("discardPile").onclick = () => {
 /* ================= Pause & Arcade Screens ================= */
 let prevState = null;
 function togglePause() {
-  if (state === "paused") { state = prevState; $("arcade").classList.remove("show"); if (phase === "npc") npcTimer = setTimeout(runNpcTurn, 400); return; }
+  if (state === "paused") { state = prevState; $("arcade").classList.remove("show"); if (phase === "npc") scheduleNpc(400); return; }
   if (state === "play") { clearNpcTimer(); prevState = state; state = "paused"; showPauseMenu(); }
 }
 $("pauseBtn").onclick = togglePause;
@@ -1038,10 +1099,9 @@ setInterval(() => {
 players = createPlayers();
 render();
 
-if (location.hash === "#play") {
-  window.history.replaceState(null, "", location.pathname);
-  startNewGame();
-}
+const fresh = location.hash === "#new";
+if (fresh) history.replaceState(null, "", "#play");
+if (location.hash === "#play" && (fresh || !resumeGame(readSavedGame(GAME_ID)))) startNewGame();
 
 guardBack(() => state === "play", () => { if (state === "play") togglePause(); });
 

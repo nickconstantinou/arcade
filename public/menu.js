@@ -1,3 +1,4 @@
+import { readSavedGame } from "./saved-game.js";
 import { POTION_SAVE_KEY, readPotionProgress, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade } from "./arcade.js";
 import { music } from "./music.js";
 import { selectInstallTarget } from "./pwa.js";
@@ -125,6 +126,22 @@ function updateOptions(game) {
   options.replaceChildren();
   const url = new URL(game.url, location.origin);
   let label = "▶ START";
+  const resetRun = $("newRun");
+  resetRun.hidden = true;
+  resetRun.onclick = null;
+  if (["regrummy","yachtroll"].includes(game.id)) {
+    const save = readSavedGame(game.id);
+    if (save) {
+      label = `▶ RESUME ROUND ${save.round}`;
+      resetRun.hidden = false;
+      resetRun.onclick = () => {
+        if (!confirm("Start a new game and replace your saved run?")) return;
+        const fresh = new URL(url);
+        fresh.hash = "new";
+        location.assign(fresh);
+      };
+    }
+  }
   if (game.id === "critterkart") {
     const racer = Number(safeGet("kart-char", 0));
     const speed = Number(safeGet("kart-diff", 1));
