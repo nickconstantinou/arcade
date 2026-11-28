@@ -1,5 +1,5 @@
 import { profileScoreName } from "./player-credit.js";
-import { observePlay, recordExit, recordProgressScore, recordResult, recordScoreSaved } from "./play-metrics.js";
+import { observePlay, recordExit, recordProgressScore, recordResult } from "./play-points.js";
 
 // Shared arcade bits: list of games, the game slider and leaderboard helpers.
 export const GAMES = [
@@ -172,10 +172,10 @@ export const ARCADE_CSS = `
 //  - while a game is active we keep one extra history entry; a back gesture/button pops it and pauses instead
 //  - touches that start right at the screen edge are not allowed to become the browser's back swipe (iOS Safari)
 //  - overscroll navigation is switched off
-export function guardBack(isActive, onBack, getStage) {
+export function guardBack(isActive, onBack) {
   const path = location.pathname.replace(/\/index\.html$/, "/");
   const game = GAMES.find(entry => entry.url.split("#")[0] === path);
-  if (game) observePlay(game.id, isActive, getStage);
+  if (game) observePlay(game.id, isActive);
   document.documentElement.style.overscrollBehavior = "none";
   document.body.style.overscrollBehavior = "none";
   let armed = false;
@@ -434,7 +434,6 @@ export function submitScore(game, score, note = "") {
       try {
         const result = await postScore(game, name, score);
         try { localStorage.setItem("pnp-name", name); } catch {}
-        recordScoreSaved(game);
         done(result.id);
       } catch {
         $("entryInfo").textContent = "COULD NOT SAVE. TRY AGAIN.";

@@ -1,5 +1,5 @@
 import { offerScore, guardBack, returnToMenu, showPause } from "../arcade.js";
-import { recordResult } from "../play-metrics.js";
+import { recordResult } from "../play-points.js";
 import { music } from "../music.js";
 import { available, COST, FACES, legalPairs, matches, newDeal, scoreFor, shuffledDeal, TURTLE } from "./rules.mjs";
 

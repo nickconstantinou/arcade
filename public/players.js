@@ -1,4 +1,4 @@
-import { markProfile, setProfileScoreName } from "./player-credit.js";
+import { ensurePlayer, markProfile, profileScoreName, setProfileScoreName } from "./player-credit.js";
 
 const $ = id => document.getElementById(id);
 const medal = ["🥇", "🥈", "🥉"];
@@ -45,6 +45,7 @@ function open(name, render) {
   const token = ++request;
   panel = $("playerPanel");
   $("playerTitle").textContent = name;
+  $("closePlayers").hidden = name === "My profile" && !me?.name && !profileScoreName();
   panel.replaceChildren(element("p", "Loading…"));
   if (!$("playersDialog").open) {
     $("settings").close();
@@ -78,11 +79,16 @@ function form(label, input, callback) {
   return node;
 }
 async function loadMe() {
-  const response = await api("me");
+  let response = await api("me");
+  if (!response.profile) {
+    markProfile(null);
+    await ensurePlayer();
+    response = await api("me");
+  }
   me = response.profile;
   markProfile(me?.id);
   setProfileScoreName(me?.name);
-  $("homePointsValue").textContent = me ? `${count(me.points)} POINTS` : "Points";
+  $("homePointsValue").textContent = `${count(me?.points ?? 0)} POINTS`;
   return me;
 }
 function stats(profile) {
@@ -137,7 +143,9 @@ function showPublic(id) {
 function showMine() {
   open("My profile",async () => {
     const profile = await loadMe();
-    if (!profile) {
+    $("closePlayers").hidden = !profile?.name;
+    if (!profile?.name) {
+      $("playerTitle").textContent = "Your leaderboard name";
       const name = element("input");
       name.required = true;
       name.minLength = 2;
@@ -145,8 +153,14 @@ function showMine() {
       name.autocomplete = "off";
       try { name.value = localStorage.getItem("pnp-name") || ""; } catch {}
       return [
-        element("p","Enter your name once to use it on the leaderboard. Your profile is saved in this browser."),
-        form("Save name",name,async value => { await api("create",{name:value}); showMine(); }),
+        element("p","Enter the name you want to use on the leaderboard."),
+        form("Save name",name,async value => {
+          await api("create",{name:value});
+          await loadMe();
+          $("playersDialog").close();
+          refreshMedals(activeGame);
+          $("play").focus();
+        }),
       ];
     }
     const favourite = element("select");
@@ -185,8 +199,8 @@ function showRankings() {
     range.onchange = () => { period=range.value;showRankings(); };
     const rows = (await api("rankings?period="+period))[metric];
     const empty = me?.listed ? [element("p","No players on this board yet.")] : [
-      element("p", me ? "Your profile is private." : "Save a name to start collecting points."),
-      button(me ? "Profile settings" : "Set your name",showMine),
+      element("p", me?.name ? "Your profile is private." : "Enter your leaderboard name to appear here."),
+      button(me?.name ? "Profile settings" : "Set your name",showMine),
     ];
     return [controls, field("Time period",range),
       ...(rows.length ? [table(["Place","Player",metric==="plays" ? "Plays" : "Points"],rows.map((row,i)=>[
@@ -212,13 +226,24 @@ export async function refreshMedals(game) {
     });
   } catch { /* Leaderboards work without profile rankings. */ }
 }
+export function requirePlayerName() {
+  if (me?.name || profileScoreName()) return true;
+  showMine();
+  return false;
+}
+
 export function setupPlayers(registry) {
   games = registry;
   $("myProfile").onclick = showMine;
   $("homePoints").onclick = showMine;
   $("arcadeRankings").onclick = showRankings;
-  $("closePlayers").onclick = () => $("playersDialog").close();
-  const refreshProfile = () => loadMe().catch(() => {});
+  $("closePlayers").onclick = () => { if (me?.name || profileScoreName()) $("playersDialog").close(); };
+  $("playersDialog").addEventListener("cancel", event => {
+    if (!me?.name && !profileScoreName()) event.preventDefault();
+  });
+  const refreshProfile = () => loadMe().then(profile => {
+    if (!profile?.name && !$("playersDialog").open) showMine();
+  }).catch(() => {});
   refreshProfile();
   addEventListener("pageshow", event => { if (event.persisted) refreshProfile(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshProfile(); });

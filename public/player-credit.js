@@ -29,9 +29,28 @@ export function playerRunSnapshot() { return run; }
 
 export function persistPlayerRun(write) { writeSnapshot = write; }
 
+let guestRequest;
+export function ensurePlayer() {
+  if (profileActive()) return Promise.resolve(profileActive());
+  if (!guestRequest) {
+    guestRequest = fetch("/api/players/guest", {method:"POST", body:"{}", keepalive:true})
+      .then(async response => {
+        if (!response.ok) throw Error("Could not start the player session.");
+        const {id} = await response.json();
+        markProfile(id);
+        return id;
+      }).finally(() => { guestRequest = undefined; });
+  }
+  return guestRequest;
+}
+
 export function creditPlay(game, seconds, result, score) {
   const profile = profileActive();
-  if (!profile || (owner && owner !== profile)) return;
+  if (!profile) {
+    ensurePlayer().then(() => creditPlay(game, seconds, result, score)).catch(() => {});
+    return;
+  }
+  if (owner && owner !== profile) return;
   owner = profile;
   if (!run) run = {id:crypto.randomUUID(), owner, seconds:0};
   const total = Math.max(run.seconds, Math.min(86400, base + seconds));

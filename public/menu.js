@@ -1,5 +1,4 @@
-import { refreshMedals, setupPlayers } from "./players.js";
-import { metricsEnabled, setMetricsEnabled } from "./play-metrics.js";
+import { requirePlayerName, refreshMedals, setupPlayers } from "./players.js";
 import { readSavedGame } from "./saved-game.js";
 import { POTION_SAVE_KEY, readPotionProgress, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade } from "./arcade.js";
 import { music } from "./music.js";
@@ -137,6 +136,7 @@ function updateOptions(game) {
       label = `▶ RESUME ROUND ${save.round}`;
       resetRun.hidden = false;
       resetRun.onclick = () => {
+        if (!requirePlayerName()) return;
         if (!confirm("Start a new game and replace your saved run?")) return;
         const fresh = new URL(url);
         fresh.hash = "new";
@@ -200,7 +200,7 @@ function updateOptions(game) {
     options.append(sound);
   }
   $("play").textContent = label;
-  $("play").onclick = () => location.assign(url);
+  $("play").onclick = () => { if (requirePlayerName()) location.assign(url); };
 }
 
 async function display(game) {
@@ -260,18 +260,6 @@ updateMusic();
 music.onChange(updateMusic);
 $("music").onclick = () => music.toggle();
 music.play("attract");
-
-function updateMetrics() {
-  const enabled = metricsEnabled();
-  $("metrics").textContent = enabled ? "PLAY ANALYTICS: ON" : "PLAY ANALYTICS: OFF";
-  $("metrics").setAttribute("aria-pressed", String(enabled));
-}
-$("metrics").onclick = () => {
-  setMetricsEnabled(!metricsEnabled());
-  updateMetrics();
-};
-updateMetrics();
-addEventListener("storage", updateMetrics);
 
 addEventListener("keydown", event => {
   if (settings.open || $("playersDialog").open || event.target.closest("select, input")) return;

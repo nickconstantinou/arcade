@@ -61,7 +61,7 @@
 </head>
 <body>
 <button id="menuToggle" class="abtn" type="button" aria-label="Open arcade menu" aria-haspopup="dialog" aria-controls="settings" aria-expanded="false">☰</button>
-<button id="homePoints" type="button" aria-haspopup="dialog" aria-controls="playersDialog"><span id="homePointsValue" aria-live="polite">Points</span></button>
+<button id="homePoints" type="button" aria-haspopup="dialog" aria-controls="playersDialog"><span id="homePointsValue" aria-live="polite">0 POINTS</span></button>
 <button id="share" class="abtn" type="button" aria-live="polite">Share</button>
 <dialog id="settings" aria-labelledby="settingsTitle">
   <header><h2 id="settingsTitle">Arcade menu</h2><button id="closeMenu" class="abtn" type="button" autofocus>Close</button></header>
@@ -78,11 +78,6 @@
   <button id="arcadeRankings" class="abtn" type="button">Arcade Rankings</button></div>
   <button id="music" class="abtn" type="button">MUSIC</button>
   <div id="options"></div>
-  <details>
-    <summary>Play analytics</summary>
-    <p>Helps improve arcade games by counting plays, results, time, stages reached and whether a score was saved. Play analytics use a random ID for each visit.</p>
-    <button id="metrics" class="abtn" type="button"></button>
-  </details>
   <details id="installDetails">
     <summary id="installTitle">Install Arcade</summary>
     <p>In your browser menu, choose <strong>Install app</strong>. In Safari on iPhone or iPad, use <strong>Share → Add to Home Screen</strong>.</p>

@@ -1,5 +1,5 @@
 import { guardBack, offerScore, returnToMenu, showPause } from "../arcade.js";
-import { recordResult } from "../play-metrics.js";
+import { recordResult } from "../play-points.js";
 import { music } from "../music.js";
 import { Run } from "./engine.mjs";
 import { LEVELS } from "./levels.mjs";
@@ -66,7 +66,7 @@ function pause() {
   });
 }
 $("pause").onclick=pause;
-guardBack(() => run.state==="play" && !paused,pause, () => run.index + 1);
+guardBack(() => run.state==="play" && !paused,pause);
 addEventListener("blur",clearInputs);
 document.addEventListener("visibilitychange",() => { if (document.hidden) pause(); });
 addEventListener("keydown",event => {

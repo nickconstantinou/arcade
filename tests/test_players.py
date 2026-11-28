@@ -53,3 +53,22 @@ class PlayerTests(unittest.TestCase):
             self.assertEqual(profile["points"],130)
             self.assertEqual(profile["bests"],{"regrummy":80,"starstep":130})
             self.assertEqual(players.rankings(db,"all")["plays"],[])
+
+    def test_guest_points_survive_naming_and_only_named_players_rank(self):
+        session = players.ensure_guest(self.data, None)
+        with players.database(self.data) as db:
+            guest = players.current(db, session)
+            ident = guest["id"]
+            self.assertIsNone(players.profile_view(db, guest)["name"])
+        run = dict(self.run, profile=ident)
+        players.credit(self.data, session, run, self.now)
+        players.credit(self.data, session, dict(run, seconds=8, result=True), self.now+8)
+        self.assertFalse(players.settings(self.data, session, True, None, {"starstep"}))
+        with players.database(self.data) as db:
+            self.assertFalse(players.rankings(db, "all")["loyalty"])
+        self.assertTrue(players.name_guest(self.data, session, "Sky Fox"))
+        self.assertEqual(players.ensure_guest(self.data, session), session)
+        with players.database(self.data) as db:
+            profile = players.profile_view(db, players.current(db, session))
+            self.assertEqual((profile["id"], profile["name"], profile["points"]), (ident, "Sky Fox", 10))
+            self.assertEqual(players.rankings(db, "all")["loyalty"][0]["id"], ident)

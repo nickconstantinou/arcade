@@ -1,5 +1,5 @@
 import { offerScore, guardBack, returnToMenu, showPause } from "../arcade.js";
-import { recordResult } from "../play-metrics.js";
+import { recordResult } from "../play-points.js";
 import { music } from "../music.js";
 
 const ID = "hiddenatlas";
@@ -389,7 +389,7 @@ $("fit").onclick = () => zoom(fit / scale);
 $("in").onclick = () => zoom(1.35);
 $("out").onclick = () => zoom(1 / 1.35);
 $("pause").onclick = pause;
-guardBack(() => ["playing", "clearing", "cleared"].includes(state), pause, () => level + 1);
+guardBack(() => ["playing", "clearing", "cleared"].includes(state), pause);
 let cursor;
 canvas.addEventListener("focus", () => {
   cursor ??= {x:width / 2,y:height / 2};

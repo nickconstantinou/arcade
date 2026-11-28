@@ -1129,7 +1129,7 @@ function frame(now) {
   } catch (err) { console.error("frame error", err); }
 }
 requestAnimationFrame(frame);
-guardBack(() => ["play", "intro", "soaked"].includes(state), () => togglePause(), () => levelIdx + 1);
+guardBack(() => ["play", "intro", "soaked"].includes(state), () => togglePause());
 
 if (location.hash === "#play") { history.replaceState(null, "", location.pathname + location.search); startGame(); }
 

@@ -76,13 +76,38 @@ def create(data_dir, name):
     return code
 
 
+def ensure_guest(data_dir, token):
+    with database(data_dir) as db:
+        if current(db, token):
+            return token
+        code = secrets.token_urlsafe(24)
+        ident = str(uuid4())
+        db.execute("INSERT INTO profiles(id,name,secret) VALUES(?,?,?)",
+                   (ident, "-" + ident, digest(code)))
+        return code
+
+
+def name_guest(data_dir, token, name):
+    if not isinstance(name, str) or len(name.strip()) > 10 or not NAME.fullmatch(name.strip()):
+        raise ValueError("Use 2–10 letters, numbers or simple punctuation.")
+    with database(data_dir) as db:
+        profile = current(db, token)
+        if not profile or not profile["name"].startswith("-"):
+            return False
+        try:
+            return db.execute("UPDATE profiles SET name=?,listed=1 WHERE id=? AND name LIKE '-%'",
+                              (name.strip(), profile["id"])).rowcount == 1
+        except sqlite3.IntegrityError:
+            raise ValueError("That name is taken. Try a different name.") from None
+
+
 def settings(data_dir, token, listed, favourite, games):
     if type(listed) is not bool or (favourite is not None and
                                    (not isinstance(favourite, str) or favourite not in games)):
         raise ValueError("Invalid profile settings.")
     with database(data_dir) as db:
         profile = current(db, token)
-        if not profile:
+        if not profile or profile["name"].startswith("-"):
             return False
         db.execute("UPDATE profiles SET listed=?,favourite=? WHERE id=?", (listed, favourite, profile["id"]))
         return True
@@ -163,4 +188,5 @@ def profile_view(db, profile):
         for game in [None, *(row["game"] for row in games)]:
             top = rankings(db, "week", game)["plays"][:3]
             medals.extend(dict(game=game, place=i) for i,row in enumerate(top, 1) if row["id"] == player)
-    return {**dict(profile), "games":games, "points":totals, "bests":bests, "medals":medals}
+    name = profile["name"]
+    return {**dict(profile), "name":None if name.startswith("-") else name, "games":games, "points":totals, "bests":bests, "medals":medals}

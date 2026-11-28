@@ -471,7 +471,7 @@ requestAnimationFrame(frame);
 if (location.hash === "#play") { history.replaceState(null, "", location.pathname); fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) { hiscore = Math.max(hiscore, scores[0].score); updateHud(); } }); startGame(); }
 
 // a back swipe pauses the game instead of leaving the page
-guardBack(() => ["play", "ready", "clear"].includes(state), () => { if (state === "play" || state === "ready") togglePause(); }, () => level);
+guardBack(() => ["play", "ready", "clear"].includes(state), () => { if (state === "play" || state === "ready") togglePause(); });
 
 // test hooks
 window.__reef = { get state() { return state; }, get score() { return score; }, get level() { return level; }, get grid() { return grid; },
