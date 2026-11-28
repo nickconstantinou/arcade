@@ -1,13 +1,14 @@
 // Keep the original worker URL so existing Hidden Atlas installs receive this update.
-const CACHE = "arcade-app-v5";
+const CACHE = "arcade-app-v6";
 const gameRoots = [
   "/box/", "/paint/", "/honey/", "/sock/", "/puff/", "/hog/", "/reef/",
-  "/potion/", "/jet/", "/yacht/", "/rummy/", "/pinball/", "/kart/", "/splat/", "/find/",
+  "/potion/", "/jet/", "/yacht/", "/rummy/", "/pinball/", "/kart/", "/splat/", "/find/", "/mahjong/",
 ];
 const files = new Set([
   "/", "/arcade.webmanifest", "/arcade-192.png", "/arcade-512.png",
   "/menu.js", "/arcade.js", "/music.js", "/pwa.js",
   "/vendor/press-start-2p.woff2", "/vendor/three.module.js", "/vendor/three.core.js",
+  "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",
   "/find/pwa.js", "/find/style.css", "/find/game.js",
   "/find/glasshouse.webp", "/find/harbour.webp", "/find/observatory.webp",
   ...["key", "teacup", "butterfly", "pear", "watch", "envelope", "feather", "scallop",

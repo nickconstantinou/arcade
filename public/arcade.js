@@ -29,6 +29,7 @@ export const GAMES = [
   { id: "splatattack", name: "SPLAT ATTACK", url: "/splat/#play", tag: "SNOWBALLS \u2022 PAINTBALLS \u2022 SPLAT!",
     footer: "3 LEVELS &middot; FIND THE KEYS &middot; SPLAT KING FROSTBEARD!", digits: 6 },
   { id: "hiddenatlas", name: "THE HIDDEN ATLAS", url: "/find/", tag: "EXPLORE • SPOT • COLLECT", digits: 6 },
+  { id: "mahjong", name: "MAHJONG SOLITAIRE", url: "/mahjong/", tag: "MATCH • UNSTACK • CLEAR THE TURTLE", digits: 6 },
 ];
 
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

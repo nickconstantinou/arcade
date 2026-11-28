@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#112725">
+<title>Mahjong Solitaire</title>
+<link rel="manifest" href="/mahjong/app.webmanifest">
+<link rel="apple-touch-icon" href="/mahjong/app-192.png">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<main id="game">
+  <header>
+    <h1>Mahjong <span>Solitaire</span></h1>
+    <div class="stat"><small>Tiles</small><strong id="tiles">144</strong></div>
+    <div class="stat"><small>Time</small><strong id="time">0:00</strong></div>
+    <div class="stat"><small>Score</small><strong id="score">0</strong></div>
+    <button id="pause" type="button" aria-label="Pause">Ⅱ</button>
+  </header>
+  <div id="table" aria-label="Turtle tile layout">
+    <div id="board" role="group" aria-label="Mahjong tiles"></div>
+  </div>
+  <footer>
+    <div id="status" role="status"></div>
+    <div class="tools">
+      <button id="hint" type="button">Hint</button>
+      <button id="undo" type="button">Undo</button>
+      <button id="shuffle" type="button">Shuffle</button>
+      <button id="restart" type="button">Restart</button>
+      <button id="zoom" type="button" aria-pressed="false">Zoom</button>
+    </div>
+  </footer>
+</main>
+<dialog id="restartDialog">
+  <h2>Restart this deal?</h2>
+  <p>Your moves and score for this attempt will reset.</p>
+  <form method="dialog"><button value="cancel" autofocus>Cancel</button><button value="restart">Restart</button></form>
+</dialog>
+<dialog id="completeDialog">
+  <h2>Turtle cleared!</h2>
+  <p id="finished"></p>
+  <form method="dialog"><button value="finish" autofocus>Finish</button></form>
+</dialog>
+<div class="arcade" id="arcade">
+  <div id="crt">
+    <h2 id="logo">Mahjong Solitaire</h2>
+    <p id="arcadeMsg"></p>
+    <div id="entry" hidden>
+      <div id="entryInfo"></div>
+      <label for="entryName">Enter your name</label>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="abtn primary" id="entrySave">Save</button>
+      <button class="abtn" id="entrySkip">Skip &amp; return</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+<script type="module" src="./game.js"></script>
+</body>
+</html>

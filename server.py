@@ -30,7 +30,8 @@ GAMES = {"shutbox": "scores.json", "pacnpaint": "scores-pacnpaint.json",
          "dinopinball": "scores-dinopinball.json",
          "critterkart": "scores-critterkart.json",
          "splatattack": "scores-splatattack.json",
-         "hiddenatlas": "scores-hiddenatlas.json"}
+         "hiddenatlas": "scores-hiddenatlas.json",
+         "mahjong": "scores-mahjong.json"}
 LOW_GAMES = {"regrummy"}
 KEEP = 100          # entries stored
 SHOW = 10           # entries shown
@@ -75,7 +76,7 @@ class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         if self.path.startswith("/api/"):
             self.send_header("Cache-Control", "no-store")
-        elif self.path.split("?")[0] in ("/", "/index.html", "/classic.html", "/arcade.js", "/music.js", "/menu.js", "/box/", "/box/index.html", "/paint/", "/paint/index.html", "/honey/", "/honey/index.html", "/sock/", "/sock/index.html", "/puff/", "/puff/index.html", "/hog/", "/hog/index.html", "/reef/", "/reef/index.html", "/potion/", "/potion/index.html", "/jet/", "/jet/index.html", "/yacht/", "/yacht/index.html", "/rummy/", "/rummy/index.html", "/pinball/", "/pinball/index.html", "/kart/", "/kart/index.html", "/splat/", "/splat/index.html", "/find/", "/find/index.html", "/find/game.js", "/find/style.css"):
+        elif self.path.split("?")[0] in ("/", "/index.html", "/classic.html", "/arcade.js", "/music.js", "/menu.js", "/box/", "/box/index.html", "/paint/", "/paint/index.html", "/honey/", "/honey/index.html", "/sock/", "/sock/index.html", "/puff/", "/puff/index.html", "/hog/", "/hog/index.html", "/reef/", "/reef/index.html", "/potion/", "/potion/index.html", "/jet/", "/jet/index.html", "/yacht/", "/yacht/index.html", "/rummy/", "/rummy/index.html", "/pinball/", "/pinball/index.html", "/kart/", "/kart/index.html", "/splat/", "/splat/index.html", "/find/", "/find/index.html", "/find/game.js", "/find/style.css", "/mahjong/", "/mahjong/index.html", "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css"):
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 

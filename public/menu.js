@@ -3,6 +3,11 @@ import { music } from "./music.js";
 import { selectInstallTarget } from "./pwa.js";
 
 const guides = {
+  mahjong: [
+    "Clear all 144 tiles. A free tile has nothing covering it and an open left or right side. Match identical faces, any two flowers, or any two seasons. Each pair is +100. Finishing earns +4,000 and a time bonus of up to +3,000. Hint costs 80, undo 150, and shuffle 350.",
+    "Tap two matching bright tiles. Use Zoom for larger tiles and drag the board to see the edges.",
+    "Click tiles or focus them with Tab and press Enter. H gives a hint, Z undoes and P pauses.",
+  ],
   hiddenatlas: [
     "Find the illustrated objects in the tray. Rarer objects score more. An incorrect guess costs 10 points. Clear all three scenes and earn a bonus for finding everything quickly.",
     "Drag to pan, pinch to zoom and double-tap an object in the scene to collect it. Swipe the bottom tray to see the full list.",
@@ -85,7 +90,7 @@ const soundKeys = {
   puffclimb: "puff-muted", hedgehoghop: "hog-muted", bubblereef: "reef-muted",
   potionpour: "potion-muted", starjet: "starjet-muted", yachtroll: "yacht-muted",
   regrummy: "rummy-muted", dinopinball: "pinball-muted", critterkart: "kart-muted",
-  splatattack: "splat-muted", hiddenatlas: "atlas-muted",
+  splatattack: "splat-muted", hiddenatlas: "atlas-muted", mahjong: "mahjong-muted",
 };
 const $ = id => document.getElementById(id);
 document.head.insertAdjacentHTML("beforeend", `<style>${ARCADE_CSS}</style>`);
