@@ -47,8 +47,7 @@ export function ensurePlayer() {
 export function creditPlay(game, seconds, result, score) {
   const profile = profileActive();
   if (!profile) {
-    ensurePlayer().then(() => creditPlay(game, seconds, result, score)).catch(() => {});
-    return;
+    return ensurePlayer().then(() => creditPlay(game, seconds, result, score)).catch(() => {});
   }
   if (owner && owner !== profile) return;
   owner = profile;
@@ -57,7 +56,7 @@ export function creditPlay(game, seconds, result, score) {
   const changed = run.seconds !== total;
   run = {id:run.id, owner, seconds:total};
   if (changed || seconds === 0) writeSnapshot?.();
-  fetch("/api/players/credit", {
+  return fetch("/api/players/credit", {
     method:"POST", keepalive:true, body:JSON.stringify({id:run.id, profile:owner, game, seconds:total, result, score}),
   }).catch(() => {});
 }

@@ -11,7 +11,7 @@ function elapsed() {
 }
 
 function send() {
-  if (play) creditPlay(play.game, Math.floor(play.seconds), play.result, play.score);
+  if (play) return creditPlay(play.game, Math.floor(play.seconds), play.result, play.score);
 }
 
 export function observePlay(game, isActive) {
@@ -62,7 +62,7 @@ export function recordExit(game) {
   elapsed();
   play.left = true;
   play.active = false;
-  send();
+  return send();
 }
 
 export function recordProgressScore(game, score) {

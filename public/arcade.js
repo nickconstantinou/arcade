@@ -250,8 +250,12 @@ export async function shareArcade(button, gameId) {
 }
 
 
-export function returnToMenu(game, summary = "", highlight = null) {
-  recordExit(game);
+export async function returnToMenu(game, summary = "", highlight = null) {
+  const credit = recordExit(game);
+  if (credit) {
+    // Give the final points update a chance to land before the leaderboard reads the balance.
+    await Promise.race([credit, new Promise(resolve => setTimeout(resolve, 450))]);
+  }
   // Carry the result across navigation as text. Scores themselves stay in the API.
   const nodes = new DOMParser().parseFromString(summary, "text/html");
   try { sessionStorage.setItem("arcade-result", JSON.stringify({game, summary: nodes.body.textContent, highlight})); } catch {}
