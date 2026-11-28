@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#191828">
+<title>Starstep Trail</title>
+<link rel="manifest" href="/starstep/app.webmanifest">
+<link rel="apple-touch-icon" href="/starstep/app-192.png">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<main id="game">
+  <header>
+    <div><h1>Starstep Trail</h1><span id="stage"></span></div>
+    <div class="stats"><span id="health" aria-label="Health"></span><span id="lives"></span><span id="score"></span></div>
+    <button id="pause" aria-label="Pause" type="button">Ⅱ</button>
+  </header>
+  <canvas tabindex="-1" width="320" height="208" aria-label="Starstep Trail playfield"></canvas>
+  <div id="touch" aria-label="Touch controls">
+    <div><button data-input="left" aria-label="Move left">◀</button><button data-input="right" aria-label="Move right">▶</button></div>
+    <div><button data-input="run">Run</button><button data-input="jump">Jump</button></div>
+  </div>
+  <p id="keys">← → Move · Shift Run · Space Jump · P Pause</p>
+</main>
+<dialog id="result" aria-labelledby="resultTitle">
+  <h2 id="resultTitle"></h2>
+  <p id="resultText"></p>
+  <button id="next" autofocus></button>
+</dialog>
+<div class="arcade" id="arcade">
+  <div id="crt">
+    <h2 id="logo">Starstep Trail</h2>
+    <p id="arcadeMsg"></p>
+    <div id="entry" hidden>
+      <div id="entryInfo"></div>
+      <label for="entryName">Enter your name</label>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="abtn primary" id="entrySave">Save</button>
+      <button class="abtn" id="entrySkip">Skip &amp; return</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+<script type="module" src="./game.js"></script>
+</body>
+</html>

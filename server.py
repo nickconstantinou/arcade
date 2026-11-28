@@ -23,7 +23,7 @@ LOW_GAMES = {"regrummy"}
 KEEP = 100          # entries stored
 SHOW = 10           # entries shown
 MAX_SCORE = 9999999
-SCORE_CAPS = {"mahjong": 14200}
+SCORE_CAPS = {"mahjong": 14200, "starstep": 47000}
 NAME_RE = re.compile(r"^[A-Z0-9 .!?'&_-]{1,10}$")
 
 lock = threading.Lock()
@@ -60,6 +60,7 @@ def ranked(scores, game=None):
 NO_CACHE_PATHS = {
     "/", "/index.html", "/classic.html", "/arcade.js", "/music.js", "/menu.js", "/pwa.js",
     "/hidden-atlas-worker.js", "/find/pwa.js",
+    *{f"/starstep/{file}" for file in ("game.js", "engine.mjs", "levels.mjs", "art.mjs", "style.css")},
     "/find/game.js", "/find/style.css", "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",
     *{path for route in SOCIAL_ROUTES for path in (route, f"{route}index.html")},
 }

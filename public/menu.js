@@ -3,6 +3,11 @@ import { music } from "./music.js";
 import { selectInstallTarget } from "./pwa.js";
 
 const guides = {
+  starstep: [
+    "Guide Pip through four stages, from Sunbell Hills to Clockglass Keep. Stomp enemies and bosses, ride lifts, and jump into marked blocks to break them. Look for hidden gem caches and touch flags to save a checkpoint. Coins, gems, stomps and stage clears earn points. Fast clears and keeping all your lives earn bonuses.",
+    "Hold the arrows to move, add Run for extra speed, and hold Jump to jump higher. Release and tap Jump again in the air to double jump. Tap Pause above the playfield.",
+    "Use Left/Right or A/D to move, Shift or X to run, and Space, Up or Z to jump. Release and press Jump again in the air to double jump. P or Escape pauses.",
+  ],
   mahjong: [
     "Clear all 144 tiles. A free tile has nothing covering it and an open left or right side. Match identical faces, any two flowers, or any two seasons. Each pair is +100. Finishing earns +4,000 and a time bonus of up to +3,000. Hint costs 80, undo 150, and shuffle 350.",
     "Tap two matching bright tiles. Use Zoom for larger tiles and drag the board to see the edges.",
@@ -90,7 +95,7 @@ const soundKeys = {
   puffclimb: "puff-muted", hedgehoghop: "hog-muted", bubblereef: "reef-muted",
   potionpour: "potion-muted", starjet: "starjet-muted", yachtroll: "yacht-muted",
   regrummy: "rummy-muted", dinopinball: "pinball-muted", critterkart: "kart-muted",
-  splatattack: "splat-muted", hiddenatlas: "atlas-muted", mahjong: "mahjong-muted",
+  splatattack: "splat-muted", hiddenatlas: "atlas-muted", mahjong: "mahjong-muted", starstep: "starstep-muted",
 };
 const $ = id => document.getElementById(id);
 document.head.insertAdjacentHTML("beforeend", `<style>${ARCADE_CSS}</style>`);

@@ -1,0 +1,74 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Run } from "../public/starstep/engine.mjs";
+
+const step = (run, input = {}, count = 1) => {
+  for (let i=0;i<count;i++) run.step({left:false,right:false,...input,press:i===0 && input.press});
+};
+
+test("jump height responds to release and only one midair jump is allowed", () => {
+  const short = new Run(), tall = new Run();
+  for (const run of [short,tall]) {
+    step(run,{},10);
+    step(run,{press:true,jump:true});
+  }
+  step(short,{},11);
+  step(tall,{jump:true},11);
+  assert.ok(tall.player.y < short.player.y-20);
+  step(tall,{press:true,jump:true});
+  assert.equal(tall.player.air,2);
+  step(tall,{press:true,jump:true});
+  assert.ok(tall.player.vy>-4.76,"a third press must not reset upward velocity");
+  step(tall,{},50);
+  assert.equal(tall.player.air,0);
+  assert.equal(tall.player.y+tall.player.h,176);
+});
+
+test("ledge landing, lift carry and upward block hits resolve at the surface", () => {
+  const run = new Run();
+  const ledge = run.solids.find(s => s.kind==="ledge");
+  const p=run.player;
+  Object.assign(p,{x:ledge.x+8,y:ledge.y-24,vy:4});
+  step(run);
+  assert.equal(p.y+p.h,ledge.y);
+  assert.ok(p.ground);
+  const lift=run.lifts[1];
+  Object.assign(p,{x:lift.x+8,y:lift.y-p.h,vy:0,ride:lift});
+  step(run,{},40);
+  assert.equal(p.ride,lift);
+  assert.ok(Math.abs(p.x-lift.x-8)<0.01);
+  const cache=run.solids.find(s => s.cache);
+  const before = run.score;
+  Object.assign(p,{x:cache.x+2,y:cache.y+cache.h+1,vy:-5,ride:null});
+  step(run,{jump:true});
+  assert.equal(p.y,cache.y+cache.h);
+  assert.ok(cache.dead);
+  assert.ok(run.score-before>=690);
+});
+
+test("stomps score, checkpoints respawn, bosses gate exits, and lives can run out", () => {
+  const run=new Run();
+  const foe=run.foes[0];
+  Object.assign(run.player,{x:foe.x+2,y:foe.y-24,vy:4});
+  step(run);
+  assert.equal(foe.hp,0);
+  assert.equal(run.score,150);
+  run.load(2);
+  Object.assign(run.player,{x:run.map.exit*16+1,y:155});
+  step(run);
+  assert.equal(run.state,"play");
+  Object.assign(run.player,{x:run.map.checkpoint*16,y:155});
+  step(run);
+  run.player.y=250;
+  step(run);
+  assert.equal(run.player.x,run.map.checkpoint*16);
+  run.boss.hp=0;
+  Object.assign(run.player,{x:run.map.exit*16+1,y:155});
+  step(run);
+  assert.equal(run.state,"clear");
+  assert.ok(run.bonus>=1500);
+  run.load(3);
+  while (run.state==="play") { run.player.y=250; step(run); }
+  assert.equal(run.lives,0);
+  assert.equal(run.state,"over");
+});

@@ -15,6 +15,13 @@ function parse(str) {
 }
 
 const TRACKS = {
+  // STARSTEP TRAIL — bright syncopated melody with a rolling bass.
+  starstep: { bpm: 143, loop: true, lead: "triangle", bass: "triangle", vol: 0.89,
+    l: `A4 . C#5 E5 . F#5 E5 . C#5 . B4 . C#5 E5 . . | D5 . F#5 A5 - F#5 E5 . D5 . E5 . F#5 . E5 . |
+        C#5 . E5 A5 . B5 A5 . E5 . C#5 . D5 E5 . . | F#5 . E5 . D5 . B4 . C#5 . E5 . A4 - - .`,
+    b: `A2 . E3 . A3 . E3 . A2 . E3 . G#2 . A2 . | D3 . A2 . D3 . F#3 . D3 . F#3 . E3 . D3 . |
+        F#2 . C#3 . F#3 . A3 . F#2 . C#3 . E3 . F#3 . | B2 . F#3 . E3 . B2 . E3 . G#2 . A2 - - .`,
+    d: "k.h.s.hhk.h.s.h." },
   // PAC 'N' PAINT — main loop (C - Am - F - G)
   paint: { bpm: 150, loop: true, lead: "square", bass: "triangle",
     l: `E5 . G5 . A5 . G5 E5 . . D5 . C5 . D5 . | E5 . G5 . C6 . B5 A5 . . G5 . A5 - - . |

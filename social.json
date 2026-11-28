@@ -117,5 +117,12 @@
     "Match the free tiles and clear all 144 from the classic Turtle layout.",
     "#e6c47f",
     "TILE MATCHING • SOLITAIRE"
+  ],
+  "starstep": [
+    "Starstep Trail",
+    "starstep",
+    "Run, double jump and discover hidden gems across four handcrafted pixel-art worlds.",
+    "#ffc78a",
+    "SIDE-SCROLLING PLATFORMER"
   ]
 }

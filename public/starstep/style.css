@@ -1,0 +1,44 @@
+@font-face{font-family:Arcade;src:url(/vendor/press-start-2p.woff2) format("woff2");font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#191828;color:#fff0cf;font-family:Arcade,monospace;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+#game{width:min(100%,920px);display:grid;justify-items:center;gap:9px}
+header{width:min(100%,calc((100dvh - 106px)*1.538));display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:clamp(9px,2vw,14px);line-height:1.5;margin:0 0 4px;text-transform:uppercase;color:#ffc78a}
+#stage{font-size:clamp(7px,1.4vw,10px);line-height:1.5;color:#d1b8dc}
+.stats{display:grid;grid-template-columns:auto auto;text-align:right;font-size:clamp(8px,1.6vw,12px);gap:5px 10px;margin-left:auto}
+#health{color:#ffa4ab;font-family:system-ui;font-size:16px;line-height:10px;letter-spacing:1px}
+#score{grid-column:1/-1;color:#ffe297}
+canvas{display:block;width:min(100%,calc((100dvh - 106px)*1.538));height:auto;image-rendering:pixelated;background:#407cd2;box-shadow:0 0 0 2px #544562,0 8px 32px #0d0c18;touch-action:none}
+button{font:inherit;color:inherit;background:#39304f;border:1px solid #8c7197;border-radius:8px;min-height:44px;min-width:44px;padding:8px;cursor:pointer}
+button:focus-visible{outline:2px solid #ffe09b;outline-offset:3px}
+button:active,button.held{background:#75586c;border-color:#ffcc90}
+#keys{font-size:9px;line-height:1.6;text-align:center;color:#d1b8dc}
+#touch{display:none;width:100%;justify-content:space-between;gap:12px;touch-action:none;user-select:none}
+#touch div{display:flex;gap:8px}
+#touch button{min-width:60px;min-height:56px;font-size:12px;text-transform:uppercase}
+#touch [data-input=jump]{background:#65465f;border-color:#ca86a2}
+#touch [data-input=jump].held{background:#9c6080}
+dialog{color:inherit;background:#272037;border:2px solid #d69379;border-radius:12px;max-width:min(390px,90vw);text-align:center;padding:20px}
+dialog::backdrop{background:#181521bb}
+dialog h2{font-size:clamp(12px,3vw,18px);color:#ffc78a;line-height:1.5}
+dialog p{font:15px/1.5 system-ui;margin:12px 0 20px}
+dialog button{font-size:10px;padding-inline:16px}
+@media(pointer:coarse){
+  #keys{display:none}
+  #touch{display:flex}
+  canvas,header{width:min(100%,calc((100dvh - 145px)*1.538))}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:580px){
+  #game{position:relative}
+  canvas,header{width:min(calc(100% - 300px),calc((100dvh - 68px)*1.538))}
+  #touch{position:absolute;bottom:0;left:0;pointer-events:none}
+  #touch button{pointer-events:auto}
+}
+@media(max-width:345px){#touch button{min-width:52px}}
+.arcade{position:fixed;inset:0;z-index:20;display:none;place-items:center;overflow:auto;background:#181521bb}
+.arcade.show{display:grid}
+.arcade #crt{color:inherit;background:#272037;border:2px solid #d69379;border-radius:12px;width:min(390px,calc(100% - 24px));text-align:center;padding:20px;font-size:11px;line-height:1.5}
+.arcade #logo{margin:0 0 14px;color:#ffc78a;font-size:clamp(12px,4vw,18px)}
+.arcade #arcadeMsg:empty{display:none}
+.arcade #entryName{display:block;width:min(100%,220px);min-height:44px;margin:10px auto;padding:8px;border-radius:6px;border:1px solid #8c7197;background:#191828;color:inherit;font:inherit;text-transform:uppercase}
+.arcade #entryInfo{margin-bottom:10px}
