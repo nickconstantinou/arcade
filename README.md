@@ -36,8 +36,8 @@ available locally and is not served by the arcade website.
 
 ## Player profiles
 
-Players can create a private nickname profile from the arcade menu. A recovery
-code is shown once. Profiles can opt in to weekly medals and the public
+Players can save a name from the arcade menu to prefill leaderboard entries.
+Profiles stay in the browser where they were created and can opt in to weekly medals and the public
 rankings. Favourite games are chosen by the player. Most-played games are
 calculated from qualifying plays. Weekly rankings use Monday at 00:00 UTC.
 
@@ -49,5 +49,5 @@ for friendly competition and uses browser-reported activity.
 
 Profiles and aggregate player stats live in `data/players.sqlite3`. The
 profile cookie is HttpOnly and Secure, so use HTTPS or a loopback origin for
-testing. The recovery code is stored as a hash. Anonymous telemetry uses its
+testing. The session token is stored as a hash. Anonymous telemetry uses its
 existing settings and database.

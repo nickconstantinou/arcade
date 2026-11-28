@@ -1,4 +1,7 @@
 .player-menu,.ranking-controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.ranking-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ranking-controls button{min-width:0}
+#playerPanel form p:empty{display:none}
 #playersDialog{width:min(580px,calc(100% - 24px));max-height:86dvh;background:#161929;color:#fff4d4;border:2px solid #ffcc33;border-radius:14px;padding:clamp(14px,4vw,24px);font:15px/1.45 system-ui,sans-serif}
 #playersDialog::backdrop{background:#07101bd9}
 #playersDialog header{display:flex;justify-content:space-between;align-items:center;gap:12px}

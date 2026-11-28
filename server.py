@@ -174,16 +174,14 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(400, {"error": "Invalid request."})
         try:
             if path == "/api/players/create":
-                code = players.create(DATA_DIR, entry.get("name"))
-                return self.send_json(201, {"code": code}, code)
-            if path == "/api/players/recover":
-                code = entry.get("code")
+                name = entry.get("name")
+                if not isinstance(name, str) or len(name.strip()) > 10:
+                    raise ValueError("Use a name of up to 10 characters.")
                 with players.database(DATA_DIR) as db:
-                    if not isinstance(code, str) or not players.CODE.fullmatch(code) or not players.current(db, code):
-                        return self.send_json(401, {"error": "Recovery code was not recognised."})
-                return self.send_json(200, {}, code)
-            if path == "/api/players/logout":
-                return self.send_json(200, {}, "")
+                    if players.current(db, token):
+                        return self.send_json(409, {"error": "This browser already has a profile."})
+                session = players.create(DATA_DIR, name)
+                return self.send_json(201, {}, session)
             if path == "/api/players/settings":
                 if players.settings(DATA_DIR, token, entry.get("listed"), entry.get("favourite"), GAMES):
                     return self.send_json(200, {})
@@ -244,7 +242,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         path = self.path.split("?")[0]
         if path.startswith("/api/players/"):
-            if path in {"/api/players/create", "/api/players/recover"}:
+            if path == "/api/players/create":
                 ip = self.client_address[0]
                 key = ("profile", ip)
                 now = time.time()

@@ -1,4 +1,4 @@
-import { markProfile } from "./player-credit.js";
+import { markProfile, setProfileScoreName } from "./player-credit.js";
 
 const $ = id => document.getElementById(id);
 const medal = ["🥇", "🥈", "🥉"];
@@ -67,7 +67,7 @@ function form(label, input, callback) {
   submit.className = "abtn";
   const message = element("p");
   message.setAttribute("role","status");
-  node.append(field(label === "Create profile" ? "Nickname" : "Recovery code", input), submit, message);
+  node.append(field("Name", input), submit, message);
   node.onsubmit = async event => {
     event.preventDefault();
     submit.disabled = true;
@@ -81,6 +81,7 @@ async function loadMe() {
   const response = await api("me");
   me = response.profile;
   markProfile(me?.id);
+  setProfileScoreName(me?.name);
   return me;
 }
 function stats(profile) {
@@ -139,34 +140,12 @@ function showMine() {
       const name = element("input");
       name.required = true;
       name.minLength = 2;
-      name.maxLength = 18;
+      name.maxLength = 10;
       name.autocomplete = "off";
-      const code = element("input");
-      code.required = true;
-      code.autocomplete = "off";
-      code.setAttribute("autocapitalize","off");
-      code.spellcheck = false;
-      code.maxLength = 32;
+      try { name.value = localStorage.getItem("pnp-name") || ""; } catch {}
       return [
-        element("p","Create a profile to keep your play stats and earn loyalty points. Your profile stays private until you join the rankings."),
-        form("Create profile",name,async value => {
-          const {code: secret} = await api("create",{name:value});
-          loadMe().catch(() => {});
-          open("Save your recovery code", () => {
-            const key = element("input");
-            key.readOnly = true;
-            key.value = secret;
-            key.setAttribute("aria-label","Recovery code");
-            key.onclick = () => key.select();
-            return [element("p","Keep this code private. It signs you in on another device and is shown here once."),key,
-              button("Copy code", async event => {
-                try { await navigator.clipboard.writeText(secret); event.target.textContent = "Copied"; }
-                catch { key.select(); }
-              }),button("My profile",showMine)];
-          });
-        }),
-        element("h3","Already have a profile?"),
-        form("Recover profile",code,async value => { await api("recover",{code:value}); showMine(); }),
+        element("p","Enter your name once to use it on the leaderboard. Your profile is saved in this browser."),
+        form("Save name",name,async value => { await api("create",{name:value}); showMine(); }),
       ];
     }
     const favourite = element("select");
@@ -186,13 +165,6 @@ function showMine() {
         catch (error) { message.textContent = error.message; }
         finally { event.target.disabled = false; }
       }),
-      button("Preview public profile", () => open(profile.name, () => [
-        element("p","This is how your play stats look in a public profile."),...stats(profile),button("My profile",showMine),
-      ])),
-      button("Sign out", async () => {
-        try { await api("logout",{}); markProfile(false); showMine(); }
-        catch (error) { message.textContent = error.message; }
-      }),
     ];
   });
 }
@@ -200,23 +172,21 @@ function showRankings() {
   open("Arcade rankings",async () => {
     const controls = element("div");
     controls.className = "ranking-controls";
-    for (const [label,selected,change] of [
-      ["Most plays",metric==="plays",()=>{metric="plays";}],
-      ["Loyalty points",metric==="loyalty",()=>{metric="loyalty";}],
-      ["This week",period==="week",()=>{period="week";}],
-      ["All time",period==="all",()=>{period="all";}],
-    ]) {
-      const node = button(label,()=>{change();showRankings();});
-      node.setAttribute("aria-pressed",String(selected));
+    for (const [value,label] of [["plays","Most plays"],["loyalty","Loyalty points"]]) {
+      const node = button(label,()=>{metric=value;showRankings();});
+      node.setAttribute("aria-pressed",String(metric===value));
       controls.append(node);
     }
+    const range = element("select");
+    range.add(new Option("This week","week"));
+    range.add(new Option("All time","all"));
+    range.value = period;
+    range.onchange = () => { period=range.value;showRankings(); };
     const rows = (await api("rankings?period="+period))[metric];
-    return [controls, ...(metric === "loyalty" ? [
-      element("p","Earn 10 points for a qualifying play and 1 per active minute, up to 120 time points a day. A play qualifies at two active minutes or a result after five seconds."),
-    ] : [element("p","Weekly rankings reset on Monday at 00:00 UTC.")]),
+    return [controls, field("Time period",range),
       rows.length ? table(["Place","Player",metric==="plays" ? "Plays" : "Points"],rows.map((row,i)=>[
         medal[i] || String(i+1),profileLink(row), count(metric==="plays" ? row.plays : row.points),
-      ])) : element("p","No ranked players yet. Join from My profile."),
+      ])) : element("p","No players on this board yet."),
     ];
   });
 }

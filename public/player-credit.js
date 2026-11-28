@@ -9,6 +9,14 @@ export function markProfile(active) {
   try { localStorage.setItem(KEY, active || ""); } catch {}
 }
 
+export function setProfileScoreName(name) {
+  try { localStorage.setItem("arcade-profile-score-name", (name || "").toUpperCase().slice(0,10)); } catch {}
+}
+
+export function profileScoreName() {
+  try { return localStorage.getItem("arcade-profile-score-name") || ""; } catch { return ""; }
+}
+
 export function resumePlayerRun(saved) {
   if (saved && saved.owner === profileActive() && typeof saved.id === "string" && Number.isInteger(saved.seconds) &&
       saved.seconds >= 0 && saved.seconds <= 86400) {

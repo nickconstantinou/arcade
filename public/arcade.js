@@ -1,3 +1,4 @@
+import { profileScoreName } from "./player-credit.js";
 import { observePlay, recordExit, recordProgressScore, recordResult, recordScoreSaved } from "./play-metrics.js";
 
 // Shared arcade bits: list of games, the game slider and leaderboard helpers.
@@ -416,7 +417,7 @@ export function submitScore(game, score, note = "") {
   const save = $("entrySave");
   const skip = $("entrySkip");
   skip.textContent = "SKIP & RETURN";
-  try { input.value = localStorage.getItem("pnp-name") || ""; } catch { input.value = ""; }
+  try { input.value = profileScoreName() || localStorage.getItem("pnp-name") || ""; } catch { input.value = ""; }
   const close = manageModal($("arcade"), "Save score", input, () => { if (!skip.disabled) skip.click(); });
   return new Promise(resolve => {
     const done = id => {
