@@ -121,6 +121,13 @@
   .entry .yellow { color: #ffcc33; }
   .entry input { font-family: inherit; font-size: 17px; width: 12ch; text-align: center; background: #000; color: #ffcc33;
     border: none; border-bottom: 3px solid #ffcc33; outline: none; padding: 6px; margin: 6px 0; text-transform: uppercase; }
+  #boxResult { width: min(390px, calc(100% - 24px)); padding: 24px 14px; background: #121722;
+    border: 2px solid #ffcc33; border-radius: 12px; color: #fff1d4; text-align: center;
+    font: 12px/1.6 PS2P, monospace; }
+  #boxResult::backdrop { background: #090e19c9; }
+  #boxResult h2 { margin: 0; color: #ffcc33; font-size: 16px; }
+  #boxResult .abtn { min-height: 44px; }
+  #boxResult [hidden] { display: none; }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
 <link rel="manifest" href="/box/app.webmanifest">
@@ -172,9 +179,19 @@
 </div>
 
 
+<dialog id="boxResult" aria-labelledby="boxResultTitle">
+  <h2 id="boxResultTitle">Game over</h2>
+  <p id="boxResultScore"></p>
+  <button class="abtn primary" id="boxReplay" type="button" autofocus>PLAY AGAIN</button>
+  <button class="abtn" id="boxSave" type="button">SAVE SCORE</button>
+  <button class="abtn" id="boxReturn" type="button">MAIN MENU</button>
+  <p id="boxResultStatus" role="status" hidden></p>
+</dialog>
+
 <script type="module">
 import * as THREE from "three";
 import { offerScore, guardBack, showPause, returnToMenu } from "./arcade.js";
+import { recordResult } from "./play-points.js";
 import { music } from "./music.js";
 
 
@@ -472,7 +489,7 @@ function roll(oneDie) {
     } else {
       phase = "over";
       toast(`${total} — no move!`, true);
-      setTimeout(endTurn, 1500);
+      endTurn();
     }
     render();
   };
@@ -505,11 +522,34 @@ function commit() {
 }
 
 const GAME_ID = "shutbox";
-async function endTurn() {
+function endTurn() {
   const score = points();
-  const id = await offerScore(GAME_ID, score);
-  returnToMenu(GAME_ID, `FINAL SCORE: ${score}`, id);
+  recordResult(GAME_ID, score);
+  const result = $("boxResult"), status = $("boxResultStatus");
+  let highlight = null;
+  $("boxResultScore").textContent = `FINAL SCORE: ${score}`;
+  $("boxSave").hidden = score <= 0;
+  $("boxReplay").onclick = () => {
+    history.replaceState(null, "", location.pathname + location.search + "#play");
+    location.reload();
+  };
+  $("boxReturn").onclick = event => {
+    event.currentTarget.disabled = true;
+    $("boxReplay").disabled = $("boxSave").disabled = true;
+    returnToMenu(GAME_ID, `FINAL SCORE: ${score}`, highlight);
+  };
+  $("boxSave").onclick = async () => {
+    result.close();
+    highlight = await offerScore(GAME_ID, score);
+    $("arcade").classList.remove("show");
+    status.textContent = highlight ? "SCORE SAVED" : "SCORE NOT SAVED";
+    status.hidden = false;
+    $("boxSave").hidden = !!highlight;
+    result.showModal();
+  };
+  result.showModal();
 }
+$("boxResult").addEventListener("cancel", event => event.preventDefault());
 
 function render() {
   for (const t of tiles) {
