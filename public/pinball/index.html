@@ -1343,7 +1343,7 @@ requestAnimationFrame(frame);
 
 if (location.hash === "#play") {
   window.history.replaceState(null, "", location.pathname + location.search);
-  fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) hiscore = scores[0].score; });
+  fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) { hiscore = Math.max(hiscore, scores[0].score); updateHud(); } });
   const table = Number(new URLSearchParams(location.search).get("table"));
   startNewGame(Number.isInteger(table) && table >= 0 && table < LEVELS.length ? table : 0);
 }

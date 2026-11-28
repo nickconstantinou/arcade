@@ -554,7 +554,8 @@ let state = "title"; // "title" | "play" | "paused" | "over"
 
 
 function makePlayers(n) {
-  const savedName = localStorage.getItem("pnp-name") || "PLAYER 1";
+  let savedName = "PLAYER 1";
+  try { savedName = localStorage.getItem("pnp-name") || "PLAYER 1"; } catch {}
   const arr = [];
   for (let i = 0; i < n; i++) {
     arr.push({
@@ -959,7 +960,7 @@ requestAnimationFrame(frame);
 
 if (location.hash === "#play") {
   window.history.replaceState(null, "", location.pathname);
-  fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) hiscore = scores[0].score; });
+  fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) { hiscore = Math.max(hiscore, scores[0].score); renderUI(); } });
   startNewGame(1);
 }
 

@@ -236,14 +236,11 @@ function pause() {
   const running=started!==null;
   stopClock();
   state="paused";
-  controls.inert=true;
   music.play(null);
   showPause(ID,() => {
     state="playing";
-    controls.inert=false;
     if (running) startClock();
     music.play("atlas");
-    $("pause").focus({preventScroll:true});
   });
 }
 $("pause").onclick=pause;

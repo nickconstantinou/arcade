@@ -179,6 +179,7 @@ async function openLevel() {
   $("objects").scrollLeft = 0;
   $("notice").textContent = "";
   $("fit").disabled = false;
+  cursor = null;
   updateScore();
   resize(true);
   elapsed = 0;
@@ -307,9 +308,7 @@ function pause() {
   pointers.clear();
   tap = previousTap = null;
   music.play(null);
-  $("game").inert = true;
   showPause(ID, () => {
-    $("game").inert = false;
     state = previous;
     startTime = performance.now();
     music.play("atlas");
@@ -317,7 +316,7 @@ function pause() {
       const wait = Math.max(0, settlement + 850 - performance.now());
       setTimeout(() => { if (state === "clearing") completeLevel(); }, wait);
     }
-    (previous === "cleared" ? $("next") : $("pause")).focus({preventScroll:true});
+    if (previous === "cleared") $("next").focus({preventScroll:true});
   });
 }
 
@@ -391,7 +390,7 @@ $("pause").onclick = pause;
 guardBack(() => ["playing", "clearing", "cleared"].includes(state), pause);
 let cursor;
 canvas.addEventListener("focus", () => {
-  cursor = {x:width / 2,y:height / 2};
+  cursor ??= {x:width / 2,y:height / 2};
   moveCursor(0,0);
 });
 function moveCursor(dx,dy) {
@@ -407,7 +406,7 @@ function moveCursor(dx,dy) {
 }
 addEventListener("keydown", event => {
   if (event.key === "Escape" || event.key.toLowerCase() === "p") {
-    if (state !== "done" && state !== "paused") pause();
+    if (!event.repeat && state !== "done" && state !== "paused") pause();
     return;
   }
   if (state !== "playing" || event.target !== canvas) return;

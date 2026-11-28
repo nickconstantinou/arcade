@@ -26,6 +26,7 @@ class RegistryTests(unittest.TestCase):
         games = dict(re.findall(r'id: "(\w+)", name: "[^"]+", url: "([^"]+)"', arcade))
         roots = re.search(r"const gameRoots = \[(.*?)\]", worker, re.S)[1]
         self.assertEqual(set(games), set(server.GAMES))
+        self.assertIn("/hidden-atlas-worker.js", server.NO_CACHE_PATHS)
         self.assertEqual(
             {url.split("#")[0] for url in games.values()},
             set(re.findall(r'"(/[^"]+/)"', roots)),
@@ -73,11 +74,15 @@ class RegistryTests(unittest.TestCase):
                         return err.code, json.loads(err.read())
 
                 self.assertEqual(post(None)[0], 400)
+                self.assertEqual(post({"game": "mahjong", "name": None, "score": 100})[0], 400)
+                self.assertEqual(post({"game": "mahjong", "name": 123, "score": 100})[0], 400)
                 self.assertEqual(post({"game": "mahjong", "name": "ALICE", "score": True})[0], 400)
                 self.assertEqual(post({"game": "mahjong", "name": "ALICE", "score": 14201})[0], 400)
                 status, body = post({"game": "mahjong", "name": "ALICE", "score": 14200})
                 self.assertEqual(status, 200)
                 self.assertEqual(body["scores"][0]["score"], 14200)
+                with urlopen(f"http://127.0.0.1:{port}/hidden-atlas-worker.js") as resp:
+                    self.assertEqual(resp.headers.get("Cache-Control"), "no-cache")
             finally:
                 httpd.shutdown()
                 httpd.server_close()

@@ -665,8 +665,14 @@ function updateParts(dt) {
 
 /* ================= Race state ================= */
 let state = "title", hiscore = 0;
-let charIdx = +(localStorage.getItem("kart-char") ?? 0) % CHARS.length;
-let diffIdx = +(localStorage.getItem("kart-diff") ?? 1) % DIFFS.length;
+function savedIdx(key, fallback, limit) {
+  try {
+    const n = Number(localStorage.getItem(key) ?? fallback);
+    return Number.isInteger(n) && n >= 0 && n < limit ? n : fallback;
+  } catch { return fallback; }
+}
+let charIdx = savedIdx("kart-char", 0, CHARS.length);
+let diffIdx = savedIdx("kart-diff", 1, DIFFS.length);
 let karts = [], player = null, raceIdx = 0, raceT = 0, countT = 0, endT = 0, finishOrder = [];
 let gp = null;   // { pts: {charId: points}, results: [], timeBonus }
 let projectiles = [];

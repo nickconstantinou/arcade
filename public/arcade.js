@@ -35,9 +35,18 @@ export const GAMES = [
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const RANKS = ["1ST", "2ND", "3RD", "4TH", "5TH", "6TH", "7TH", "8TH", "9TH", "10TH"];
 
+function timeoutSignal(ms) {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    return AbortSignal.timeout(ms);
+  }
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
+
 export async function fetchBoard(game) {
   try {
-    const r = await fetch(`/api/scores?game=${game}`, { cache: "no-store", signal: AbortSignal.timeout(3500) });
+    const r = await fetch(`/api/scores?game=${game}`, { cache: "no-store", signal: timeoutSignal(3500) });
     if (!r.ok) throw 0;
     return (await r.json()).scores;
   } catch { return null; }
@@ -45,7 +54,7 @@ export async function fetchBoard(game) {
 
 export async function postScore(game, name, score) {
   const r = await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(8000), body: JSON.stringify({ game, name, score }) });
+    signal: timeoutSignal(8000), body: JSON.stringify({ game, name, score }) });
   if (!r.ok) throw new Error("save failed");
   return r.json();
 }
@@ -263,10 +272,16 @@ function manageModal(overlay, label, first, escape) {
     if (escape && (event.key === "Escape" || (label === "Paused" && event.key.toLowerCase() === "p"))) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      escape();
+      if (!event.repeat) escape();
       return;
     }
-    if (event.key !== "Tab") return;
+    if (event.key !== "Tab") {
+      if (!overlay.contains(event.target)) {
+        event.stopPropagation();
+        if ([" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) event.preventDefault();
+      }
+      return;
+    }
     const targets = [...overlay.querySelectorAll("button, input, a[href], [tabindex]")]
       .filter(el => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
     if (!targets.length) { event.preventDefault(); return; }
@@ -277,10 +292,13 @@ function manageModal(overlay, label, first, escape) {
     }
   };
   const stopBubble = event => { event.stopPropagation(); };
+  let closed = false;
   const observer = new MutationObserver(() => {
     if (!overlay.classList.contains("show")) close();
   });
   const close = () => {
+    if (closed) return;
+    closed = true;
     observer.disconnect();
     document.removeEventListener("keydown", onKey, true);
     overlay.removeEventListener("keydown", stopBubble);
@@ -351,27 +369,16 @@ export function showPause(game, resume, leave = () => returnToMenu(game)) {
   };
   let close;
   const resumeButton = button("RESUME", "abtn primary", () => {
-    overlay.onkeydown = null;
     close?.();
     overlay.classList.remove("show", "shared-pause");
     resume();
   });
   const leaveButton = button("MAIN MENU", "abtn", () => {
     resumeButton.disabled = leaveButton.disabled = true;
-    overlay.onkeydown = null;
     close?.();
     leave();
   });
   overlay.classList.add("shared-pause");
-  overlay.onkeydown = event => {
-    if (event.key.toLowerCase() === "p" || event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      resumeButton.click();
-    } else if (event.target.closest("button") && [" ", "Enter"].includes(event.key)) {
-      event.stopPropagation();
-    }
-  };
   const shareButton = button("Share", "abtn", event => shareArcade(event.currentTarget, game));
   shareButton.setAttribute("aria-live", "polite");
   actions.replaceChildren(resumeButton, leaveButton, shareButton);

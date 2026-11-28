@@ -59,6 +59,7 @@ def ranked(scores, game=None):
 
 NO_CACHE_PATHS = {
     "/", "/index.html", "/classic.html", "/arcade.js", "/music.js", "/menu.js", "/pwa.js",
+    "/hidden-atlas-worker.js", "/find/pwa.js",
     "/find/game.js", "/find/style.css", "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",
     *{path for route in SOCIAL_ROUTES for path in (route, f"{route}index.html")},
 }
@@ -140,16 +141,19 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(404, {"error": "not found"})
         ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
         now = time.time()
-        hits = [t for t in recent.get(ip, []) if now - t < 60]
-        if len(hits) >= 10:
-            return self.send_json(429, {"error": "slow down"})
-        recent[ip] = hits + [now]
+        with lock:
+            hits = [t for t in recent.get(ip, []) if now - t < 60]
+            if len(hits) >= 10:
+                return self.send_json(429, {"error": "slow down"})
+            recent[ip] = hits + [now]
         try:
             n = int(self.headers.get("Content-Length", 0))
             if not 0 < n <= 1024:
                 raise ValueError
             data = json.loads(self.rfile.read(n))
-            name = str(data["name"]).strip().upper()
+            if not isinstance(data, dict) or not isinstance(data.get("name"), str):
+                raise ValueError
+            name = data["name"].strip().upper()
             score = data["score"]
             game = data.get("game", "shutbox")
             if game not in GAMES:

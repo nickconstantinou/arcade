@@ -468,7 +468,7 @@ resize();
 document.fonts?.ready.then(resize);
 updateHud();
 requestAnimationFrame(frame);
-if (location.hash === "#play") { history.replaceState(null, "", location.pathname); fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) hiscore = scores[0].score; }); startGame(); }
+if (location.hash === "#play") { history.replaceState(null, "", location.pathname); fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) { hiscore = Math.max(hiscore, scores[0].score); updateHud(); } }); startGame(); }
 
 // a back swipe pauses the game instead of leaving the page
 guardBack(() => ["play", "ready", "clear"].includes(state), () => { if (state === "play" || state === "ready") togglePause(); });

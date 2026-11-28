@@ -488,7 +488,8 @@ function sortHand(hand) {
 }
 
 function createPlayers() {
-  const saved = localStorage.getItem("pnp-name") || "YOU";
+  let saved = "YOU";
+  try { saved = localStorage.getItem("pnp-name") || "YOU"; } catch {}
   const pool = NPC_NAMES.slice().sort(() => Math.random() - 0.5);
   const arr = [];
   let npcI = 0;
