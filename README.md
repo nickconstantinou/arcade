@@ -13,3 +13,23 @@ python3 server.py
 Open http://localhost:8080. Set the `PORT` environment variable to use a different port. The server creates `data/` when it saves the first score.
 
 Social preview URLs use the deployed origin configured in `server.py`.
+
+## Operator play report
+
+From the arcade directory, print the aggregate report for the last 30 days:
+
+```bash
+python3 server.py --play-report 30
+```
+
+The report counts game-page visits, results (including game overs), visits that
+end before a result, short exits, estimated active time, saved scores, and stages
+observed in games that expose a stage or round. Resuming a game counts as a new
+visit. Short visits and visits without results can include intentionally paused
+runs. Offline sessions may be missed.
+
+Metrics are stored locally in `data/play-metrics.sqlite3`. Snapshots use a
+random ID per visit and store no display names, score values, or persistent
+player IDs. Records older than 90 days are removed on the next write. Players
+can turn collection off under **Arcade menu → Play analytics**. The report is
+available locally and is not served by the arcade website.

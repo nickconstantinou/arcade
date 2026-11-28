@@ -1,3 +1,5 @@
+import { observePlay, recordResult, recordScoreSaved } from "./play-metrics.js";
+
 // Shared arcade bits: list of games, the game slider and leaderboard helpers.
 export const GAMES = [
   { id: "shutbox", name: "SHUT THE BOX", url: "/box/#play", tag: "ROLL • FLIP • SHUT",
@@ -169,7 +171,10 @@ export const ARCADE_CSS = `
 //  - while a game is active we keep one extra history entry; a back gesture/button pops it and pauses instead
 //  - touches that start right at the screen edge are not allowed to become the browser's back swipe (iOS Safari)
 //  - overscroll navigation is switched off
-export function guardBack(isActive, onBack) {
+export function guardBack(isActive, onBack, getStage) {
+  const path = location.pathname.replace(/\/index\.html$/, "/");
+  const game = GAMES.find(entry => entry.url.split("#")[0] === path);
+  if (game) observePlay(game.id, isActive, getStage);
   document.documentElement.style.overscrollBehavior = "none";
   document.body.style.overscrollBehavior = "none";
   let armed = false;
@@ -322,6 +327,8 @@ function manageModal(overlay, label, first, escape) {
 }
 
 export async function offerScore(game, score, low = false) {
+  // Potion Pour offers scores when leaving an ongoing save.
+  if (game !== "potionpour") recordResult(game);
   if (low ? score < 0 : score <= 0) return null;
   const overlay = document.getElementById("arcade");
   const actions = document.getElementById("arcadeActions");
@@ -421,6 +428,7 @@ export function submitScore(game, score, note = "") {
       try {
         const result = await postScore(game, name, score);
         try { localStorage.setItem("pnp-name", name); } catch {}
+        recordScoreSaved(game);
         done(result.id);
       } catch {
         $("entryInfo").textContent = "COULD NOT SAVE. TRY AGAIN.";

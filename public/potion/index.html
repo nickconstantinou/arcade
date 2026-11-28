@@ -1268,7 +1268,7 @@ requestAnimationFrame(frame);
 if (location.hash === "#play") { history_clean(); fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) { hiscore = Math.max(hiscore, scores[0].score); updateHud(); } }); updateHud(); play(); }
 function history_clean() { window.history.replaceState(null, "", location.pathname); }
 
-guardBack(() => state === "play" || state === "clear", () => { if (state === "play") togglePause(); });
+guardBack(() => state === "play" || state === "clear", () => { if (state === "play") togglePause(); }, () => level);
 
 // Test & verification hooks
 window.__pp = {

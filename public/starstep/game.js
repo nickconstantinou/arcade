@@ -1,4 +1,5 @@
 import { guardBack, offerScore, returnToMenu, showPause } from "../arcade.js";
+import { recordResult } from "../play-metrics.js";
 import { music } from "../music.js";
 import { Run } from "./engine.mjs";
 import { LEVELS } from "./levels.mjs";
@@ -65,7 +66,7 @@ function pause() {
   });
 }
 $("pause").onclick=pause;
-guardBack(() => run.state==="play" && !paused,pause);
+guardBack(() => run.state==="play" && !paused,pause, () => run.index + 1);
 addEventListener("blur",clearInputs);
 document.addEventListener("visibilitychange",() => { if (document.hidden) pause(); });
 addEventListener("keydown",event => {
@@ -141,6 +142,7 @@ function result() {
   music.play(null);
   if (run.state==="clear") music.jingle("fanfare");
   const nextLevel=run.state==="clear" && run.index+1<LEVELS.length;
+  if (!nextLevel) recordResult(ID);
   setText("resultTitle", nextLevel ? "Trail cleared!" : run.state==="clear" ? "The keep is free!" : "Game over");
   setText("resultText",`${run.score.toLocaleString()} points${run.state==="clear" ? ` · +${run.bonus.toLocaleString()} stage bonus` : ""}`);
   setText("next",nextLevel?"Next stage":"High scores");

@@ -229,6 +229,7 @@
 <script type="module">
 import { esc, offerScore, guardBack, showPause, returnToMenu } from "../arcade.js";
 import { between, clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
+import { recordResult } from "../play-metrics.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "regrummy";
@@ -883,6 +884,7 @@ function showRoundResult() {
   const rows = players.map(p => ({p, pts:p.rounds.at(-1), left:p.hand.map(cardStr).join(" ") || "WENT OUT!"}));
 
   const isFinal = round >= 13;
+  if (isFinal) recordResult(GAME_ID);
   const sorted = rows.slice().sort((a, b) => a.p.score - b.p.score);
   $("modalBox").innerHTML = `
     <h2>${isFinal ? "CAMPAIGN COMPLETE!" : `ROUND ${round} COMPLETE`}</h2>
@@ -1103,7 +1105,7 @@ const fresh = location.hash === "#new";
 if (fresh) history.replaceState(null, "", "#play");
 if (location.hash === "#play" && (fresh || !resumeGame(readSavedGame(GAME_ID)))) startNewGame();
 
-guardBack(() => state === "play", () => { if (state === "play") togglePause(); });
+guardBack(() => state === "play", () => { if (state === "play") togglePause(); }, () => round);
 
 // Test hooks
 window.__rr = {

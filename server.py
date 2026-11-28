@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Shut the Box: static file server + shared high-score API (stdlib only)."""
-import json, os, re, sys, threading, time
+import argparse, json, os, re, sqlite3, sys, threading, time
 from html import escape
 from io import BytesIO
 from pathlib import Path
@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from functools import partial
 from urllib.parse import parse_qs, urlparse
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+
+from play_metrics import report, save_snapshot, snapshot_valid
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(ROOT, "public")
@@ -58,7 +60,7 @@ def ranked(scores, game=None):
 
 
 NO_CACHE_PATHS = {
-    "/", "/index.html", "/classic.html", "/arcade.js", "/saved-game.js", "/music.js", "/menu.js", "/pwa.js",
+    "/", "/index.html", "/classic.html", "/arcade.js", "/saved-game.js", "/play-metrics.js", "/music.js", "/menu.js", "/pwa.js",
     "/hidden-atlas-worker.js", "/find/pwa.js",
     *{f"/starstep/{file}" for file in ("game.js", "engine.mjs", "levels.mjs", "art.mjs", "style.css")},
     "/find/game.js", "/find/style.css", "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",
@@ -68,6 +70,8 @@ NO_CACHE_PATHS = {
 
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
+        if getattr(self, "path", "").split("?")[0] == "/api/play-metrics":
+            return
         sys.stderr.write("%s %s\n" % (self.address_string(), fmt % args))
 
     def end_headers(self):
@@ -137,7 +141,28 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, {"scores": self.public_list(load(game), game)})
         return super().do_GET()
 
+    def receive_metrics(self):
+        if self.headers.get("Sec-Fetch-Site") == "cross-site":
+            return self.send_json(403, {"error": "same-origin only"})
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 512:
+                raise ValueError
+            entry = json.loads(self.rfile.read(size))
+            if not snapshot_valid(entry, GAMES):
+                raise ValueError
+        except (ValueError, UnicodeError, RecursionError):
+            return self.send_json(400, {"error": "bad play snapshot"})
+        try:
+            save_snapshot(DATA_DIR, entry)
+        except (OSError, sqlite3.Error):
+            return self.send_json(503, {"error": "metrics unavailable"})
+        self.send_response(204)
+        self.end_headers()
+
     def do_POST(self):
+        if self.path.split("?")[0] == "/api/play-metrics":
+            return self.receive_metrics()
         if self.path.split("?")[0] != "/api/scores":
             return self.send_json(404, {"error": "not found"})
         ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
@@ -174,5 +199,13 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--play-report", type=int, metavar="DAYS", help="print the local arcade play report")
+    args = parser.parse_args()
+    if args.play_report is not None:
+        if not 1 <= args.play_report <= 90:
+            parser.error("report window must be between 1 and 90 days")
+        print(report(DATA_DIR, SOCIAL_CARDS, args.play_report))
+        sys.exit(0)
     port = int(os.environ.get("PORT", "8080"))
     ThreadingHTTPServer(("0.0.0.0", port), partial(Handler, directory=PUBLIC)).serve_forever()

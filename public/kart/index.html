@@ -146,6 +146,7 @@
 <script type="module">
 import * as THREE from "three";
 import { offerScore, guardBack, showPause, returnToMenu } from "../arcade.js";
+import { recordResult } from "../play-metrics.js";
 import { music } from "../music.js";
 const $ = id => document.getElementById(id);
 const GAME_ID = "critterkart";
@@ -1142,6 +1143,7 @@ function raceOver() {
   document.body.classList.remove("racing");
   const rows = order.map((k, i) => `<tr class="${k.isPlayer ? "me" : ""}"><td class="r">${i + 1}${ORD(i + 1)}</td><td>${k.char.name.padEnd(6, " ")}</td><td class="r">${k.finished ? fmtT(k.finishTime) : "--:--.-"}</td><td class="r">+${POINTS[i]}</td></tr>`).join("");
   const last = raceIdx === TRACKS.length - 1;
+  if (last) recordResult(GAME_ID);
   showArcade({ msg: `RACE ${raceIdx + 1}/${TRACKS.length}: <b>${TRACKS[raceIdx].name}</b>` });
   actions([
     { html: `<table class="res">${rows}</table><div class="howto">TIME BONUS +${bonus}</div>` },
@@ -1284,7 +1286,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
-guardBack(() => ["countdown", "race", "finish"].includes(state), () => togglePause());
+guardBack(() => ["countdown", "race", "finish"].includes(state), () => togglePause(), () => raceIdx + 1);
 
 if (location.hash === "#play") { history.replaceState(null, "", location.pathname + location.search); startGP(); }
 

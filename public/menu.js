@@ -1,3 +1,4 @@
+import { metricsEnabled, setMetricsEnabled } from "./play-metrics.js";
 import { readSavedGame } from "./saved-game.js";
 import { POTION_SAVE_KEY, readPotionProgress, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade } from "./arcade.js";
 import { music } from "./music.js";
@@ -256,6 +257,18 @@ updateMusic();
 music.onChange(updateMusic);
 $("music").onclick = () => music.toggle();
 music.play("attract");
+
+function updateMetrics() {
+  const enabled = metricsEnabled();
+  $("metrics").textContent = enabled ? "PLAY ANALYTICS: ON" : "PLAY ANALYTICS: OFF";
+  $("metrics").setAttribute("aria-pressed", String(enabled));
+}
+$("metrics").onclick = () => {
+  setMetricsEnabled(!metricsEnabled());
+  updateMetrics();
+};
+updateMetrics();
+addEventListener("storage", updateMetrics);
 
 addEventListener("keydown", event => {
   if (settings.open || event.target.closest("select, input")) return;

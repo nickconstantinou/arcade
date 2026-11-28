@@ -1,4 +1,5 @@
 import { offerScore, guardBack, returnToMenu, showPause } from "../arcade.js";
+import { recordResult } from "../play-metrics.js";
 import { music } from "../music.js";
 import { available, COST, FACES, legalPairs, matches, newDeal, scoreFor, shuffledDeal, TURTLE } from "./rules.mjs";
 
@@ -155,6 +156,7 @@ function pick(id) {
     return;
   }
   state="complete";
+  recordResult(ID);
   music.jingle("fanfare");
   $("finished").textContent=`${scoreFor(0,clock(),penalties).toLocaleString("en-GB")} points · ${displayTime()}`;
   $("completeDialog").showModal();

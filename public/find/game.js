@@ -1,4 +1,5 @@
 import { offerScore, guardBack, returnToMenu, showPause } from "../arcade.js";
+import { recordResult } from "../play-metrics.js";
 import { music } from "../music.js";
 
 const ID = "hiddenatlas";
@@ -274,6 +275,7 @@ function completeLevel() {
   points += bonus;
   updateScore();
   const final = level === levels.length - 1;
+  if (final) recordResult(ID);
   $("endChapter").textContent = `Scene ${level + 1} of ${levels.length}`;
   $("endTitle").textContent = final ? "Atlas complete" : "Scene complete";
   $("bonus").textContent = `Time bonus +${bonus}`;
@@ -387,7 +389,7 @@ $("fit").onclick = () => zoom(fit / scale);
 $("in").onclick = () => zoom(1.35);
 $("out").onclick = () => zoom(1 / 1.35);
 $("pause").onclick = pause;
-guardBack(() => ["playing", "clearing", "cleared"].includes(state), pause);
+guardBack(() => ["playing", "clearing", "cleared"].includes(state), pause, () => level + 1);
 let cursor;
 canvas.addEventListener("focus", () => {
   cursor ??= {x:width / 2,y:height / 2};
