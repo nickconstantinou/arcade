@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d2a3a">
+<title>Park &amp; Ride</title>
+<link rel="manifest" href="/ride/app.webmanifest">
+<link rel="apple-touch-icon" href="/ride/app-192.png">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<main id="game">
+  <header>
+    <h1>Park <span>&amp;</span> Ride</h1>
+    <div class="stat"><small>Level</small><strong id="level">1</strong></div>
+    <div class="stat"><small>Lives</small><strong id="lives" aria-label="Lives">♥♥♥</strong></div>
+    <div class="stat"><small>Score</small><strong id="score">0</strong></div>
+    <button id="pause" type="button" aria-label="Pause">Ⅱ</button>
+  </header>
+  <canvas id="board" tabindex="0" aria-label="Car park. Tap a vehicle to drive it out in the direction of its arrow."></canvas>
+  <footer>
+    <div id="status" role="status"></div>
+    <button id="hint" type="button">Hint</button>
+  </footer>
+</main>
+<dialog id="levelDialog" aria-labelledby="levelTitle">
+  <h2 id="levelTitle"></h2>
+  <p id="levelText"></p>
+  <form method="dialog"><button value="next" autofocus id="levelNext"></button></form>
+</dialog>
+<div class="arcade" id="arcade">
+  <div id="crt">
+    <h2 id="logo">Park &amp; Ride</h2>
+    <p id="arcadeMsg"></p>
+    <div id="entry" hidden>
+      <div id="entryInfo"></div>
+      <label for="entryName">Enter your name</label>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="abtn primary" id="entrySave">Save</button>
+      <button class="abtn" id="entrySkip">Skip &amp; return</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+<script type="module" src="./game.js"></script>
+</body>
+</html>

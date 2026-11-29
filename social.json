@@ -2,7 +2,7 @@
   "arcade": [
     "Arcade",
     "",
-    "Sixteen games. One arcade. Find your favourite and chase a high score.",
+    "Eighteen games. One arcade. Find your favourite and chase a high score.",
     "#f0ab54",
     "ARCADE COLLECTION"
   ],
@@ -124,5 +124,12 @@
     "Run, double jump and discover hidden gems across four handcrafted pixel-art worlds.",
     "#ffc78a",
     "SIDE-SCROLLING PLATFORMER"
+  ],
+  "parkride": [
+    "Park & Ride",
+    "ride",
+    "Unjam the car park, fill every seat and get the critters home.",
+    "#7fd6ff",
+    "PUZZLE • TRAFFIC JAM"
   ]
 }

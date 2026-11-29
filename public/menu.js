@@ -5,6 +5,11 @@ import { music } from "./music.js";
 import { selectInstallTarget } from "./pwa.js";
 
 const guides = {
+  parkride: [
+    "Clear the jammed car park and get every critter home. Each car or bus drives in the direction of its arrow, but only if nothing is in the way. Vehicles that get out wait in one of five bays, and critters at the front of the queue hop into a waiting vehicle of their colour. Full vehicles drive off. If all five bays fill up and nobody at the front can board, it's gridlock and you lose a life. Passengers, full departures and cleared levels earn points, with a bonus for clearing a level without bumps. Bumps cost 20 and hints cost 50.",
+    "Tap a car or bus to drive it out. Tap Hint to light up a safe vehicle to move next. Tap Pause above the car park.",
+    "Use the arrow keys to pick a vehicle, then press Enter or Space to drive it out. Press H for a hint. P or Escape pauses.",
+  ],
   starstep: [
     "Guide Pip through four stages, from Sunbell Hills to Clockglass Keep. Stomp enemies and bosses, ride lifts, and jump into marked blocks to break them. Look for hidden gem caches and touch flags to save a checkpoint. Coins, gems, stomps and stage clears earn points. Fast clears and keeping all your lives earn bonuses.",
     "Hold or slide across the left pad with one thumb and jump with the other. Tap Run once to toggle extra speed. Hold Jump for height, then release and tap again in the air to double jump. Tap Pause above the playfield.",
@@ -97,7 +102,7 @@ const soundKeys = {
   puffclimb: "puff-muted", hedgehoghop: "hog-muted", bubblereef: "reef-muted",
   potionpour: "potion-muted", starjet: "starjet-muted", yachtroll: "yacht-muted",
   regrummy: "rummy-muted", dinopinball: "pinball-muted", critterkart: "kart-muted",
-  splatattack: "splat-muted", hiddenatlas: "atlas-muted", mahjong: "mahjong-muted", starstep: "starstep-muted",
+  splatattack: "splat-muted", hiddenatlas: "atlas-muted", mahjong: "mahjong-muted", starstep: "starstep-muted", parkride: "ride-muted",
 };
 const $ = id => document.getElementById(id);
 document.head.insertAdjacentHTML("beforeend", `<style>${ARCADE_CSS}</style>`);

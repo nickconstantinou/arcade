@@ -15,6 +15,13 @@ function parse(str) {
 }
 
 const TRACKS = {
+  // PARK & RIDE: a bouncy, honking commuter shuffle.
+  ride: { bpm: 132, loop: true, lead: "square", bass: "triangle", vol: 0.7,
+    l: `C5 . E5 G5 . E5 C5 . D5 . F5 A5 . F5 D5 . | E5 . G5 C6 . G5 E5 . D5 . B4 . G4 - - . |
+        C5 . E5 G5 . E5 C5 . F5 . A5 C6 . A5 F5 . | G5 . F5 E5 . D5 . . C5 . G4 . C5 - - .`,
+    b: `C3 . G2 . C3 . G2 . D3 . A2 . D3 . A2 . | E3 . B2 . E3 . C3 . G2 . D3 . G2 . B2 . |
+        C3 . G2 . C3 . E3 . F2 . C3 . F3 . A2 . | G2 . D3 . G2 . B2 . C3 . G2 . C3 - - .`,
+    d: "k.h.s.h.k.k.s.h." },
   // STARSTEP TRAIL — bright syncopated melody with a rolling bass.
   starstep: { bpm: 143, loop: true, lead: "triangle", bass: "triangle", vol: 0.89,
     l: `A4 . C#5 E5 . F#5 E5 . C#5 . B4 . C#5 E5 . . | D5 . F#5 A5 - F#5 E5 . D5 . E5 . F#5 . E5 . |
