@@ -1,6 +1,6 @@
 #homePoints{position:fixed;z-index:1;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);max-width:calc(100% - 176px);min-height:44px;padding:0 6px;border:0;background:transparent;cursor:pointer;text-align:center;text-transform:uppercase;color:#ffcc33;font:clamp(9px,2.7vw,14px)/1.45 PS2P,monospace}
 .player-menu,.ranking-controls{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
-.ranking-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ranking-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .ranking-controls button{min-width:0}
 #playerPanel form p:empty{display:none}
 #playersDialog{width:min(580px,calc(100% - 24px));max-height:86dvh;background:#161929;color:#fff4d4;border:2px solid #ffcc33;border-radius:14px;padding:clamp(14px,4vw,24px);font:15px/1.45 system-ui,sans-serif}

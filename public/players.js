@@ -188,7 +188,7 @@ function showRankings() {
   open("Arcade rankings",async () => {
     const controls = element("div");
     controls.className = "ranking-controls";
-    for (const [value,label] of [["plays","Most plays"],["loyalty","Points"]]) {
+    for (const [value,label] of [["plays","Most plays"],["loyalty","Points"],["games","Games"]]) {
       const node = button(label,()=>{metric=value;showRankings();});
       node.setAttribute("aria-pressed",String(metric===value));
       controls.append(node);
@@ -198,6 +198,11 @@ function showRankings() {
     range.add(new Option("All time","all"));
     range.value = period;
     range.onchange = () => { period=range.value;showRankings(); };
+    if (metric === "games") {
+      const {games: rows} = await api("games?period="+period);
+      return [controls, field("Time period",range), table(["Game","Plays"],
+        rows.map(row => [title(row.game),count(row.plays)]))];
+    }
     const rows = (await api("rankings?period="+period))[metric];
     const empty = me?.listed ? [element("p","No players on this board yet.")] : [
       element("p", me?.name ? "Your profile is private." : "Enter your leaderboard name to appear here."),

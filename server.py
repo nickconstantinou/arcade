@@ -146,6 +146,12 @@ class Handler(SimpleHTTPRequestHandler):
                 if period not in {"week", "all"} or (game is not None and game not in GAMES):
                     return self.send_json(400, {"error": "Invalid ranking."})
                 return self.send_json(200, players.rankings(db, period, game))
+            if path == "/api/players/games":
+                period = query.get("period", ["week"])[0]
+                if period not in {"week", "all"}:
+                    return self.send_json(400, {"error": "Invalid ranking."})
+                games = {game: SOCIAL_CARDS[game] for game in GAMES}
+                return self.send_json(200, {"games": players.game_rankings(db, period, games)})
             if path == "/api/players/profile":
                 ident = query.get("id", [""])[0]
                 profile = db.execute("SELECT id,name,listed,favourite FROM profiles WHERE id=? AND listed=1",

@@ -93,3 +93,17 @@ class PlayerTests(unittest.TestCase):
             self.assertEqual(stats["games"][0]["seconds"], 18)
             self.assertEqual(stats["bests"]["regrummy"], 80)
             self.assertFalse(stats["listed"])
+
+    def test_game_rankings_include_zero_play_games_and_respect_period(self):
+        games = {"starstep": ["Starstep Trail"], "shutbox": ["Shut the Box"], "mahjong": ["Mahjong"]}
+        with players.database(self.data) as db:
+            db.executemany("INSERT INTO daily VALUES (?,?,?,?,?)", [
+                (self.ident, players.monday() - 1, "starstep", 3, 60),
+                (self.ident, players.monday(), "shutbox", 2, 40),
+            ])
+            weekly = players.game_rankings(db, "week", games)
+            full = players.game_rankings(db, "all", games)
+        self.assertEqual([(r["game"], r["plays"]) for r in weekly],
+                         [("shutbox", 2), ("mahjong", 0), ("starstep", 0)])
+        self.assertEqual([(r["game"], r["plays"]) for r in full],
+                         [("starstep", 3), ("shutbox", 2), ("mahjong", 0)])
