@@ -190,7 +190,7 @@
 
 <script type="module">
 import * as THREE from "three";
-import { offerScore, guardBack, showPause, returnToMenu } from "./arcade.js";
+import { celebrateScore, offerScore, guardBack, savedScoreName, showPause, returnToMenu } from "./arcade.js";
 import { recordResult } from "./play-points.js";
 import { music } from "./music.js";
 
@@ -538,16 +538,19 @@ function endTurn() {
     $("boxReplay").disabled = $("boxSave").disabled = true;
     returnToMenu(GAME_ID, `FINAL SCORE: ${score}`, highlight);
   };
-  $("boxSave").onclick = async () => {
+  const save = async () => {
     result.close();
-    highlight = await offerScore(GAME_ID, score);
+    highlight = await offerScore(GAME_ID, score, false, {celebrate:false});
     $("arcade").classList.remove("show");
-    status.textContent = highlight ? "SCORE SAVED" : "SCORE NOT SAVED";
+    status.textContent = highlight ? "HIGH SCORE SAVED!" : "SCORE NOT SAVED";
     status.hidden = false;
     $("boxSave").hidden = !!highlight;
     result.showModal();
+    if (highlight) celebrateScore(result);
   };
-  result.showModal();
+  $("boxSave").onclick = save;
+  if (score > 0 && savedScoreName()) save();
+  else result.showModal();
 }
 $("boxResult").addEventListener("cancel", event => event.preventDefault());
 
