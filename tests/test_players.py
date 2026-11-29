@@ -72,3 +72,24 @@ class PlayerTests(unittest.TestCase):
             profile = players.profile_view(db, players.current(db, session))
             self.assertEqual((profile["id"], profile["name"], profile["points"]), (ident, "Sky Fox", 10))
             self.assertEqual(players.rankings(db, "all")["loyalty"][0]["id"], ident)
+
+    def test_second_device_reuses_name_and_merges_guest_credit_once(self):
+        guest = players.ensure_guest(self.data, None)
+        with players.database(self.data) as db:
+            guest_id = players.current(db, guest)["id"]
+        run = dict(self.run, profile=guest_id)
+        players.credit(self.data, guest, run, self.now)
+        players.credit(self.data, guest, dict(run, seconds=8, result=True), self.now+8)
+        players.personal_best(self.data, guest, "regrummy", 80, True)
+        players.personal_best(self.data, self.code, "regrummy", 110, True)
+        self.assertTrue(players.name_guest(self.data, guest, " racing fox "))
+        self.assertTrue(players.name_guest(self.data, guest, "RACING FOX"))
+        players.credit(self.data, guest, dict(run, profile=self.ident, seconds=18, result=True), self.now+18)
+        with players.database(self.data) as db:
+            player = players.current(db, self.code)
+            self.assertEqual(players.current(db, guest)["id"], player["id"])
+            stats = players.profile_view(db, player)
+            self.assertEqual(stats["points"], 10)
+            self.assertEqual(stats["games"][0]["seconds"], 18)
+            self.assertEqual(stats["bests"]["regrummy"], 80)
+            self.assertFalse(stats["listed"])

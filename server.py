@@ -178,7 +178,7 @@ class Handler(SimpleHTTPRequestHandler):
                     profile = players.current(db, session)
                     return self.send_json(200, {"id": profile["id"]}, session)
             if path == "/api/players/create":
-                if players.name_guest(DATA_DIR, token, entry.get("name")):
+                if players.name_guest(DATA_DIR, token, entry.get("name"), LOW_GAMES):
                     return self.send_json(200, {})
                 return self.send_json(409, {"error": "Reload the leaderboard and try again."})
             if path == "/api/players/settings":

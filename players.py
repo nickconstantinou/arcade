@@ -28,6 +28,9 @@ def database(data_dir):
             id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE,
             secret TEXT UNIQUE NOT NULL, listed INTEGER NOT NULL DEFAULT 0, favourite TEXT
           );
+          CREATE TABLE IF NOT EXISTS profile_links (
+            guest TEXT PRIMARY KEY, player TEXT NOT NULL
+          );
           CREATE TABLE IF NOT EXISTS runs (
             player TEXT, id TEXT, game TEXT, seconds INTEGER NOT NULL DEFAULT 0,
             qualified INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL, started INTEGER NOT NULL,
@@ -60,7 +63,10 @@ def digest(code):
 def current(db, token):
     if not token:
         return None
-    return db.execute("SELECT id,name,listed,favourite FROM profiles WHERE secret=?", (digest(token),)).fetchone()
+    return db.execute("""SELECT p.id,p.name,p.listed,p.favourite FROM profiles session
+        LEFT JOIN profile_links link ON link.guest=session.id
+        JOIN profiles p ON p.id=COALESCE(link.player,session.id)
+        WHERE session.secret=?""", (digest(token),)).fetchone()
 
 
 def create(data_dir, name):
@@ -87,18 +93,40 @@ def ensure_guest(data_dir, token):
         return code
 
 
-def name_guest(data_dir, token, name):
-    if not isinstance(name, str) or len(name.strip()) > 10 or not NAME.fullmatch(name.strip()):
-        raise ValueError("Use 2–10 letters, numbers or simple punctuation.")
+def name_guest(data_dir, token, name, low_games=("regrummy",)):
+    if not isinstance(name, str) or not NAME.fullmatch(name.strip()):
+        raise ValueError("Use letters, numbers or simple punctuation.")
+    name = name.strip()
     with database(data_dir) as db:
+        db.execute("BEGIN IMMEDIATE")
         profile = current(db, token)
-        if not profile or not profile["name"].startswith("-"):
+        if not profile:
             return False
-        try:
-            return db.execute("UPDATE profiles SET name=?,listed=1 WHERE id=? AND name LIKE '-%'",
-                              (name.strip(), profile["id"])).rowcount == 1
-        except sqlite3.IntegrityError:
-            raise ValueError("That name is taken. Try a different name.") from None
+        if not profile["name"].startswith("-"):
+            return profile["name"].lower() == name.lower()
+        guest = profile["id"]
+        target = db.execute("SELECT id FROM profiles WHERE name=?", (name,)).fetchone()
+        if not target:
+            if len(name) > 10:
+                raise ValueError("Use 2–10 characters for a new name.")
+            db.execute("UPDATE profiles SET name=?,listed=1 WHERE id=?", (name, guest))
+            return True
+
+        player = target["id"]
+        db.execute("INSERT INTO profile_links VALUES(?,?)", (guest, player))
+        db.execute("""INSERT INTO daily SELECT ?,day,game,plays,seconds FROM daily WHERE player=?
+            ON CONFLICT(player,day,game) DO UPDATE SET
+              plays=plays+excluded.plays, seconds=seconds+excluded.seconds""", (player, guest))
+        db.execute("""INSERT OR IGNORE INTO runs
+            SELECT ?,id,game,seconds,qualified,seen,started FROM runs WHERE player=?""", (player, guest))
+        for row in db.execute("SELECT game,score FROM bests WHERE player=?", (guest,)).fetchall():
+            compare = "MIN" if row["game"] in low_games else "MAX"
+            db.execute(f"""INSERT INTO bests VALUES(?,?,?) ON CONFLICT(player,game)
+                DO UPDATE SET score={compare}(score,excluded.score)""", (player,row["game"],row["score"]))
+        db.execute("DELETE FROM daily WHERE player=?", (guest,))
+        db.execute("DELETE FROM runs WHERE player=?", (guest,))
+        db.execute("DELETE FROM bests WHERE player=?", (guest,))
+        return True
 
 
 def settings(data_dir, token, listed, favourite, games):

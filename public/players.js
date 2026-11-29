@@ -1,4 +1,4 @@
-import { ensurePlayer, markProfile, profileScoreName, setProfileScoreName } from "./player-credit.js";
+import { ensurePlayer, markProfile, profileScoreName, rememberLinkedPlayer, setProfileScoreName } from "./player-credit.js";
 
 const $ = id => document.getElementById(id);
 const medal = ["🥇", "🥈", "🥉"];
@@ -149,14 +149,15 @@ function showMine() {
       const name = element("input");
       name.required = true;
       name.minLength = 2;
-      name.maxLength = 10;
+      name.maxLength = 18;
       name.autocomplete = "off";
       try { name.value = localStorage.getItem("pnp-name") || ""; } catch {}
       return [
-        element("p","Enter the name you want to use on the leaderboard."),
+        element("p","Use the same leaderboard name on each device."),
         form("Save name",name,async value => {
           await api("create",{name:value});
-          await loadMe();
+          const named = await loadMe();
+          rememberLinkedPlayer(profile?.id, named?.id);
           $("playersDialog").close();
           refreshMedals(activeGame);
           $("play").focus();
