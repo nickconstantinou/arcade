@@ -109,7 +109,8 @@ const GAME_ID = "potionpour";
 
 /* ================= puzzle ================= */
 const CAP = 4;
-const POTIONS = ["#ff4769", "#36c9ff", "#ffd43b", "#45f082", "#c36bff", "#ff8d38", "#ff6ed2", "#3a72ff", "#9ce848", "#a86c3d", "#e4edf7", "#1ec8b2"];
+const POTIONS = ["#ff4769", "#36c9ff", "#ffd43b", "#45f082", "#c36bff", "#ff8d38", "#ff6ed2", "#3a72ff", "#637585", "#a86c3d", "#e4edf7", "#008f91"];
+const SLATE_POTION = 8;
 const POTION_RGB = POTIONS.map(h => new THREE.Color(h));
 const topOf = t => t[t.length - 1];
 function runLen(t) { let n = 0; for (let i = t.length - 1; i >= 0 && t[i] === topOf(t); i--) n++; return n; }
@@ -391,6 +392,7 @@ function makeLiquidSideMat() {
     side: THREE.DoubleSide,
     uniforms: {
       uCols: { value: [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()] },
+      uStripe: { value: [0, 0, 0, 0] },
       uTops: { value: [0, 0, 0, 0] },
       uCount: { value: 0 },
       uTotal: { value: 0 },
@@ -415,6 +417,7 @@ function makeLiquidSideMat() {
     `,
     fragmentShader: `
       uniform vec3 uCols[4];
+      uniform float uStripe[4];
       uniform float uTops[4];
       uniform int uCount;
       uniform float uTotal;
@@ -439,10 +442,12 @@ function makeLiquidSideMat() {
         float frac = clamp((wy - uMinWy) / max(0.001, uSurfWy - uMinWy), 0.0, 1.0);
         float v = frac * uTotal;
 
-        vec3 base = uCols[0];
-        if (uCount > 1) base = mix(base, uCols[1], smoothstep(uTops[0] - 0.025, uTops[0] + 0.025, v));
-        if (uCount > 2) base = mix(base, uCols[2], smoothstep(uTops[1] - 0.025, uTops[1] + 0.025, v));
-        if (uCount > 3) base = mix(base, uCols[3], smoothstep(uTops[2] - 0.025, uTops[2] + 0.025, v));
+        vec4 layer = vec4(uCols[0], uStripe[0]);
+        if (uCount > 1) layer = mix(layer, vec4(uCols[1], uStripe[1]), smoothstep(uTops[0] - 0.025, uTops[0] + 0.025, v));
+        if (uCount > 2) layer = mix(layer, vec4(uCols[2], uStripe[2]), smoothstep(uTops[1] - 0.025, uTops[1] + 0.025, v));
+        if (uCount > 3) layer = mix(layer, vec4(uCols[3], uStripe[3]), smoothstep(uTops[2] - 0.025, uTops[2] + 0.025, v));
+        float stripe = smoothstep(0.66, 0.92, sin((wx - wy) * 14.0));
+        vec3 base = mix(layer.rgb, vec3(0.54, 0.65, 0.78), stripe * layer.a);
 
         vec3 N = normalize(gl_FrontFacing ? vNorm : -vNorm);
         vec3 V = normalize(vView);
@@ -1071,6 +1076,7 @@ function update(dt, nowSec) {
       if (k < segs.length) {
         acc += segs[k].a;
         u.uCols.value[k].copy(POTION_RGB[segs[k].c]);
+        u.uStripe.value[k] = segs[k].c === SLATE_POTION ? 1 : 0;
         u.uTops.value[k] = acc;
       } else {
         u.uTops.value[k] = total;
