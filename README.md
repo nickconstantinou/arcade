@@ -17,7 +17,8 @@ Social preview URLs use the deployed origin configured in `server.py`.
 ## Player profiles
 
 Players enter a leaderboard name on their first visit. Their browser’s points
-carry into the named record and the name fills future score entries. Favourite games are chosen by the player. Most-played games are
+carry into the named record and the name fills future score entries. Entering
+the same family name on another device opens the same player record. Favourite games are chosen by the player. Most-played games are
 calculated from qualifying plays. Weekly rankings use Monday at 00:00 UTC.
 
 Loyalty awards 10 points per play after two active minutes or a result after

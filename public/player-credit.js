@@ -17,8 +17,23 @@ export function profileScoreName() {
   try { return localStorage.getItem("arcade-profile-score-name") || ""; } catch { return ""; }
 }
 
+export function rememberLinkedPlayer(from, to) {
+  if (!from || from === to) return;
+  try { localStorage.setItem("arcade-linked-player", JSON.stringify({from,to})); } catch {}
+}
+
+function ownsSavedRun(saved) {
+  const active = profileActive();
+  if (!active) return false;
+  if (saved.owner === active) return true;
+  try {
+    const link = JSON.parse(localStorage.getItem("arcade-linked-player"));
+    return link?.to === active && link?.from === saved.owner;
+  } catch { return false; }
+}
+
 export function resumePlayerRun(saved) {
-  if (saved && saved.owner === profileActive() && typeof saved.id === "string" && Number.isInteger(saved.seconds) &&
+  if (saved && ownsSavedRun(saved) && typeof saved.id === "string" && Number.isInteger(saved.seconds) &&
       saved.seconds >= 0 && saved.seconds <= 86400) {
     run = saved;
     base = saved.seconds;
