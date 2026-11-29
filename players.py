@@ -187,6 +187,13 @@ def monday():
     return int(now.timestamp()) // DAY - now.weekday()
 
 
+def game_rankings(db, period, games):
+    since = monday() if period == "week" else 0
+    totals = dict(db.execute("SELECT game,SUM(plays) FROM daily WHERE day>=? GROUP BY game", (since,)))
+    return [{"game": game, "plays": totals.get(game, 0)}
+            for game in sorted(games, key=lambda game: (-totals.get(game, 0), games[game][0].casefold()))]
+
+
 def rankings(db, period, game=None):
     since = monday() if period == "week" else 0
     rows = db.execute("""WITH by_day AS (
