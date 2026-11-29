@@ -81,6 +81,12 @@ class RegistryTests(unittest.TestCase):
                 status, body = post({"game": "mahjong", "name": "ALICE", "score": 14200})
                 self.assertEqual(status, 200)
                 self.assertEqual(body["scores"][0]["score"], 14200)
+                for game in ("shutbox", "regrummy"):
+                    server.save(game, [{"id": str(i), "name": "FAMILY", "date": "2026-01-01",
+                                        "score": 67 + i, "t": i} for i in range(10)])
+                self.assertEqual(post({"name":"NICK", "score":41, "requireTopTen":True})[0], 409)
+                self.assertEqual(post({"game":"regrummy", "name":"NICK", "score":76, "requireTopTen":True})[0], 409)
+                self.assertEqual(post({"name":"NICK", "score":77, "requireTopTen":True})[0], 200)
                 with urlopen(f"http://127.0.0.1:{port}/hidden-atlas-worker.js") as resp:
                     self.assertEqual(resp.headers.get("Cache-Control"), "no-cache")
             finally:
