@@ -43,8 +43,8 @@ def database(data_dir, *, cutover=True):
             seconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(player,day,game)
           );
           CREATE TABLE IF NOT EXISTS daily_cutover (
-            player TEXT, day INTEGER, game TEXT, plays INTEGER NOT NULL DEFAULT 0,
-            seconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(player,day,game)
+            player TEXT, source TEXT, day INTEGER, game TEXT, plays INTEGER NOT NULL DEFAULT 0,
+            seconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(player,source,day,game)
           );
           CREATE TABLE IF NOT EXISTS bests (
             player TEXT, game TEXT, score INTEGER NOT NULL, PRIMARY KEY(player,game)
@@ -67,8 +67,8 @@ def ensure_cutover(db):
         if db.execute("SELECT 1 FROM meta WHERE key='points_v2'").fetchone():
             db.rollback()
             return
-        db.execute("""INSERT INTO daily_cutover(player,day,game,plays,seconds)
-                      SELECT player,day,game,plays,seconds FROM daily""")
+        db.execute("""INSERT INTO daily_cutover(player,source,day,game,plays,seconds)
+                      SELECT player,player,day,game,plays,seconds FROM daily""")
         db.execute("INSERT INTO meta(key,value) VALUES('points_v2','1')")
         db.commit()
     except Exception:
@@ -146,9 +146,8 @@ def name_guest(data_dir, token, name, low_games=("regrummy",)):
         db.execute("""INSERT INTO daily SELECT ?,day,game,plays,seconds FROM daily WHERE player=?
             ON CONFLICT(player,day,game) DO UPDATE SET
               plays=plays+excluded.plays, seconds=seconds+excluded.seconds""", (player, guest))
-        db.execute("""INSERT INTO daily_cutover SELECT ?,day,game,plays,seconds FROM daily_cutover WHERE player=?
-            ON CONFLICT(player,day,game) DO UPDATE SET
-              plays=plays+excluded.plays, seconds=seconds+excluded.seconds""", (player, guest))
+        # Keep each device's old daily cap separate so merged balances never shrink.
+        db.execute("UPDATE daily_cutover SET player=? WHERE player=?", (player, guest))
         db.execute("""INSERT OR IGNORE INTO runs
             SELECT ?,id,game,seconds,qualified,seen,started FROM runs WHERE player=?""", (player, guest))
         for row in db.execute("SELECT game,score FROM bests WHERE player=?", (guest,)).fetchall():
@@ -156,7 +155,6 @@ def name_guest(data_dir, token, name, low_games=("regrummy",)):
             db.execute(f"""INSERT INTO bests VALUES(?,?,?) ON CONFLICT(player,game)
                 DO UPDATE SET score={compare}(score,excluded.score)""", (player,row["game"],row["score"]))
         db.execute("DELETE FROM daily WHERE player=?", (guest,))
-        db.execute("DELETE FROM daily_cutover WHERE player=?", (guest,))
         db.execute("DELETE FROM runs WHERE player=?", (guest,))
         db.execute("DELETE FROM bests WHERE player=?", (guest,))
         return True
@@ -237,10 +235,14 @@ WITH play_totals AS (
     GROUP BY player
 ),
 snap_days AS (
-    SELECT player, day, SUM(plays) AS plays, SUM(seconds) AS seconds
+    SELECT player, source, day, SUM(plays) AS plays, SUM(seconds) AS seconds
     FROM daily_cutover
     WHERE day>=:since AND (:game IS NULL OR game=:game)
-    GROUP BY player, day
+    GROUP BY player, source, day
+),
+snap_games AS (
+    SELECT player, day, game, SUM(plays) AS plays, SUM(seconds) AS seconds
+    FROM daily_cutover GROUP BY player, day, game
 ),
 snap_points AS (
     SELECT player, SUM(plays*10 + MIN(:cap, seconds/60)) AS points
@@ -252,7 +254,7 @@ deltas AS (
            SUM(COALESCE(c.seconds, 0)) AS snap_seconds,
            SUM(CASE WHEN d.plays>0 AND COALESCE(c.plays, 0)=0 THEN 1 ELSE 0 END) AS new_games
     FROM daily d
-    LEFT JOIN daily_cutover c
+    LEFT JOIN snap_games c
       ON c.player=d.player AND c.day=d.day AND c.game=d.game
     WHERE d.day>=:since AND (:game IS NULL OR d.game=:game)
     GROUP BY d.player, d.day

@@ -106,6 +106,27 @@ class PlayerTests(unittest.TestCase):
         with players.database(self.data) as db:
             self.assertEqual(players.profile_view(db, players.current(db, self.code))["points"], 148)
 
+    def test_merging_devices_keeps_each_pre_cutover_balance(self):
+        guest = players.ensure_guest(self.data, None)
+        with players.database(self.data, cutover=False) as db:
+            guest_id = players.current(db, guest)["id"]
+            db.execute("DELETE FROM meta WHERE key='points_v2'")
+            db.executemany("INSERT INTO daily VALUES (?,?,?,?,?)", [
+                (self.ident, 10, "starstep", 1, 6000),
+                (guest_id, 10, "starstep", 1, 6000),
+            ])
+        with players.database(self.data) as db:
+            self.assertEqual(players.profile_view(db, players.current(db, self.code))["points"], 110)
+            self.assertEqual(players.profile_view(db, players.current(db, guest))["points"], 110)
+        self.assertTrue(players.name_guest(self.data, guest, "Racing Fox"))
+        with players.database(self.data) as db:
+            self.assertEqual(players.profile_view(db, players.current(db, self.code))["points"], 220)
+            # Later play after merging still earns time and one variety bonus per game.
+            db.execute("UPDATE daily SET seconds=seconds+120 WHERE player=? AND day=10", (self.ident,))
+            db.execute("INSERT INTO daily VALUES (?,?,?,?,?)", (self.ident, 10, "mahjong", 1, 60))
+        with players.database(self.data) as db:
+            self.assertEqual(players.profile_view(db, players.current(db, self.code))["points"], 228)
+
     def test_variety_once_per_game_per_day_and_minutes_uncapped(self):
         with players.database(self.data) as db:
             db.executemany("INSERT INTO daily VALUES (?,?,?,?,?)", [
