@@ -335,7 +335,64 @@ function manageModal(overlay, label, first, escape) {
   return close;
 }
 
-export async function offerScore(game, score, low = false) {
+export function savedScoreName() {
+  try {
+    return (profileScoreName() || localStorage.getItem("pnp-name") || "").trim().toUpperCase()
+      .replace(/[^A-Z0-9 .!?'&_-]/g, "").slice(0, 10);
+  } catch { return ""; }
+}
+
+export function celebrateScore(container) {
+  // A non-interactive burst behind the result copy and controls.
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const burst = document.createElement("div");
+  burst.className = "score-confetti";
+  burst.setAttribute("aria-hidden", "true");
+  const colors = ["#ffcb42","#ff638f","#57e8bb","#65c9ff","#dc8cff"];
+  for (let i = 0; i < 26; i++) {
+    const piece = document.createElement("i");
+    const angle = (i*137.5)*Math.PI/180, radius = 48+(i%8)*11;
+    piece.style.setProperty("--x", Math.round(Math.cos(angle)*radius)+"px");
+    piece.style.setProperty("--y", Math.round(Math.sin(angle)*radius)+"px");
+    piece.style.setProperty("--spin", (i%2?1:-1)*(140+i*19)+"deg");
+    piece.style.setProperty("--color", colors[i%colors.length]);
+    burst.append(piece);
+  }
+  container.append(burst);
+  setTimeout(() => burst.remove(), 1200);
+}
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .score-confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+  .score-confetti i { position: absolute; left: 50%; top: 45%; width: 8px; height: 5px;
+    background: var(--color); animation: score-burst 1s ease-out both; }
+  @keyframes score-burst {
+    from { transform: translate(0, 0) rotate(0); opacity: 1; }
+    75% { opacity: 1; }
+    to { transform: translate(var(--x), var(--y)) rotate(var(--spin)); opacity: 0; }
+  }
+  @media(prefers-reduced-motion: reduce){ .score-confetti { display: none; } }
+</style>`);
+
+function showSavedScore(overlay, actions, score, result) {
+  const message = document.getElementById("arcadeMsg");
+  message.textContent = result.rank <= 10 && result.rank >= 1
+    ? `HIGH SCORE! · #${result.rank} · ${score.toLocaleString()}`
+    : `SCORE SAVED! · ${score.toLocaleString()}`;
+  const next = document.createElement("button");
+  next.type = "button";
+  next.className = "abtn primary";
+  next.textContent = "CONTINUE";
+  actions.replaceChildren(next);
+  celebrateScore(overlay);
+  return new Promise(resolve => {
+    const done = () => { close(); resolve(result.id); };
+    const close = manageModal(overlay, message.textContent, next, done);
+    next.onclick = done;
+  });
+}
+
+export async function offerScore(game, score, low = false, {celebrate = true} = {}) {
   // Potion Pour offers scores when leaving an ongoing save.
   if (game === "potionpour") recordProgressScore(game, score);
   else recordResult(game, score);
@@ -359,7 +416,23 @@ export async function offerScore(game, score, low = false) {
   skip.onclick = null;
   close();
   if (decision === false || (decision && !qualifies(decision, score, low))) return null;
-  return submitScore(game, score, decision === null ? "LEADERBOARD OFFLINE · TRY SAVING OR SKIP" : "");
+  const name = savedScoreName();
+  if (name) {
+    const message = document.getElementById("arcadeMsg");
+    message.textContent = `SCORE ${score} · SAVING`;
+    message.tabIndex = -1;
+    actions.replaceChildren();
+    const saving = manageModal(overlay, "Saving score", message);
+    try {
+      const result = await postScore(game, name, score);
+      saving();
+      return celebrate ? showSavedScore(overlay, actions, score, result) : result.id;
+    } catch {
+      saving();
+      return submitScore(game, score, "COULD NOT SAVE AUTOMATICALLY · TRY AGAIN OR SKIP", {celebrate});
+    }
+  }
+  return submitScore(game, score, decision === null ? "LEADERBOARD OFFLINE · TRY SAVING OR SKIP" : "", {celebrate});
 }
 
 export const POTION_SAVE_KEY = "potion-progress";
@@ -409,7 +482,7 @@ export function showPause(game, resume, leave = () => returnToMenu(game)) {
   close = manageModal(overlay, "Paused", resumeButton, () => resumeButton.click());
 }
 
-export function submitScore(game, score, note = "") {
+export function submitScore(game, score, note = "", {celebrate = true} = {}) {
   const $ = id => document.getElementById(id);
   $("arcade").classList.remove("shared-pause");
   $("arcadeMsg").textContent = "";
@@ -421,14 +494,14 @@ export function submitScore(game, score, note = "") {
   const save = $("entrySave");
   const skip = $("entrySkip");
   skip.textContent = "SKIP & RETURN";
-  try { input.value = profileScoreName() || localStorage.getItem("pnp-name") || ""; } catch { input.value = ""; }
+  input.value = savedScoreName();
   const close = manageModal($("arcade"), "Save score", input, () => { if (!skip.disabled) skip.click(); });
   return new Promise(resolve => {
-    const done = id => {
+    const done = result => {
       save.onclick = skip.onclick = input.onkeydown = null;
       $("entry").hidden = true;
       close();
-      resolve(id);
+      resolve(result && celebrate ? showSavedScore($("arcade"), $("arcadeActions"), score, result) : result?.id ?? null);
     };
     save.onclick = async () => {
       if (save.disabled) return;
@@ -438,7 +511,7 @@ export function submitScore(game, score, note = "") {
       try {
         const result = await postScore(game, name, score);
         try { localStorage.setItem("pnp-name", name); } catch {}
-        done(result.id);
+        done(result);
       } catch {
         $("entryInfo").textContent = "COULD NOT SAVE. TRY AGAIN.";
       } finally {
