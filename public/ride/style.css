@@ -1,0 +1,36 @@
+@font-face {font-family:Arcade;src:url("/vendor/press-start-2p.woff2") format("woff2");font-display:swap}
+:root {color-scheme:dark;background:#1d2a3a;color:#fff4dc;font:16px system-ui,sans-serif;--gold:#ffd36b;--line:#5d7896}
+* {box-sizing:border-box}
+body {margin:0;overflow:hidden}
+[hidden] {display:none!important}
+button {min-height:44px;min-width:44px;border:1px solid var(--line);border-radius:8px;background:#2c4663;color:#fff4dc;font:inherit;font-weight:700;cursor:pointer;padding:4px 14px}
+button:disabled {opacity:.45;cursor:default}
+button:focus-visible {outline:2px solid #fff3b0;outline-offset:2px}
+#game {height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+header,footer {padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right));background:#22344a}
+header {display:flex;align-items:center;gap:clamp(8px,3vw,24px);padding-top:max(6px,env(safe-area-inset-top));padding-bottom:6px;border-bottom:1px solid var(--line)}
+h1 {flex:1;color:var(--gold);font:normal clamp(10px,2.8vw,20px)/1.45 Arcade,monospace;margin:0}
+h1 span {color:#7fd6ff}
+.stat {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat small {display:block;color:#a9c3dd;font:700 10px system-ui;text-transform:uppercase;letter-spacing:.06em}
+.stat strong {font-size:15px}
+#lives {color:#ff7b8a;letter-spacing:1px}
+#score {display:block;min-width:4ch}
+#board {display:block;width:100%;height:100%;min-height:0;touch-action:manipulation;outline:none;-webkit-tap-highlight-color:transparent;user-select:none}
+footer {display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:5px;padding-bottom:max(6px,env(safe-area-inset-bottom))}
+#status {font-size:13px;min-height:20px;color:#ffe6a8;text-align:left}
+#hint {background:#3c5f3a;border-color:#7fbf6f}
+dialog,.arcade #crt {color:#fff4dc;background:#22344a;border:2px solid #f0b955;border-radius:12px;padding:20px;max-width:min(400px,calc(100% - 24px));text-align:center}
+dialog::backdrop,.arcade {background:#0d1520c9}
+dialog h2,#logo {margin:0;color:var(--gold);font:normal clamp(12px,3.4vw,18px)/1.5 Arcade,monospace}
+dialog p {font:15px/1.5 system-ui;margin:12px 0 18px}
+.arcade {position:fixed;inset:0;z-index:20;display:none;place-items:center;overflow:auto}
+.arcade.show {display:grid}
+.arcade #arcadeMsg:empty {display:none}
+.primary {background:#f3c062;color:#2a1d0c}
+#entry {display:grid;gap:8px}
+#entry input {width:100%;min-height:44px;font:inherit}
+@media (orientation:landscape) and (max-height:500px) {
+  header {padding-top:2px;padding-bottom:2px}
+  footer {padding-top:2px;padding-bottom:max(2px,env(safe-area-inset-bottom))}
+}

@@ -1,14 +1,15 @@
 // Keep the original worker URL so existing Hidden Atlas installs receive this update.
-const CACHE = "arcade-app-v29";
+const CACHE = "arcade-app-v30";
 const gameRoots = [
   "/box/", "/paint/", "/honey/", "/sock/", "/puff/", "/hog/", "/reef/",
-  "/potion/", "/jet/", "/yacht/", "/rummy/", "/pinball/", "/kart/", "/splat/", "/find/", "/mahjong/", "/starstep/",
+  "/potion/", "/jet/", "/yacht/", "/rummy/", "/pinball/", "/kart/", "/splat/", "/find/", "/mahjong/", "/starstep/", "/ride/",
 ];
 const files = new Set([
   "/", "/arcade.webmanifest", "/arcade-192.png", "/arcade-512.png",
   "/menu.js", "/saved-game.js", "/play-points.js", "/players.js", "/player-credit.js", "/players.css", "/arcade.js", "/music.js", "/pwa.js",
   "/vendor/press-start-2p.woff2", "/vendor/three.module.js", "/vendor/three.core.js",
   ...["game.js","engine.mjs","levels.mjs","art.mjs","style.css"].map(file => "/starstep/" + file),
+  "/ride/game.js", "/ride/rules.mjs", "/ride/style.css",
   "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",
   "/find/pwa.js", "/find/style.css", "/find/game.js",
   "/find/glasshouse.webp", "/find/harbour.webp", "/find/observatory.webp",

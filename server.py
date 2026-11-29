@@ -63,6 +63,7 @@ NO_CACHE_PATHS = {
     "/", "/index.html", "/classic.html", "/arcade.js", "/saved-game.js", "/play-points.js", "/players.js", "/player-credit.js", "/players.css", "/music.js", "/menu.js", "/pwa.js",
     "/hidden-atlas-worker.js", "/find/pwa.js",
     *{f"/starstep/{file}" for file in ("game.js", "engine.mjs", "levels.mjs", "art.mjs", "style.css")},
+    *{f"/ride/{file}" for file in ("game.js", "rules.mjs", "style.css")},
     "/find/game.js", "/find/style.css", "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",
     *{path for route in SOCIAL_ROUTES for path in (route, f"{route}index.html")},
 }

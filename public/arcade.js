@@ -33,6 +33,7 @@ export const GAMES = [
     footer: "3 LEVELS &middot; FIND THE KEYS &middot; SPLAT KING FROSTBEARD!", digits: 6 },
   { id: "hiddenatlas", name: "THE HIDDEN ATLAS", url: "/find/", tag: "EXPLORE • SPOT • COLLECT", digits: 6 },
   { id: "mahjong", name: "MAHJONG SOLITAIRE", url: "/mahjong/", tag: "MATCH • UNSTACK • CLEAR THE TURTLE", digits: 6 },
+  { id: "parkride", name: "PARK & RIDE", url: "/ride/", tag: "TAP • UNJAM • FILL THE SEATS", digits: 6 },
   { id: "starstep", name: "STARSTEP TRAIL", url: "/starstep/", tag: "RUN • DOUBLE JUMP • EXPLORE", digits: 6 },
 ];
 
