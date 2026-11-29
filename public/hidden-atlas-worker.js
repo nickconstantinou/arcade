@@ -1,5 +1,5 @@
 // Keep the original worker URL so existing Hidden Atlas installs receive this update.
-const CACHE = "arcade-app-v27";
+const CACHE = "arcade-app-v28";
 const gameRoots = [
   "/box/", "/paint/", "/honey/", "/sock/", "/puff/", "/hog/", "/reef/",
   "/potion/", "/jet/", "/yacht/", "/rummy/", "/pinball/", "/kart/", "/splat/", "/find/", "/mahjong/", "/starstep/",
