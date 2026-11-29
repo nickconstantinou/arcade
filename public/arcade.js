@@ -52,13 +52,15 @@ export async function fetchBoard(game) {
   try {
     const r = await fetch(`/api/scores?game=${game}`, { cache: "no-store", signal: timeoutSignal(3500) });
     if (!r.ok) throw 0;
-    return (await r.json()).scores;
+    const {scores} = await r.json();
+    return Array.isArray(scores) && scores.every(row => Number.isSafeInteger(row?.score)) ? scores : null;
   } catch { return null; }
 }
 
 export async function postScore(game, name, score) {
   const r = await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" },
-    signal: timeoutSignal(8000), body: JSON.stringify({ game, name, score }) });
+    signal: timeoutSignal(8000), body: JSON.stringify({ game, name, score, requireTopTen:true }) });
+  if (r.status === 409) return null;
   if (!r.ok) throw new Error("save failed");
   return r.json();
 }
@@ -415,7 +417,7 @@ export async function offerScore(game, score, low = false, {celebrate = true} = 
   ]);
   skip.onclick = null;
   close();
-  if (decision === false || (decision && !qualifies(decision, score, low))) return null;
+  if (!qualifies(decision, score, low)) return null;
   const name = savedScoreName();
   if (name) {
     const message = document.getElementById("arcadeMsg");
@@ -426,13 +428,14 @@ export async function offerScore(game, score, low = false, {celebrate = true} = 
     try {
       const result = await postScore(game, name, score);
       saving();
+      if (!result) return null;
       return celebrate ? showSavedScore(overlay, actions, score, result) : result.id;
     } catch {
       saving();
       return submitScore(game, score, "COULD NOT SAVE AUTOMATICALLY · TRY AGAIN OR SKIP", {celebrate});
     }
   }
-  return submitScore(game, score, decision === null ? "LEADERBOARD OFFLINE · TRY SAVING OR SKIP" : "", {celebrate});
+  return submitScore(game, score, "", {celebrate});
 }
 
 export const POTION_SAVE_KEY = "potion-progress";
@@ -510,7 +513,7 @@ export function submitScore(game, score, note = "", {celebrate = true} = {}) {
       save.disabled = skip.disabled = true;
       try {
         const result = await postScore(game, name, score);
-        try { localStorage.setItem("pnp-name", name); } catch {}
+        if (result) { try { localStorage.setItem("pnp-name", name); } catch {} }
         done(result);
       } catch {
         $("entryInfo").textContent = "COULD NOT SAVE. TRY AGAIN.";

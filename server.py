@@ -262,6 +262,15 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(400, {"error": "bad entry"})
         with lock:
             scores = load(game)
+            if data.get("requireTopTen") is True:
+                board = ranked(scores, game)
+                cutoff = board[SHOW - 1]["score"] if len(board) >= SHOW else None
+                low = game in LOW_GAMES
+                eligible = (low or score > 0) and (
+                    cutoff is None or (score < cutoff if low else score > cutoff)
+                )
+                if not eligible:
+                    return self.send_json(409, {"error": "score does not qualify"})
             entry = {"id": "%x%04x" % (int(now * 1000), len(scores)), "name": name, "score": score,
                      "t": now, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
             scores = ranked(scores + [entry], game)[:KEEP]

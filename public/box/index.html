@@ -183,14 +183,13 @@
   <h2 id="boxResultTitle">Game over</h2>
   <p id="boxResultScore"></p>
   <button class="abtn primary" id="boxReplay" type="button" autofocus>PLAY AGAIN</button>
-  <button class="abtn" id="boxSave" type="button">SAVE SCORE</button>
   <button class="abtn" id="boxReturn" type="button">MAIN MENU</button>
   <p id="boxResultStatus" role="status" hidden></p>
 </dialog>
 
 <script type="module">
 import * as THREE from "three";
-import { celebrateScore, offerScore, guardBack, savedScoreName, showPause, returnToMenu } from "./arcade.js";
+import { celebrateScore, offerScore, guardBack, showPause, returnToMenu } from "./arcade.js";
 import { recordResult } from "./play-points.js";
 import { music } from "./music.js";
 
@@ -528,28 +527,25 @@ function endTurn() {
   const result = $("boxResult"), status = $("boxResultStatus");
   let highlight = null;
   $("boxResultScore").textContent = `FINAL SCORE: ${score}`;
-  $("boxSave").hidden = score <= 0;
   $("boxReplay").onclick = () => {
     history.replaceState(null, "", location.pathname + location.search + "#play");
     location.reload();
   };
   $("boxReturn").onclick = event => {
     event.currentTarget.disabled = true;
-    $("boxReplay").disabled = $("boxSave").disabled = true;
+    $("boxReplay").disabled = true;
     returnToMenu(GAME_ID, `FINAL SCORE: ${score}`, highlight);
   };
   const save = async () => {
     result.close();
     highlight = await offerScore(GAME_ID, score, false, {celebrate:false});
     $("arcade").classList.remove("show");
-    status.textContent = highlight ? "HIGH SCORE SAVED!" : "SCORE NOT SAVED";
-    status.hidden = false;
-    $("boxSave").hidden = !!highlight;
+    status.textContent = highlight ? "HIGH SCORE SAVED!" : "";
+    status.hidden = !highlight;
     result.showModal();
     if (highlight) celebrateScore(result);
   };
-  $("boxSave").onclick = save;
-  if (score > 0 && savedScoreName()) save();
+  if (score > 0) save();
   else result.showModal();
 }
 $("boxResult").addEventListener("cancel", event => event.preventDefault());
