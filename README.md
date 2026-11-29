@@ -21,11 +21,14 @@ carry into the named record and the name fills future score entries. Entering
 the same family name on another device opens the same player record. Favourite games are chosen by the player. Most-played games are
 calculated from qualifying plays. Weekly rankings use Monday at 00:00 UTC.
 
-Loyalty awards 10 points per play after two active minutes or a result after
-five seconds, plus one point per active minute, capped at 120 time points per
-UTC day. Saved Rummy, Yacht Roll and Dino Pinball runs retain their points run identifiers.
-Rankings and bests begin with new signed-in play. The point system is intended
-for friendly competition and uses browser-reported activity.
+Points award one point per full minute of active play, with no daily cap, plus
+five points for each different game that qualifies on a UTC day. A game
+qualifies after two active minutes, or after a result at five seconds or more.
+Further rounds of that game still add minutes and most-play counts. Points
+recorded before this rule stay as they were. The arcade screens do not explain
+the formula. Saved Rummy, Yacht Roll and Dino Pinball runs retain their points
+run identifiers. Rankings and bests begin with new signed-in play. The point
+system is intended for friendly competition and uses browser-reported activity.
 
 Profiles and aggregate player stats live in `data/players.sqlite3`. The
 profile cookie is HttpOnly and Secure, so use HTTPS or a loopback origin for

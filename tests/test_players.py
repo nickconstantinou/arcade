@@ -32,13 +32,13 @@ class PlayerTests(unittest.TestCase):
             self.assertTrue(players.credit(self.data, self.code, dict(self.run, seconds=seconds), self.now+offset))
         with players.database(self.data) as db:
             board = players.rankings(db,"week","starstep")
-            self.assertEqual((board["plays"][0]["plays"], board["loyalty"][0]["points"]), (1,13))
+            self.assertEqual((board["plays"][0]["plays"], board["loyalty"][0]["points"]), (1,8))
             profile = players.profile_view(db, players.current(db,self.code))
             self.assertEqual(profile["favourite"],"starstep")
             self.assertEqual(profile["games"][0]["seconds"],180)
             self.assertEqual(len(profile["medals"]),2)
 
-    def test_daily_cap_timing_and_best_score_order(self):
+    def test_uncapped_time_and_best_score_order(self):
         self.assertFalse(players.credit(self.data,self.code,dict(self.run, profile=str(uuid4())),self.now))
         players.credit(self.data,self.code,self.run,self.now)
         players.credit(self.data,self.code,dict(self.run, seconds=15000),self.now+5)
@@ -50,7 +50,7 @@ class PlayerTests(unittest.TestCase):
             players.personal_best(self.data,self.code,"starstep",value,False)
         with players.database(self.data) as db:
             profile=players.profile_view(db,players.current(db,self.code))
-            self.assertEqual(profile["points"],130)
+            self.assertEqual(profile["points"],255)
             self.assertEqual(profile["bests"],{"regrummy":80,"starstep":130})
             self.assertEqual(players.rankings(db,"all")["plays"],[])
 
@@ -70,7 +70,7 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual(players.ensure_guest(self.data, session), session)
         with players.database(self.data) as db:
             profile = players.profile_view(db, players.current(db, session))
-            self.assertEqual((profile["id"], profile["name"], profile["points"]), (ident, "Sky Fox", 10))
+            self.assertEqual((profile["id"], profile["name"], profile["points"]), (ident, "Sky Fox", 5))
             self.assertEqual(players.rankings(db, "all")["loyalty"][0]["id"], ident)
 
     def test_second_device_reuses_name_and_merges_guest_credit_once(self):
@@ -89,10 +89,32 @@ class PlayerTests(unittest.TestCase):
             player = players.current(db, self.code)
             self.assertEqual(players.current(db, guest)["id"], player["id"])
             stats = players.profile_view(db, player)
-            self.assertEqual(stats["points"], 10)
+            self.assertEqual(stats["points"], 5)
             self.assertEqual(stats["games"][0]["seconds"], 18)
             self.assertEqual(stats["bests"]["regrummy"], 80)
             self.assertFalse(stats["listed"])
+
+    def test_variety_and_existing_balance_at_cutover(self):
+        # Seed historical data before the first use of the new formula.
+        with players.database(self.data, cutover=False) as db:
+            db.execute("DELETE FROM meta WHERE key='points_v2'")
+            db.execute("INSERT INTO daily VALUES (?,?,?,?,?)", (self.ident, 10, "starstep", 2, 9000))
+        with players.database(self.data) as db:
+            self.assertEqual(players.profile_view(db, players.current(db, self.code))["points"], 140)
+            db.execute("UPDATE daily SET plays=plays+1, seconds=seconds+120 WHERE player=? AND day=10", (self.ident,))
+            db.execute("INSERT INTO daily VALUES (?,?,?,?,?)", (self.ident, 10, "mahjong", 1, 60))
+        with players.database(self.data) as db:
+            self.assertEqual(players.profile_view(db, players.current(db, self.code))["points"], 148)
+
+    def test_variety_once_per_game_per_day_and_minutes_uncapped(self):
+        with players.database(self.data) as db:
+            db.executemany("INSERT INTO daily VALUES (?,?,?,?,?)", [
+                (self.ident, 10, "starstep", 6, 900),
+                (self.ident, 10, "mahjong", 1, 7200),
+                (self.ident, 11, "starstep", 1, 60),
+            ])
+        with players.database(self.data) as db:
+            self.assertEqual(players.profile_view(db, players.current(db, self.code))["points"], 151)
 
     def test_game_rankings_include_zero_play_games_and_respect_period(self):
         games = {"starstep": ["Starstep Trail"], "shutbox": ["Shut the Box"], "mahjong": ["Mahjong"]}

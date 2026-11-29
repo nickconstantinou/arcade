@@ -11,7 +11,9 @@ import time
 from uuid import uuid4
 
 DAY = 86400
+# Points already stored keep the old daily cap. Later play does not.
 DAILY_TIME_CAP = 120
+VARIETY_POINTS = 5
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._'-]{1,17}")
 CODE = re.compile(r"[A-Za-z0-9_-]{32}")
 COOKIE = "arcade_player"
@@ -19,7 +21,7 @@ ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 @contextmanager
-def database(data_dir):
+def database(data_dir, *, cutover=True):
     Path(data_dir).mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(Path(data_dir) / "players.sqlite3", timeout=3)) as db, db:
         db.row_factory = sqlite3.Row
@@ -40,11 +42,38 @@ def database(data_dir):
             player TEXT, day INTEGER, game TEXT, plays INTEGER NOT NULL DEFAULT 0,
             seconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(player,day,game)
           );
+          CREATE TABLE IF NOT EXISTS daily_cutover (
+            player TEXT, day INTEGER, game TEXT, plays INTEGER NOT NULL DEFAULT 0,
+            seconds INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(player,day,game)
+          );
           CREATE TABLE IF NOT EXISTS bests (
             player TEXT, game TEXT, score INTEGER NOT NULL, PRIMARY KEY(player,game)
           );
+          CREATE TABLE IF NOT EXISTS meta (
+            key TEXT PRIMARY KEY, value TEXT NOT NULL
+          );
         """)
+        if cutover:
+            ensure_cutover(db)
         yield db
+
+
+def ensure_cutover(db):
+    """Keep points already recorded, then count later play with the new rules."""
+    if db.execute("SELECT 1 FROM meta WHERE key='points_v2'").fetchone():
+        return
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if db.execute("SELECT 1 FROM meta WHERE key='points_v2'").fetchone():
+            db.rollback()
+            return
+        db.execute("""INSERT INTO daily_cutover(player,day,game,plays,seconds)
+                      SELECT player,day,game,plays,seconds FROM daily""")
+        db.execute("INSERT INTO meta(key,value) VALUES('points_v2','1')")
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def token_from(header):
@@ -117,6 +146,9 @@ def name_guest(data_dir, token, name, low_games=("regrummy",)):
         db.execute("""INSERT INTO daily SELECT ?,day,game,plays,seconds FROM daily WHERE player=?
             ON CONFLICT(player,day,game) DO UPDATE SET
               plays=plays+excluded.plays, seconds=seconds+excluded.seconds""", (player, guest))
+        db.execute("""INSERT INTO daily_cutover SELECT ?,day,game,plays,seconds FROM daily_cutover WHERE player=?
+            ON CONFLICT(player,day,game) DO UPDATE SET
+              plays=plays+excluded.plays, seconds=seconds+excluded.seconds""", (player, guest))
         db.execute("""INSERT OR IGNORE INTO runs
             SELECT ?,id,game,seconds,qualified,seen,started FROM runs WHERE player=?""", (player, guest))
         for row in db.execute("SELECT game,score FROM bests WHERE player=?", (guest,)).fetchall():
@@ -124,6 +156,7 @@ def name_guest(data_dir, token, name, low_games=("regrummy",)):
             db.execute(f"""INSERT INTO bests VALUES(?,?,?) ON CONFLICT(player,game)
                 DO UPDATE SET score={compare}(score,excluded.score)""", (player,row["game"],row["score"]))
         db.execute("DELETE FROM daily WHERE player=?", (guest,))
+        db.execute("DELETE FROM daily_cutover WHERE player=?", (guest,))
         db.execute("DELETE FROM runs WHERE player=?", (guest,))
         db.execute("DELETE FROM bests WHERE player=?", (guest,))
         return True
@@ -194,17 +227,62 @@ def game_rankings(db, period, games):
             for game in sorted(games, key=lambda game: (-totals.get(game, 0), games[game][0].casefold()))]
 
 
+# Historical days use the stored cutover totals. Later active minutes earn one
+# point each, and each game's first qualifying play of a UTC day earns five.
+SCORE_SQL = """
+WITH play_totals AS (
+    SELECT player, SUM(plays) AS plays
+    FROM daily
+    WHERE day>=:since AND (:game IS NULL OR game=:game)
+    GROUP BY player
+),
+snap_days AS (
+    SELECT player, day, SUM(plays) AS plays, SUM(seconds) AS seconds
+    FROM daily_cutover
+    WHERE day>=:since AND (:game IS NULL OR game=:game)
+    GROUP BY player, day
+),
+snap_points AS (
+    SELECT player, SUM(plays*10 + MIN(:cap, seconds/60)) AS points
+    FROM snap_days GROUP BY player
+),
+deltas AS (
+    SELECT d.player AS player, d.day AS day,
+           SUM(d.seconds) AS seconds,
+           SUM(COALESCE(c.seconds, 0)) AS snap_seconds,
+           SUM(CASE WHEN d.plays>0 AND COALESCE(c.plays, 0)=0 THEN 1 ELSE 0 END) AS new_games
+    FROM daily d
+    LEFT JOIN daily_cutover c
+      ON c.player=d.player AND c.day=d.day AND c.game=d.game
+    WHERE d.day>=:since AND (:game IS NULL OR d.game=:game)
+    GROUP BY d.player, d.day
+),
+delta_points AS (
+    SELECT player, SUM(MAX(0, seconds/60 - snap_seconds/60) + :variety * new_games) AS points
+    FROM deltas GROUP BY player
+)
+SELECT p.id AS id, p.name AS name,
+       COALESCE(t.plays, 0) AS plays,
+       COALESCE(s.points, 0) + COALESCE(n.points, 0) AS points
+FROM profiles p
+LEFT JOIN play_totals t ON t.player=p.id
+LEFT JOIN snap_points s ON s.player=p.id
+LEFT JOIN delta_points n ON n.player=p.id
+WHERE (:player IS NULL OR p.id=:player)
+  AND (:listed = 0 OR p.listed=1)
+"""
+
+
+def scores(db, since, game=None, player=None, listed=False):
+    return [dict(row) for row in db.execute(SCORE_SQL, {
+        "since": since, "game": game, "player": player, "listed": int(listed),
+        "cap": DAILY_TIME_CAP, "variety": VARIETY_POINTS,
+    })]
+
+
 def rankings(db, period, game=None):
     since = monday() if period == "week" else 0
-    rows = db.execute("""WITH by_day AS (
-            SELECT player,day,SUM(plays) AS plays,SUM(seconds) AS seconds
-            FROM daily WHERE day>=? AND (? IS NULL OR game=?) GROUP BY player,day
-        )
-        SELECT p.id,p.name,SUM(d.plays) AS plays,
-               SUM(d.plays*10+MIN(?,d.seconds/60)) AS points
-        FROM by_day d JOIN profiles p ON p.id=d.player
-        WHERE p.listed=1 GROUP BY p.id""", (since, game, game, DAILY_TIME_CAP))
-    rows = [dict(row) for row in rows]
+    rows = scores(db, since, game, listed=True)
     def ordered(metric):
         return sorted((r for r in rows if r[metric]), key=lambda r: (-r[metric], r["name"].casefold(), r["id"]))[:25]
     return {"plays": ordered("plays"), "loyalty": ordered("points")}
@@ -214,9 +292,8 @@ def profile_view(db, profile):
     player = profile["id"]
     games = [dict(row) for row in db.execute("""SELECT game,SUM(plays) plays,SUM(seconds) seconds
         FROM daily WHERE player=? GROUP BY game ORDER BY plays DESC,seconds DESC,game""", (player,))]
-    totals = db.execute("""SELECT COALESCE(SUM(plays*10+MIN(?,seconds/60)),0) FROM
-        (SELECT SUM(plays) plays,SUM(seconds) seconds FROM daily WHERE player=? GROUP BY day)""",
-                        (DAILY_TIME_CAP, player)).fetchone()[0]
+    found = scores(db, 0, player=player)
+    totals = found[0]["points"] if found else 0
     bests = {row["game"]:row["score"] for row in db.execute("SELECT game,score FROM bests WHERE player=?", (player,))}
     medals = []
     if profile["listed"]:
