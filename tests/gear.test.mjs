@@ -126,3 +126,27 @@ test("losing the last life ends the game and levels speed up after both stages",
   assert.equal(loop.level, 2);
   assert.equal(loop.stageIndex, 0);
 });
+
+test("pressing up near a ladder lines up and climbs, without exact alignment", () => {
+  const game = createGame(11);
+  quiet(game);
+  const p = game.player, L = game.stage.ladders.find(l => l.lo === 0);
+  p.x = L.x + 8; p.y = girderY(game.stage.girders[0], p.x);
+  for (let i = 0; i < 120; i++) { step(game, {...idle, up: true}); quiet(game); }
+  assert.equal(p.g, L.hi);
+  assert.equal(p.x, L.x);
+});
+
+test("a running jump clears an oncoming cog on level 1", () => {
+  for (let gapPx = 14; gapPx <= 30; gapPx += 4) {
+    const game = createGame(12);
+    quiet(game);
+    const p = game.player, g = game.stage.girders[0];
+    p.x = 120; p.y = girderY(g, 120);
+    game.cogs.push({x: p.x + gapPx, y: girderY(g, p.x + gapPx) - 5, g: 0, dir: -1, mode: "roll", vy: 0, spin: 0, last: null, jumped: false});
+    step(game, {...idle, right: true, jump: true});
+    for (let i = 0; i < 60; i++) step(game, {...idle, right: true});
+    assert.equal(game.phase, "play", `jumping from ${gapPx}px away`);
+    assert.equal(game.score, JUMP_SCORE);
+  }
+});

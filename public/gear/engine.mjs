@@ -1,6 +1,9 @@
 // Gear Tower engine. Pure logic at a fixed 60 steps per second, so it can be tested in Node.
 export const W = 224, H = 256;
-export const JUMP = -2.6, GRAVITY = 0.18, WALK = 1, CLIMB = 0.8, SAFE_DROP = 24;
+// A jump lasts about 0.6 s and carries ~55 px when moving, enough to clear an oncoming cog.
+export const JUMP = -3, GRAVITY = 0.16, WALK = 1, AIR = 1.5, CLIMB = 0.8, SAFE_DROP = 24;
+// Pressing up or down within this distance of a ladder lines the climber up with it.
+export const LADDER_REACH = 10;
 export const WRENCH_TIME = 480, SPARK_SCORE = 500, COG_SMASH = 300, JUMP_SCORE = 100, RIVET_SCORE = 100;
 
 const flat = (x1, x2, y, extra = {}) => ({x1, x2, yL: y, yR: y, ...extra});
@@ -70,12 +73,13 @@ export function loadStage(game) {
   game.sparks = [];
   game.wrenches = stage.wrenches.map(w => ({...w, taken: false}));
   game.rivets = (stage.rivets ?? []).map(r => ({...r, gone: false}));
-  game.throwIn = 70;
+  game.throwIn = 110;
   game.sparkIn = 150;
   if (stage.kind === "rivets") for (let i = 0; i < Math.min(1 + game.level, 4); i++) spawnSpark(game, i % 2 ? 2 : 3);
 }
 
-const speedUp = game => 1 + (game.level - 1) * 0.15;
+// Level 1 starts gently; every loop of both stages speeds things up.
+const speedUp = game => 0.75 + (game.level - 1) * 0.15;
 
 /** A floor supports this x if it spans it and no removed rivet leaves a gap there. */
 export function supports(game, gi, x) {
@@ -119,7 +123,8 @@ function stepPlayer(game, input) {
     return;
   }
   if (!p.air && !p.wrench && (input.up || input.down)) {
-    const L = ladders.find(l => Math.abs(l.x - p.x) < 4 && (input.up ? l.lo === p.g : l.hi === p.g));
+    const L = ladders.filter(l => Math.abs(l.x - p.x) < LADDER_REACH && (input.up ? l.lo === p.g : l.hi === p.g))
+      .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
     if (L) { p.climb = L; p.x = L.x; return; }
   }
   const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
@@ -128,7 +133,7 @@ function stepPlayer(game, input) {
     p.x = Math.min(W - 6, Math.max(6, p.x + dx * WALK));
     p.vx = dx * WALK;
     if (input.jump && !p.wrench) {
-      p.air = true; p.vy = JUMP; p.takeoff = p.y;
+      p.air = true; p.vy = JUMP; p.takeoff = p.y; p.vx = dx * AIR;
       game.events.push("jump");
       return;
     }
@@ -193,7 +198,7 @@ function stepCogs(game) {
   if (--game.throwIn <= 0) {
     const g = girders[game.stage.bolt.g], x = game.stage.bolt.x + 22;
     game.cogs.push({x, y: girderY(g, x) - 5, g: game.stage.bolt.g, dir: 1, mode: "roll", vy: 0, spin: 0, last: null, jumped: false});
-    game.throwIn = Math.max(70, Math.round((150 - game.level * 15) * (0.75 + game.random() * 0.5)));
+    game.throwIn = Math.max(70, Math.round((195 - game.level * 20) * (0.75 + game.random() * 0.5)));
     game.events.push("throw");
   }
 }
@@ -225,8 +230,9 @@ function stepSparks(game) {
   }
 }
 
+// A forgiving hitbox: the climber's body is narrower than the sprite.
 function overlaps(p, x, y, r) {
-  return Math.abs(p.x - x) < 5 + r - 1 && y + r - 1 > p.y - 16 && y - r + 1 < p.y;
+  return Math.abs(p.x - x) < 3 + r - 1 && y + r - 2 > p.y - 14 && y - r + 2 < p.y;
 }
 
 function stepContacts(game) {
