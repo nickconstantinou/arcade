@@ -2,7 +2,7 @@
   "arcade": [
     "Arcade",
     "",
-    "Eighteen games. One arcade. Find your favourite and chase a high score.",
+    "Nineteen games. One arcade. Find your favourite and chase a high score.",
     "#f0ab54",
     "ARCADE COLLECTION"
   ],
@@ -131,5 +131,12 @@
     "Unjam the car park, fill every seat and get the critters home.",
     "#7fd6ff",
     "PUZZLE • TRAFFIC JAM"
+  ],
+  "geartower": [
+    "Gear Tower",
+    "gear",
+    "Climb the girders, dodge rolling cogs and topple Big Bolt to rescue Sprocket.",
+    "#ffd23f",
+    "CLIMBING • ARCADE"
   ]
 }
