@@ -5,6 +5,11 @@ import { music } from "./music.js";
 import { selectInstallTarget } from "./pwa.js";
 
 const guides = {
+  geartower: [
+    "Help Juno the builder fox climb the construction tower and rescue Sprocket the clockwork pup from Big Bolt, a giant wind-up robot. In the Girder Yard, Bolt rolls cogs down the sloping girders: jump over them for 100 points, and grab a wrench to smash them for 300. On the Rivet Deck, walk over all eight rivets to topple Bolt while dodging sparks, and jump the gaps you leave behind. Falls from too high cost a life, and so does letting the bonus timer run out. Each loop of both stages gets faster.",
+    "Use the arrow pad to walk and climb ladders, and tap Jump with your other thumb. Tap Pause above the playfield.",
+    "Use Left/Right or A/D to walk, Up/Down or W/S to climb, and Space, Z or X to jump. P or Escape pauses.",
+  ],
   parkride: [
     "Clear the jammed car park and get every critter home. Each car or bus drives in the direction of its arrow, but only if nothing is in the way. Vehicles that get out wait in one of five bays, and critters at the front of the queue hop into a waiting vehicle of their colour. Full vehicles drive off. If all five bays fill up and nobody at the front can board, it's gridlock and you lose a life. Passengers, full departures and cleared levels earn points, with a bonus for clearing a level without bumps. Bumps cost 20 and hints cost 50. Your run saves automatically, so you can close the game and choose Resume Level on the leaderboard to carry on.",
     "Tap a car or bus to drive it out. Tap Hint to light up a safe vehicle to move next. Tap Pause above the car park.",
@@ -102,7 +107,7 @@ const soundKeys = {
   puffclimb: "puff-muted", hedgehoghop: "hog-muted", bubblereef: "reef-muted",
   potionpour: "potion-muted", starjet: "starjet-muted", yachtroll: "yacht-muted",
   regrummy: "rummy-muted", dinopinball: "pinball-muted", critterkart: "kart-muted",
-  splatattack: "splat-muted", hiddenatlas: "atlas-muted", mahjong: "mahjong-muted", starstep: "starstep-muted", parkride: "ride-muted",
+  splatattack: "splat-muted", hiddenatlas: "atlas-muted", mahjong: "mahjong-muted", starstep: "starstep-muted", parkride: "ride-muted", geartower: "gear-muted",
 };
 const $ = id => document.getElementById(id);
 document.head.insertAdjacentHTML("beforeend", `<style>${ARCADE_CSS}</style>`);

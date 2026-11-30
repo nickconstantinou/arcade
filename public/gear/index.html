@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1022">
+<title>Gear Tower</title>
+<link rel="manifest" href="/gear/app.webmanifest">
+<link rel="apple-touch-icon" href="/gear/app-192.png">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<main id="game">
+  <header>
+    <h1>Gear Tower</h1>
+    <button id="pause" type="button" aria-label="Pause">Ⅱ</button>
+  </header>
+  <div id="stageWrap"><canvas id="screen" width="224" height="256" tabindex="0" aria-label="Gear Tower playfield"></canvas></div>
+  <div id="touch" aria-label="Touch controls">
+    <div id="pad">
+      <button data-input="up" type="button" aria-label="Climb up">▲</button>
+      <button data-input="left" type="button" aria-label="Move left">◀</button>
+      <button data-input="right" type="button" aria-label="Move right">▶</button>
+      <button data-input="down" type="button" aria-label="Climb down">▼</button>
+    </div>
+    <button id="jump" data-input="jump" type="button">Jump</button>
+  </div>
+  <p id="keys">← → Move · ↑ ↓ Climb · Space Jump · P Pause</p>
+</main>
+<div class="arcade" id="arcade">
+  <div id="crt">
+    <h2 id="logo">Gear Tower</h2>
+    <p id="arcadeMsg"></p>
+    <div id="entry" hidden>
+      <div id="entryInfo"></div>
+      <label for="entryName">Enter your name</label>
+      <input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="abtn primary" id="entrySave">Save</button>
+      <button class="abtn" id="entrySkip">Skip &amp; return</button>
+    </div>
+    <div id="arcadeActions"></div>
+  </div>
+</div>
+<script type="module" src="./game.js"></script>
+</body>
+</html>

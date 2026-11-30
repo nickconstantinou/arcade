@@ -1,0 +1,43 @@
+@font-face {font-family:Arcade;src:url("/vendor/press-start-2p.woff2") format("woff2");font-display:swap}
+* {box-sizing:border-box}
+:root {color-scheme:dark;background:#0b1022;color:#fff0cf;font-family:Arcade,monospace}
+body {margin:0;overflow:hidden}
+[hidden] {display:none!important}
+#game {height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr);
+  padding:max(4px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
+header {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 6px}
+h1 {margin:0;font-size:clamp(11px,3.2vw,16px);color:#ffd23f;text-shadow:2px 2px #c4381f}
+button {font:inherit;color:inherit;background:#1d2747;border:2px solid #4f6aa8;border-radius:10px;min-width:44px;min-height:44px;cursor:pointer;
+  touch-action:none;user-select:none;-webkit-user-select:none}
+button:focus-visible,canvas:focus-visible {outline:2px solid #ffe09b;outline-offset:2px}
+button.held {background:#3d4f86;border-color:#ffd23f}
+#stageWrap {min-height:0;min-width:0;overflow:hidden;display:grid;place-items:center}
+canvas {display:block;image-rendering:pixelated;background:#0b1022;
+  box-shadow:0 0 0 2px #2b3a66,0 10px 30px #0008;touch-action:none;outline:none}
+#keys {margin:8px 0 0;text-align:center;font-size:9px;color:#9fb1da}
+#touch {display:none;justify-content:space-between;align-items:center;gap:14px;padding-top:8px;touch-action:none}
+#pad {display:grid;grid-template:". up ." 54px "left . right" 54px ". down ." 54px / 60px 44px 60px;touch-action:none}
+#pad [data-input=up] {grid-area:up} #pad [data-input=down] {grid-area:down}
+#pad [data-input=left] {grid-area:left} #pad [data-input=right] {grid-area:right}
+#pad button {font-size:16px}
+#jump {min-width:clamp(96px,28vw,130px);min-height:96px;border-radius:50%;background:#5a2a3c;border-color:#ff7a8a;font-size:12px}
+#jump.held {background:#8c3a55}
+@media (pointer:coarse) {
+  #keys {display:none}
+  #touch {display:flex}
+}
+@media (pointer:coarse) and (orientation:landscape) {
+  #game {grid-template-rows:auto minmax(0,1fr)}
+  #touch {position:fixed;inset:auto 0 max(8px,env(safe-area-inset-bottom)) 0;padding:0 max(12px,env(safe-area-inset-left)) 0 max(12px,env(safe-area-inset-right));pointer-events:none}
+  #touch > * {pointer-events:auto}
+  header {padding-bottom:2px}
+}
+.arcade {position:fixed;inset:0;z-index:20;display:none;place-items:center;overflow:auto;background:#060914cc}
+.arcade.show {display:grid}
+.arcade #crt {background:#141c38;border:2px solid #ffd23f;border-radius:12px;width:min(390px,calc(100% - 24px));text-align:center;padding:20px;font-size:11px;line-height:1.5}
+.arcade #logo {margin:0 0 14px;color:#ffd23f;font-size:clamp(12px,4vw,18px)}
+.arcade #arcadeMsg:empty {display:none}
+.abtn {font:inherit;min-height:44px;padding:8px 14px;margin:4px;border-radius:8px}
+.abtn.primary {background:#ffd23f;color:#2a1d0c;border-color:#ffd23f}
+#entry {display:grid;gap:8px}
+#entry input {width:100%;min-height:44px;font:inherit}

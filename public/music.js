@@ -15,6 +15,13 @@ function parse(str) {
 }
 
 const TRACKS = {
+  // GEAR TOWER: a clanking, determined climb in D minor.
+  gear: { bpm: 140, loop: true, lead: "square", bass: "triangle", vol: 0.7,
+    l: `D5 . F5 . A5 . F5 . G5 . E5 . C5 . E5 . | D5 . F5 A5 D6 . A5 . A#5 . A5 G5 F5 . E5 . |
+        F5 . A5 . C6 . A5 . A#5 . G5 . E5 . G5 . | A5 . G5 F5 E5 . C5 . D5 - - . . . . .`,
+    b: `D3 . A2 . D3 . A2 . C3 . G2 . C3 . G2 . | A#2 . F3 . A#2 . F3 . A2 . E3 . A2 . E3 . |
+        F2 . C3 . F2 . C3 . G2 . D3 . G2 . D3 . | A2 . E3 . A2 . C#3 . D3 . A2 . D3 - - .`,
+    d: "k.h.s.h.k.k.s.hh" },
   // PARK & RIDE: a bouncy, honking commuter shuffle.
   ride: { bpm: 132, loop: true, lead: "square", bass: "triangle", vol: 0.7,
     l: `C5 . E5 G5 . E5 C5 . D5 . F5 A5 . F5 D5 . | E5 . G5 C6 . G5 E5 . D5 . B4 . G4 - - . |
