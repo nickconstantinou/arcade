@@ -26,7 +26,7 @@ five points for each different game that qualifies on a UTC day. A game
 qualifies after two active minutes, or after a result at five seconds or more.
 Further rounds of that game still add minutes and most-play counts. Points
 recorded before this rule stay as they were. The arcade screens do not explain
-the formula. Saved Rummy, Yacht Roll and Dino Pinball runs retain their points
+the formula. Saved Rummy, Yacht Roll, Dino Pinball and Park & Ride runs retain their points
 run identifiers. Rankings and bests begin with new signed-in play. The point
 system is intended for friendly competition and uses browser-reported activity.
 

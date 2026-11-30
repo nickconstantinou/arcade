@@ -6,7 +6,7 @@ import { selectInstallTarget } from "./pwa.js";
 
 const guides = {
   parkride: [
-    "Clear the jammed car park and get every critter home. Each car or bus drives in the direction of its arrow, but only if nothing is in the way. Vehicles that get out wait in one of five bays, and critters at the front of the queue hop into a waiting vehicle of their colour. Full vehicles drive off. If all five bays fill up and nobody at the front can board, it's gridlock and you lose a life. Passengers, full departures and cleared levels earn points, with a bonus for clearing a level without bumps. Bumps cost 20 and hints cost 50.",
+    "Clear the jammed car park and get every critter home. Each car or bus drives in the direction of its arrow, but only if nothing is in the way. Vehicles that get out wait in one of five bays, and critters at the front of the queue hop into a waiting vehicle of their colour. Full vehicles drive off. If all five bays fill up and nobody at the front can board, it's gridlock and you lose a life. Passengers, full departures and cleared levels earn points, with a bonus for clearing a level without bumps. Bumps cost 20 and hints cost 50. Your run saves automatically, so you can close the game and choose Resume Level on the leaderboard to carry on.",
     "Tap a car or bus to drive it out. Tap Hint to light up a safe vehicle to move next. Tap Pause above the car park.",
     "Use the arrow keys to pick a vehicle, then press Enter or Space to drive it out. Press H for a hint. P or Escape pauses.",
   ],
@@ -135,10 +135,11 @@ function updateOptions(game) {
   const resetRun = $("newRun");
   resetRun.hidden = true;
   resetRun.onclick = null;
-  if (["regrummy","yachtroll","dinopinball"].includes(game.id)) {
+  if (["regrummy","yachtroll","dinopinball","parkride"].includes(game.id)) {
     const save = readSavedGame(game.id);
     if (save) {
       if (game.id === "dinopinball") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME BALL ${save.ballNum}`;
+      else if (game.id === "parkride") label = `▶ RESUME LEVEL ${save.level}`;
       else label = `▶ RESUME ROUND ${save.round}`;
       resetRun.hidden = false;
       resetRun.onclick = () => {
