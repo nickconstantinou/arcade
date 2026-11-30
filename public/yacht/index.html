@@ -867,16 +867,26 @@ const ptrNdc = new THREE.Vector2();
 renderer.domElement.addEventListener("pointerdown", e => {
   if (state !== "play" || rolling) return;
   const r = renderer.domElement.getBoundingClientRect();
-  ptrNdc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
-  ptrNdc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  const px = e.clientX - r.left, py = e.clientY - r.top;
+  ptrNdc.x = (px / r.width) * 2 - 1;
+  ptrNdc.y = -(py / r.height) * 2 + 1;
   raycaster.setFromCamera(ptrNdc, camera);
   const hits = raycaster.intersectObjects(dieHits, false);
-  if (hits.length) {
-    if (rollsLeft === 3) roll();
-    else toggleHold(hits[0].object.userData.dieIndex);
-  } else if (rollsLeft > 0) {
-    roll();
-  }
+  // Before the first roll there is nothing to hold, so a tray tap may roll.
+  if (rollsLeft === 3) { roll(); return; }
+  if (hits.length) { toggleHold(hits[0].object.userData.dieIndex); return; }
+  // A near miss holds the closest die. Tapping the tray never rolls after the
+  // first roll, so reaching for a die can't throw away the turn.
+  const reach = Math.max(36, Math.min(r.width, r.height) * 0.12);
+  let nearest = -1, best = reach;
+  diceObjs.forEach((d, i) => {
+    if (dice[i] < 1) return;
+    const p = d.mesh.position.clone().project(camera);
+    const dist = Math.hypot((p.x + 1) / 2 * r.width - px, (1 - p.y) / 2 * r.height - py);
+    if (dist < best) { best = dist; nearest = i; }
+  });
+  if (nearest >= 0) toggleHold(nearest);
+  else if (rollsLeft > 0) showToast("TAP ROLL TO ROLL AGAIN");
 });
 
 $("rollBtn").onclick = () => roll();
@@ -1026,6 +1036,10 @@ window.__yr = {
   get rollsLeft() { return rollsLeft; }, get rolling() { return rolling; },
   get round() { return round; }, get players() { return players; }, get curPlayer() { return curPlayer; },
   roll, toggleHold, scoreCategory, calcScore, totalScore, upperBonus, startNewGame,
+  dieScreen(i) {
+    const r = renderer.domElement.getBoundingClientRect(), p = diceObjs[i].mesh.position.clone().project(camera);
+    return {x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height};
+  },
   finishAnims() {
     for (const d of diceObjs) { d.animT = 1; d.pos.copy(d.targetPos); d.mesh.position.copy(d.pos); d.mesh.rotation.set(d.targetRot.x, d.targetRot.y, d.targetRot.z); d.animMode = "idle"; }
     rolling = false; renderUI();

@@ -153,7 +153,10 @@ export const ARCADE_CSS = `
   ${leaderboardPanel} #hs td:last-child:not([colspan]) { width: 32%; }
   ${leaderboardPanel} #arcadeMsg { grid-area: message; min-height: 0; margin: 0; align-self: center; }
   ${leaderboardPanel} #arcadeMsg:empty { display: none; }
-  ${leaderboardPanel} #arcadeActions { grid-area: actions; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; overflow: auto; }
+  ${leaderboardPanel} #arcadeActions { grid-area: actions; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 8px; overflow: auto; }
+  ${leaderboardPanel} #arcadeActions > * { flex-shrink: 0; }
+  /* A saved run adds a New Game button, so give the action area a little more room. */
+  ${leaderboardPanel}.has-run { --score-row: clamp(16px, 3.5dvh, 31px); }
   ${leaderboardPanel} #arcadeActions .start { margin: 4px auto; padding: 8px 12px; }
   @media (min-width: 490px) and (max-height: 500px) {
     ${leaderboardPanel} {
