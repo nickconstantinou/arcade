@@ -1,5 +1,5 @@
 // Keep the original worker URL so existing Hidden Atlas installs receive this update.
-const CACHE = "arcade-app-v34";
+const CACHE = "arcade-app-v35";
 const gameRoots = [
   "/box/", "/paint/", "/honey/", "/sock/", "/puff/", "/hog/", "/reef/",
   "/potion/", "/jet/", "/yacht/", "/rummy/", "/pinball/", "/kart/", "/splat/", "/find/", "/mahjong/", "/starstep/", "/ride/",
@@ -13,6 +13,7 @@ const files = new Set([
   "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",
   "/find/pwa.js", "/find/style.css", "/find/game.js",
   "/find/glasshouse.webp", "/find/harbour.webp", "/find/observatory.webp",
+  "/find/clockmaker.webp", "/find/toyshop.webp", "/find/grotto.webp",
   ...["key", "teacup", "butterfly", "pear", "watch", "envelope", "feather", "scallop",
     "lantern", "violin", "ink", "crescent", "ring", "scissors"].map(name => `/find/objects/${name}.webp`),
   ...gameRoots.flatMap(root => {

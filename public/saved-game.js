@@ -6,7 +6,7 @@ export function readSavedGame(game) {
     const save = JSON.parse(localStorage.getItem(keyFor(game)));
     if (save?.version !== 1) return null;
     const valid = game === "dinopinball" ? between(save.level, 1, 3) && between(save.ballNum, 1, 3)
-      : game === "hiddenatlas" ? between(save.scene, 1, 3) && between(save.points, -999999, 999999)
+      : game === "hiddenatlas" ? between(save.scene, 1, 6) && between(save.points, -999999, 999999)
       : game === "parkride" ? between(save.level, 1, 999) && between(save.lives, 1, 3) && between(save.score, 0, 9999999)
       : between(save.round, 1, 13);
     return valid ? save : null;
