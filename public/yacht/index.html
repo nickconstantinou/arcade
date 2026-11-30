@@ -65,28 +65,49 @@
 
   #scoreCols { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-height: 0; align-content: stretch; }
   .scol { display: flex; flex-direction: column; gap: 3px; min-height: 0; }
-  .shdr { font-size: clamp(7px, 1.8vw, 9px); color: #4dd2ff; letter-spacing: .5px; padding: 2px 4px; border-bottom: 1px solid #285741; flex: none; }
-  .srow { flex: 1; min-height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 4px;
-    padding: 0 6px; border-radius: 6px; background: #132d22; border: 2px solid #204a37;
-    font-family: inherit; font-size: clamp(7.5px, 2vw, 10px); color: #dbeee3; cursor: pointer; text-align: left; }
+  .shdr { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: clamp(7px, 1.8vw, 9px); color: #4dd2ff;
+    letter-spacing: .5px; padding: 2px 4px 3px; border-bottom: 1px solid #285741; flex: none; }
+  .shdr small { font-size: 1em; color: #8ab8a1; }
+  .srow { position: relative; flex: 1; min-height: 24px; display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    padding: 0 6px; border-radius: 7px; background: #0f261d; border: 2px dashed #2a5a43;
+    font-family: inherit; font-size: clamp(7.5px, 2vw, 10px); color: #b9d6c6; cursor: pointer; text-align: left;
+    transition: background .15s, border-color .15s, transform .1s; }
+  .srow .lbl { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .srow .pts { font-size: 1.05em; flex: none; }
-  .srow.open:hover { border-color: #5dff8f; background: #193b2d; }
-  .srow.avail { border-color: #3db876; background: #15382a; }
-  .srow.avail .pts { color: #5dff8f; }
-  .srow.zero { border-color: #3a3f38; background: #12241c; }
+  .srow .mark { flex: none; display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%;
+    font: 700 1.25em/1 system-ui, sans-serif; }
+  /* Open, not yet rolled this turn */
+  .srow.open:disabled { cursor: default; }
+  .srow.open:disabled .pts { color: #4f7a64; }
+  .srow.open:not(:disabled):active { transform: scale(.97); }
+  /* Available this turn: bright and raised */
+  .srow.avail { border: 2px solid #4fe08c; background: linear-gradient(180deg, #1f5a3d, #16422d); color: #ffffff;
+    box-shadow: 0 2px 0 #0a2a1b, inset 0 1px 0 #ffffff22; }
+  .srow.avail .pts { color: #0c2418; background: #5dff8f; border-radius: 5px; padding: 3px 5px; }
+  .srow.avail.best { border-color: #ffd24a; background: linear-gradient(180deg, #4a4a1c, #2f3a17); box-shadow: 0 0 10px #ffcc3366, 0 2px 0 #2a2a0b; }
+  .srow.avail.best .pts { background: #ffd24a; }
+  .srow.avail:hover { filter: brightness(1.12); }
+  /* Possible but worth nothing this turn */
+  .srow.zero { border: 2px dashed #46594f; background: #10201a; color: #9bb3a6; }
   .srow.zero .pts { color: #7e9488; }
-  .srow.confirm { border-color: #ff5a5a; background: #3b171b; animation: pulseRed .6s ease-in-out infinite alternate; }
+  .srow.confirm { border: 2px solid #ff5a5a; background: #3b171b; color: #ffd0d0; animation: pulseRed .6s ease-in-out infinite alternate; }
   .srow.confirm .pts { color: #ff8080; font-size: .85em; }
   @keyframes pulseRed { from { box-shadow: 0 0 0 rgba(255,90,90,0); } to { box-shadow: 0 0 10px rgba(255,90,90,.6); } }
-  .srow.filled { background: #0b1b14; border-color: #183628; color: #7fa391; cursor: default; }
+  /* Already scored: settled, written in, and clearly finished */
+  .srow.filled { background: #08140f; border: 2px solid #08140f; color: #5f7d6e; cursor: default; }
+  .srow.filled .mark { background: #234a37; color: #7dffb0; }
   .srow.filled .pts { color: #ffcc33; }
-  .srow.filled.scratched .pts { color: #666; }
+  .srow.filled.scratched .mark { background: #3a2226; color: #ff8a8a; }
+  .srow.filled.scratched .lbl span { text-decoration: line-through; text-decoration-color: #ff8a8a99; }
+  .srow.filled.scratched .pts { color: #7d6a6a; }
   .srow.just { animation: sflash .65s ease-out; }
   @keyframes sflash { 0% { background: #ffcc33; color: #000; } }
-  .srow.meta { background: #0a1711; border: 1px dashed #2e664b; color: #9fc4b2; cursor: default; font-size: clamp(7px, 1.8vw, 9px); }
-  .srow.meta.got { border-color: #ffcc33; color: #ffcc33; }
+  .srow.meta { background: #0a1711; border: 1px solid #2e664b; color: #9fc4b2; cursor: default; font-size: clamp(7px, 1.8vw, 9px); overflow: hidden; }
+  .srow.meta.bar { background: linear-gradient(90deg, #1d4a35 var(--p), #0a1711 var(--p)); }
+  .srow.meta.got { border-color: #ffcc33; color: #ffcc33; background: #2d2a10; }
   .srow.meta .pts { color: #ffcc33; }
-  .srow.total { background: #1b3d2d; border: 2px solid #ffcc33; color: #ffcc33; cursor: default; }
+  .srow.meta.bar:not(.got) .pts { color: #6f8a7c; }
+  .srow.total { background: linear-gradient(180deg, #2a5a40, #1b3d2d); border: 2px solid #ffcc33; color: #ffcc33; cursor: default; }
   .srow.total .pts { color: #fff; font-size: 1.15em; }
 
   /* Portrait phones: 3D tray on top (~44%), full 2-column 13-row scorecard below (~56%) */
@@ -210,8 +231,8 @@ const LOWER = [
   { id: "kind3",  label: "3 OF A KIND" },
   { id: "kind4",  label: "4 OF A KIND" },
   { id: "full",   label: "FULL HOUSE" },
-  { id: "smstr",  label: "SM STRAIGHT" },
-  { id: "lgstr",  label: "LG STRAIGHT" },
+  { id: "smstr",  label: "SMALL STRAIGHT" },
+  { id: "lgstr",  label: "LARGE STRAIGHT" },
   { id: "yacht",  label: "5 OF A KIND" },
   { id: "chance", label: "CHANCE" },
 ];
@@ -831,29 +852,34 @@ function renderUI() {
 
   // Scorecard columns
   const canScore = state === "play" && !rolling && rollsLeft < 3;
+  const open = [...UPPER, ...LOWER].filter(cat => P.scores[cat.id] == null);
+  const best = canScore ? Math.max(0, ...open.map(cat => calcScore(cat.id, dice, P))) : 0;
   const makeRow = cat => {
     const val = P.scores[cat.id];
-    const filled = val != null;
-    if (filled) {
-      const cls = `srow filled${val === 0 ? " scratched" : ""}${justScoredCat === cat.id ? " just" : ""}`;
-      return `<button class="${cls}" disabled><span>${cat.label}</span><span class="pts">${val}</span></button>`;
+    if (val != null) {
+      const scratched = val === 0;
+      const cls = `srow filled${scratched ? " scratched" : ""}${justScoredCat === cat.id ? " just" : ""}`;
+      return `<button class="${cls}" disabled aria-label="${cat.label}, scored ${val}"><span class="lbl"><i class="mark" aria-hidden="true">${scratched ? "✕" : "✓"}</i><span>${cat.label}</span></span><span class="pts">${val}</span></button>`;
     }
     const prev = canScore ? calcScore(cat.id, dice, P) : null;
     const isConf = confirmZeroCat === cat.id;
-    const cls = `srow open${isConf ? " confirm" : prev > 0 ? " avail" : prev === 0 ? " zero" : ""}`;
-    const txt = isConf ? "0? TAP" : prev !== null ? String(prev) : "—";
-    return `<button class="${cls}" data-cat="${cat.id}" ${!canScore ? "disabled" : ""}><span>${cat.label}</span><span class="pts">${txt}</span></button>`;
+    const cls = `srow open${isConf ? " confirm" : prev > 0 ? " avail" : prev === 0 ? " zero" : ""}${prev > 0 && prev === best ? " best" : ""}`;
+    const txt = isConf ? "0? TAP" : prev !== null ? (prev > 0 ? `+${prev}` : "0") : "—";
+    const label = prev !== null ? `${cat.label}, take ${prev}` : `${cat.label}, open`;
+    return `<button class="${cls}" data-cat="${cat.id}" ${!canScore ? "disabled" : ""} aria-label="${label}"><span class="lbl">${cat.label}</span><span class="pts">${txt}</span></button>`;
   };
 
   const uSum = upperSum(P), uBon = upperBonus(P);
+  const left = list => list.filter(cat => P.scores[cat.id] == null).length;
+  const sectionSum = list => list.reduce((sum, cat) => sum + (P.scores[cat.id] ?? 0), 0);
   $("upperCol").innerHTML =
-    `<div class="shdr">UPPER</div>` +
+    `<div class="shdr"><span>UPPER</span><small>${left(UPPER) ? `${left(UPPER)} LEFT` : "DONE"}</small></div>` +
     UPPER.map(makeRow).join("") +
-    `<div class="srow meta${uBon ? " got" : ""}"><span>BONUS ${uSum}/63</span><span class="pts">${uBon ? "+35" : "0"}</span></div>` +
+    `<div class="srow meta bar${uBon ? " got" : ""}" style="--p:${Math.min(100, Math.round(uSum / 63 * 100))}%"><span>BONUS ${uSum}/63</span><span class="pts">+35</span></div>` +
     `<div class="srow meta${P.yachtBonus ? " got" : ""}"><span>5-KIND BONUS</span><span class="pts">${P.yachtBonus ? "+" + P.yachtBonus : "0"}</span></div>`;
 
   $("lowerCol").innerHTML =
-    `<div class="shdr">LOWER</div>` +
+    `<div class="shdr"><span>LOWER</span><small>${left(LOWER) ? `${left(LOWER)} LEFT` : `${sectionSum(LOWER)}`}</small></div>` +
     LOWER.map(makeRow).join("") +
     `<div class="srow total"><span>TOTAL</span><span class="pts">${tot}</span></div>`;
 
