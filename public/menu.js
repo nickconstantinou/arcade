@@ -21,7 +21,7 @@ const guides = {
     "Click tiles or focus them with Tab and press Enter. H gives a hint, Z undoes and P pauses.",
   ],
   hiddenatlas: [
-    "Find the illustrated objects in the tray. Rarer objects score more. An incorrect guess costs 10 points. Clear all three scenes and earn a bonus for finding everything quickly.",
+    "Find the illustrated objects in the tray. Rarer objects score more. An incorrect guess costs 10 points. Clear all three scenes and earn a bonus for finding everything quickly. Your progress saves automatically, so you can close the atlas and choose Resume Scene on the leaderboard.",
     "Drag to pan, pinch to zoom and double-tap an object in the scene to collect it. Swipe the bottom tray to see the full list.",
     "Drag and scroll to explore, then double-click an object. With the keyboard, Tab to the scene, move the crosshair with arrows, and press Enter to guess at the crosshair. Press P or Escape to pause.",
   ],
@@ -135,10 +135,11 @@ function updateOptions(game) {
   const resetRun = $("newRun");
   resetRun.hidden = true;
   resetRun.onclick = null;
-  if (["regrummy","yachtroll","dinopinball","parkride"].includes(game.id)) {
+  if (["regrummy","yachtroll","dinopinball","parkride","hiddenatlas"].includes(game.id)) {
     const save = readSavedGame(game.id);
     if (save) {
       if (game.id === "dinopinball") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME BALL ${save.ballNum}`;
+      else if (game.id === "hiddenatlas") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME SCENE ${save.scene}`;
       else if (game.id === "parkride") label = `▶ RESUME LEVEL ${save.level}`;
       else label = `▶ RESUME ROUND ${save.round}`;
       resetRun.hidden = false;

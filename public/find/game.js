@@ -1,5 +1,7 @@
 import { offerScore, guardBack, returnToMenu, showPause } from "../arcade.js";
 import { recordResult } from "../play-points.js";
+import { clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
+import { persistPlayerRun, playerRunSnapshot, resumePlayerRun } from "../player-credit.js";
 import { music } from "../music.js";
 
 const ID = "hiddenatlas";
@@ -115,6 +117,33 @@ function zoom(factor, px = width / 2, py = height / 2, targetX = px, targetY = p
   changedView();
 }
 
+// ---------- saved run ----------
+// Progress saves after every guess, on pause, between scenes and when the app is hidden,
+// so the atlas can be closed and resumed from the leaderboard.
+let restore = null, banked = false;
+const sceneTime = () => elapsed + (state === "playing" ? performance.now() - startTime : 0);
+function save(extra = {}) {
+  if (state === "done" || state === "loading") return;
+  // Once a scene's bonus is banked, a resumed run starts the next scene or offers the final score.
+  if (banked) extra = level === levels.length - 1 ? {finished: true, found: [], elapsed: 0} : {scene: level + 2, found: [], elapsed: 0};
+  saveGame(ID, {scene: level + 1, points, elapsed: Math.round(sceneTime()),
+    found: items.flatMap((item, index) => item.found ? [index] : []), playerRun: playerRunSnapshot(), ...extra});
+}
+persistPlayerRun(() => save());
+function applyRestore() {
+  if (!restore) return;
+  const {found, time} = restore;
+  restore = null;
+  for (const index of found) {
+    const item = items[index];
+    item.found = 1;
+    item.token.classList.add("found");
+    item.token.setAttribute("aria-label", `${item.name}, found`);
+  }
+  elapsed = time;
+  updateScore();
+}
+
 function updateScore() {
   $("score").textContent = points.toLocaleString("en-GB");
   $("count").textContent = `${items.filter(item => item.found).length} / ${items.length} found`;
@@ -141,6 +170,7 @@ function blendWithScene(item) {
 async function openLevel() {
   const data = levels[level];
   state = "loading";
+  banked = false;
   $("chapterEnd").hidden = true;
   for (const id of ["fit", "in", "out"]) $(id).disabled = true;
   $("chapter").textContent = `Scene ${level + 1} of ${levels.length}`;
@@ -184,9 +214,16 @@ async function openLevel() {
   updateScore();
   resize(true);
   elapsed = 0;
+  applyRestore();
   startTime = performance.now();
   state = "playing";
   music.play("atlas");
+  redraw();
+  if (items.every(item => item.found)) {
+    // Closed just as the scene was finished: award it now.
+    state = "clearing";
+    completeLevel();
+  } else save();
 }
 
 function chime() {
@@ -249,6 +286,7 @@ function collect(px, py) {
     clearTimeout(noticeTimer);
     $("notice").textContent = `Incorrect guess · −${MISS_COST} points`;
     noticeTimer = setTimeout(() => { $("notice").textContent = ""; }, 1500);
+    save();
     return;
   }
   clearTimeout(noticeTimer);
@@ -267,6 +305,7 @@ function collect(px, py) {
     state = "clearing";
     setTimeout(() => { if (state === "clearing") completeLevel(); }, 850);
   }
+  save();
 }
 
 function completeLevel() {
@@ -276,6 +315,8 @@ function completeLevel() {
   updateScore();
   const final = level === levels.length - 1;
   if (final) recordResult(ID, Math.max(0,points));
+  banked = true;
+  save();
   $("endChapter").textContent = `Scene ${level + 1} of ${levels.length}`;
   $("endTitle").textContent = final ? "Atlas complete" : "Scene complete";
   $("bonus").textContent = `Time bonus +${bonus}`;
@@ -298,6 +339,7 @@ async function finish() {
   $("game").inert = true;
   music.play(null);
   const highlight = await offerScore(ID, points);
+  clearSavedGame(ID);
   returnToMenu(ID, `ATLAS COMPLETE • ${points.toLocaleString("en-GB")} POINTS`, highlight);
 }
 
@@ -307,6 +349,7 @@ function pause() {
   const previous = state;
   if (previous === "playing") elapsed += performance.now() - startTime;
   state = "paused";
+  save();
   pointers.clear();
   tap = previousTap = null;
   music.play(null);
@@ -428,4 +471,28 @@ addEventListener("keydown", event => {
   else if (event.key === "-") zoom(1 / 1.35);
 });
 new ResizeObserver(() => resize()).observe(canvas);
-openLevel();
+// Test & verification hook: where each object sits on screen.
+window.__atlas = {
+  get state() { return state; }, get scene() { return level + 1; }, get points() { return points; },
+  get found() { return items.flatMap((item, index) => item.found ? [index] : []); },
+  item(index) { const r = canvas.getBoundingClientRect(), item = items[index]; return {x: r.left + x + item.x * scale, y: r.top + y + item.y * scale}; },
+};
+const hidden = () => { if (["playing", "clearing", "cleared", "paused"].includes(state)) save(); };
+addEventListener("pagehide", hidden);
+document.addEventListener("visibilitychange", () => { if (document.hidden) hidden(); });
+
+const fresh = location.hash === "#new";
+if (fresh) { clearSavedGame(ID); history.replaceState(null, "", location.pathname); }
+const saved = fresh ? null : readSavedGame(ID);
+const validFound = list => Array.isArray(list) && new Set(list).size === list.length &&
+  list.every(index => Number.isSafeInteger(index) && index >= 0 && index < levels[saved.scene - 1].items.length);
+if (saved && (saved.finished === true || (validFound(saved.found) && Number.isSafeInteger(saved.elapsed) && saved.elapsed >= 0))) {
+  resumePlayerRun(saved.playerRun);
+  points = saved.points;
+  level = saved.scene - 1;
+  if (saved.finished === true) finish();
+  else {
+    restore = {found: saved.found, time: Math.min(saved.elapsed, 86400000)};
+    openLevel();
+  }
+} else openLevel();
