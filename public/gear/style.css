@@ -3,7 +3,8 @@
 :root {color-scheme:dark;background:#0b1022;color:#fff0cf;font-family:Arcade,monospace}
 body {margin:0;overflow:hidden}
 [hidden] {display:none!important}
-#game {height:100vh;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr);
+/* Fixed to the visible screen: some installed iPhone apps report a 100dvh taller than what is shown. */
+#game {position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr);
   padding:max(4px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))}
 header {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 6px}
 h1 {margin:0;font-size:clamp(11px,3.2vw,16px);color:#ffd23f;text-shadow:2px 2px #c4381f}
@@ -15,12 +16,12 @@ button.held {background:#3d4f86;border-color:#ffd23f}
 canvas {display:block;image-rendering:pixelated;background:#0b1022;
   box-shadow:0 0 0 2px #2b3a66,0 10px 30px #0008;touch-action:none;outline:none}
 #keys {margin:8px 0 0;text-align:center;font-size:9px;color:#9fb1da}
-#touch {display:none;justify-content:space-between;align-items:center;gap:14px;padding-top:8px;touch-action:none}
-#pad {display:grid;grid-template:". up ." 54px "left . right" 54px ". down ." 54px / 60px 44px 60px;touch-action:none}
+#touch {display:none;justify-content:space-between;align-items:center;gap:14px;padding-top:8px;touch-action:none;min-height:0}
+#pad {display:grid;grid-template:". up ." 50px "left . right" 50px ". down ." 50px / 60px 40px 60px;gap:2px;touch-action:none}
 #pad [data-input=up] {grid-area:up} #pad [data-input=down] {grid-area:down}
 #pad [data-input=left] {grid-area:left} #pad [data-input=right] {grid-area:right}
 #pad button {font-size:16px}
-#jump {min-width:clamp(96px,28vw,130px);min-height:96px;border-radius:50%;background:#5a2a3c;border-color:#ff7a8a;font-size:12px}
+#jump {width:clamp(96px,28vw,124px);height:clamp(96px,28vw,124px);min-height:0;border-radius:50%;background:#5a2a3c;border-color:#ff7a8a;font-size:12px}
 #jump.held {background:#8c3a55}
 @media (pointer:coarse) {
   #keys {display:none}
