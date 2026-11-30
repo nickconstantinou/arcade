@@ -1,7 +1,9 @@
 import { guardBack, offerScore, returnToMenu, showPause } from "../arcade.js";
 import { recordResult } from "../play-points.js";
+import { clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
+import { persistPlayerRun, playerRunSnapshot, resumePlayerRun } from "../player-credit.js";
 import { music } from "../music.js";
-import { BAYS, COLORS, POINTS, STEP, boardOne, cells, cleared, generateLevel, hint, jammed, tap } from "./rules.mjs";
+import { BAYS, COLORS, POINTS, STEP, boardOne, cells, cleared, generateLevel, hint, jammed, restoreLevel, snapshotLevel, tap } from "./rules.mjs";
 
 const ID = "parkride";
 const $ = id => document.getElementById(id);
@@ -270,13 +272,39 @@ function hud(message) {
   $("score").textContent = score.toLocaleString("en-GB");
   if (message !== undefined) $("status").textContent = message;
 }
+// ---------- saved run ----------
+// The run saves after moves and between levels, so closing the app keeps your place.
+let dirty = false, lastSave = 0;
+function save({board = true, nextLevel = level} = {}) {
+  if (mode === "over" || !state) return;
+  saveGame(ID, {level: nextLevel, lives, score, bumps, board: board ? snapshotLevel(state) : null, playerRun: playerRunSnapshot()});
+  dirty = false; lastSave = performance.now();
+}
+persistPlayerRun(() => save({board: mode === "playing" || mode === "paused"}));
+function resume(saved) {
+  if (!saved) return false;
+  resumePlayerRun(saved.playerRun);
+  level = saved.level; lives = saved.lives; score = saved.score;
+  const restored = saved.board ? restoreLevel(level, saved.board) : null;
+  if (restored) {
+    setLevel(restored);
+    bumps = Number.isSafeInteger(saved.bumps) && saved.bumps >= 0 ? saved.bumps : 0;
+    hud(`Welcome back · level ${level}`);
+  } else startLevel();
+  return true;
+}
+
 function startLevel(seed = Date.now()) {
-  state = generateLevel(level, seed);
+  setLevel(generateLevel(level, seed));
+  hud(`Level ${level} · ${state.queue.length} passengers waiting`);
+  save();
+}
+function setLevel(next) {
+  state = next;
   bumps = 0; hinted = null; cursor = state.lot.vehicles[0]?.id ?? null;
   flights = []; departures = []; hops = []; queueDots = []; arrival.clear(); shake.clear();
   mode = "playing";
   if (layout) fitLot();
-  hud(`Level ${level} · ${state.queue.length} passengers waiting`);
 }
 
 function press(id) {
@@ -310,6 +338,7 @@ function press(id) {
   const size = baySize(v);
   flights.push({v, from: center, edge, to: bayCenter(result.bay), size, start: now, end: now + drive + travel, split: drive / (drive + travel)});
   arrival.set(result.bay, now + drive + travel);
+  dirty = true;
   if (cursor === id) cursor = nearest(center.x, center.y);
 }
 
@@ -342,7 +371,9 @@ function tick(now) {
         sound("depart");
       }
       hud();
+      dirty = true;
     } else if (!flights.length && !hops.length) {
+      if (dirty && now - lastSave > 700) save();
       if (cleared(state)) levelCleared();
       else if (jammed(state)) jam();
     }
@@ -362,6 +393,7 @@ function levelCleared() {
   $("levelNext").textContent = "Next level";
   $("levelDialog").returnValue = "";
   $("levelDialog").dataset.next = "level";
+  save({board: false, nextLevel: level + 1});
   $("levelDialog").showModal();
 }
 function jam() {
@@ -370,6 +402,7 @@ function jam() {
   hud("Jammed!");
   navigator.vibrate?.([40, 60, 40]);
   if (!lives) { gameOver(); return; }
+  save({board: false});
   music.jingle("over");
   $("levelTitle").textContent = "Gridlock!";
   $("levelText").textContent = `Every bay is full and nobody at the front can board. ${lives} ${lives === 1 ? "life" : "lives"} left. Try level ${level} again with a new layout.`;
@@ -390,6 +423,7 @@ async function gameOver() {
   music.jingle("over");
   recordResult(ID, score);
   const id = await offerScore(ID, score);
+  clearSavedGame(ID);
   returnToMenu(ID, `GRIDLOCK ON LEVEL ${level} · ${score.toLocaleString("en-GB")} POINTS`, id);
 }
 
@@ -452,21 +486,24 @@ addEventListener("keydown", event => {
 function pause() {
   if (mode !== "playing") return;
   mode = "paused";
+  save();
   music.play(null);
+  // Main Menu keeps the saved run; choose Resume Level on the leaderboard to carry on.
   showPause(ID, () => {
     mode = "playing";
     music.play("ride");
     canvas.focus({preventScroll: true});
-  }, async () => {
-    mode = "over";
-    const id = await offerScore(ID, score);
-    returnToMenu(ID, `LEVEL ${level} · ${score.toLocaleString("en-GB")} POINTS`, id);
   });
 }
 $("pause").onclick = pause;
 guardBack(() => mode === "playing", pause);
 
+addEventListener("pagehide", () => { if (mode === "playing" || mode === "paused") save(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && (mode === "playing" || mode === "paused")) save(); });
+
 measure();
-startLevel();
+const fresh = location.hash === "#new";
+if (fresh) { clearSavedGame(ID); history.replaceState(null, "", location.pathname); }
+if (fresh || !resume(readSavedGame(ID))) startLevel();
 music.play("ride");
 requestAnimationFrame(tick);

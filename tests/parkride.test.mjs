@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {BAYS, CAPACITY, boardOne, cells, cleared, generateLevel, hint, jammed, levelSpec, tap} from "../public/ride/rules.mjs";
+import {BAYS, CAPACITY, boardOne, cells, cleared, generateLevel, hint, jammed, levelSpec, restoreLevel, snapshotLevel, tap} from "../public/ride/rules.mjs";
 
 function settle(state) {
   while (boardOne(state));
@@ -71,4 +71,36 @@ test("blocked, full bays, boarding and jams", () => {
   assert.ok(jammed(stuck));
   stuck.lot.vehicles.push({id: 9, len: 2, dir: "up", x: 0, y: 0, color: 2});
   assert.equal(tap(stuck, 9).type, "full");
+});
+
+test("a saved level restores mid-play and can still be cleared", () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const level = 1 + seed % 10;
+    const state = generateLevel(level, seed);
+    // Play part of the level, leaving vehicles waiting in the bays.
+    for (const id of state.solution.slice(0, 3)) { tap(state, id); for (let i = 0; i < 3; i++) boardOne(state); }
+    const restored = restoreLevel(level, JSON.parse(JSON.stringify(snapshotLevel(state))));
+    assert.ok(restored, `seed ${seed} did not restore`);
+    assert.deepEqual(snapshotLevel(restored), snapshotLevel(state));
+    for (let moves = 0; !cleared(restored); moves++) {
+      while (boardOne(restored));
+      if (cleared(restored)) break;
+      assert.ok(moves < 200 && !jammed(restored), `seed ${seed} stalled after restore`);
+      assert.equal(tap(restored, hint(restored).id).type, "exit");
+    }
+  }
+});
+
+test("damaged saves are rejected", () => {
+  const good = snapshotLevel(generateLevel(3, 9));
+  assert.ok(restoreLevel(3, good));
+  const broken = [
+    {...good, queue: good.queue.slice(1)},
+    {...good, bays: good.bays.slice(1)},
+    {...good, vehicles: [...good.vehicles, {...good.vehicles[0]}]},
+    {...good, vehicles: good.vehicles.map((v, i) => i ? v : {...v, x: 99})},
+    {...good, queue: good.queue.map((c, i) => i ? c : 42)},
+    null, {},
+  ];
+  for (const save of broken) assert.equal(restoreLevel(3, save), null);
 });

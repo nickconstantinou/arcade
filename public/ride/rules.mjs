@@ -181,3 +181,53 @@ export function hint(state) {
   const grid = occupancy(state.lot);
   return state.lot.vehicles.find(v => isFree(state.lot, v, grid)) ?? null;
 }
+
+/** A compact, JSON-safe copy of the level in progress. */
+export function snapshotLevel(state) {
+  return {
+    cols: state.lot.cols, rows: state.lot.rows,
+    vehicles: state.lot.vehicles.map(({id, len, dir, x, y, color}) => ({id, len, dir, x, y, color})),
+    queue: [...state.queue],
+    bays: state.bays.map(v => v && {id: v.id, len: v.len, dir: v.dir, x: v.x, y: v.y, color: v.color, riders: v.riders}),
+    solution: [...(state.solution ?? [])],
+  };
+}
+
+/** Rebuilds a saved level, or returns null when the save is damaged or inconsistent. */
+export function restoreLevel(level, saved) {
+  const int = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
+  const spec = levelSpec(level);
+  if (!saved || !int(saved.cols, 1, 12) || !int(saved.rows, 1, 16) || !Array.isArray(saved.vehicles) ||
+      !Array.isArray(saved.queue) || !Array.isArray(saved.bays) || saved.bays.length !== BAYS ||
+      !Array.isArray(saved.solution)) return null;
+  const vehicleOk = v => v && int(v.id, 0, 999) && (v.len === 2 || v.len === 3) && v.dir in STEP &&
+    int(v.color, 0, COLORS.length - 1) && Number.isSafeInteger(v.x) && Number.isSafeInteger(v.y);
+  const lot = {cols: saved.cols, rows: saved.rows, vehicles: []};
+  const seen = new Set(), ids = new Set();
+  for (const raw of saved.vehicles) {
+    if (!vehicleOk(raw) || ids.has(raw.id)) return null;
+    const v = {id: raw.id, len: raw.len, dir: raw.dir, x: raw.x, y: raw.y, color: raw.color};
+    for (const [x, y] of cells(v)) {
+      if (!int(x, 0, lot.cols - 1) || !int(y, 0, lot.rows - 1) || seen.has(`${x},${y}`)) return null;
+      seen.add(`${x},${y}`);
+    }
+    ids.add(v.id);
+    lot.vehicles.push(v);
+  }
+  const bays = [];
+  for (const raw of saved.bays) {
+    if (raw === null) { bays.push(null); continue; }
+    if (!vehicleOk(raw) || ids.has(raw.id) || !int(raw.riders, 0, CAPACITY[raw.len] - 1)) return null;
+    ids.add(raw.id);
+    bays.push({id: raw.id, len: raw.len, dir: raw.dir, x: raw.x, y: raw.y, color: raw.color, riders: raw.riders, capacity: CAPACITY[raw.len]});
+  }
+  if (!saved.queue.every(color => int(color, 0, COLORS.length - 1))) return null;
+  // Every waiting passenger must have exactly one seat, colour by colour.
+  const seats = new Map();
+  for (const v of lot.vehicles) seats.set(v.color, (seats.get(v.color) ?? 0) + CAPACITY[v.len]);
+  for (const v of bays) if (v) seats.set(v.color, (seats.get(v.color) ?? 0) + v.capacity - v.riders);
+  for (const color of saved.queue) seats.set(color, (seats.get(color) ?? 0) - 1);
+  if ([...seats.values()].some(n => n !== 0)) return null;
+  const solution = saved.solution.filter(id => Number.isSafeInteger(id));
+  return {level, lot, queue: [...saved.queue], bays, spec, solution};
+}
