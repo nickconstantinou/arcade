@@ -206,6 +206,9 @@ function updateOptions(game) {
     options.append(sound);
   }
   $("play").textContent = label;
+  // Longer resume labels use a smaller size so they stay on one line.
+  $("play").classList.toggle("long", label.length > 9);
+  $("crt").classList.toggle("has-run", !$("newRun").hidden);
   $("play").onclick = () => { if (requirePlayerName()) location.assign(url); };
 }
 
