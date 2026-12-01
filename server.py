@@ -13,8 +13,8 @@ import players
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(ROOT, "public")
-DATA_DIR = os.path.join(ROOT, "data")
-PUBLIC_ORIGIN = "https://svc-f9ef972d4a7f2445cf82.farstax.com"
+DATA_DIR = os.environ.get("DATA_DIR", os.path.join(ROOT, "data"))
+PUBLIC_ORIGIN = os.environ.get("PUBLIC_ORIGIN", "https://svc-f9ef972d4a7f2445cf82.farstax.com").rstrip("/")
 with open(Path(ROOT) / "social.json", encoding="utf-8") as social_file:
     SOCIAL_CARDS = json.load(social_file)
 SOCIAL_ROUTES = {f"/{card[1]}/": key for key, card in SOCIAL_CARDS.items() if card[1]}
@@ -71,6 +71,12 @@ NO_CACHE_PATHS = {
 
 
 class Handler(SimpleHTTPRequestHandler):
+    def client_ip(self):
+        # Only the local reverse proxy may assert a forwarded client address.
+        peer = self.client_address[0]
+        forwarded = self.headers.get("X-Forwarded-For", "")
+        return forwarded.split(",")[-1].strip() if peer in {"127.0.0.1", "::1"} and forwarded.strip() else peer
+
     def log_message(self, fmt, *args):
         if getattr(self, "path", "").split("?")[0] == "/api/players/credit":
             return
@@ -231,7 +237,7 @@ class Handler(SimpleHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path.startswith("/api/players/"):
             if path in {"/api/players/create", "/api/players/guest"}:
-                ip = self.client_address[0]
+                ip = self.client_ip()
                 key = ("profile", ip)
                 now = time.time()
                 with lock:
@@ -245,7 +251,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(503, {"error": "Profiles are temporarily unavailable."})
         if self.path.split("?")[0] != "/api/scores":
             return self.send_json(404, {"error": "not found"})
-        ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+        ip = self.client_ip()
         now = time.time()
         with lock:
             hits = [t for t in recent.get(ip, []) if now - t < 60]
@@ -289,4 +295,5 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8080"))
-    ThreadingHTTPServer(("0.0.0.0", port), partial(Handler, directory=PUBLIC)).serve_forever()
+    host = os.environ.get("BIND_HOST", "0.0.0.0")
+    ThreadingHTTPServer((host, port), partial(Handler, directory=PUBLIC)).serve_forever()
