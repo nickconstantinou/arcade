@@ -1,0 +1,28 @@
+[Unit]
+Description=Arcade games and leaderboards
+After=network.target
+
+[Service]
+User=arcade
+Group=arcade
+WorkingDirectory=/srv/arcade/current
+ExecStart=/usr/bin/python3 -B /srv/arcade/current/server.py
+Environment=BIND_HOST=127.0.0.1
+Environment=PORT=8080
+Environment=DATA_DIR=/var/lib/arcade
+Environment=PUBLIC_ORIGIN=https://arcade.constantinou.net
+StateDirectory=arcade
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+MemoryMax=128M
+TasksMax=64
+CPUQuota=50%
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
