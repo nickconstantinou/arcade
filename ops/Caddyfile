@@ -2,10 +2,35 @@ arcade.constantinou.net {
     request_body {
         max_size 2KB
     }
-    reverse_proxy 127.0.0.1:8080 {
-        transport http {
-            dial_timeout 3s
-            response_header_timeout 10s
+
+    # An offline install requests about 140 files at once. Caddy serves the
+    # static ones; Python keeps the APIs and the HTML pages, which need their
+    # social preview tags added.
+    @static {
+        method GET HEAD
+        path *.css *.js *.mjs *.jpg *.png *.webp *.webmanifest *.woff2
+    }
+    handle @static {
+        root * /srv/arcade/current/public
+
+        # Match NO_CACHE_PATHS in server.py so updates reach players.
+        @code {
+            path *.css *.js *.mjs
+            not path /vendor/*
+        }
+        header @code Cache-Control no-cache
+        # Caddy does not know this type on the Aruba host.
+        @manifest path *.webmanifest
+        header @manifest Content-Type application/manifest+json
+        file_server
+    }
+
+    handle {
+        reverse_proxy 127.0.0.1:8080 {
+            transport http {
+                dial_timeout 3s
+                response_header_timeout 10s
+            }
         }
     }
     log

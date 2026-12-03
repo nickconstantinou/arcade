@@ -1,6 +1,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
@@ -28,3 +29,20 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(handler.client_ip(), '198.51.100.9')
         handler.headers = {}
         self.assertEqual(handler.client_ip(), '198.51.100.9')
+
+    def test_caddy_static_rules_match_public_files(self):
+        caddy = (Path(server.ROOT) / 'ops' / 'Caddyfile').read_text()
+        static = set(re.search(r'@static \{.*?path ([^\n]+)', caddy, re.S)[1].split())
+        code = set(re.search(r'@code \{.*?path ([^\n]+)', caddy, re.S)[1].split())
+        public = Path(server.PUBLIC)
+        for file in public.rglob('*'):
+            if not file.is_file() or not file.suffix:
+                continue
+            path = '/' + file.relative_to(public).as_posix()
+            pattern = '*' + file.suffix
+            with self.subTest(path=path):
+                # HTML must reach Python for its social preview tags.
+                self.assertEqual(pattern in static, file.suffix != '.html')
+                if file.suffix != '.html':
+                    no_cache = pattern in code and not path.startswith('/vendor/')
+                    self.assertEqual(no_cache, path in server.NO_CACHE_PATHS)
