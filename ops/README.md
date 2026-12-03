@@ -10,6 +10,12 @@ and must overwrite untrusted forwarded headers (its default behavior).
 The Python HTTP handler has basic security checks; the resource limits and
 Caddy boundary are intended for light arcade traffic.
 
+Caddy serves scripts, styles, images, manifests and fonts directly from
+`/srv/arcade/current/public`, so the `caddy` user needs read access to it.
+Python serves the APIs and HTML pages. When adding a static file type, add its
+extension to `@static` in `Caddyfile`; `tests/test_deployment.py` checks this and
+the cache rules. Install the Caddyfile as `/etc/caddy/arcade.caddy`.
+
 Before activation, run `python3 -m unittest discover -s tests -v` and
 `node --test tests/*.test.mjs`. Validate the systemd unit and full Caddyfile.
 Check game pages, social preview origin, profiles and score APIs after start,
