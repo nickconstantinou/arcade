@@ -20,7 +20,8 @@ arcade.constantinou.net {
         }
         header @code Cache-Control no-cache
         # Caddy does not know this type on the Aruba host.
-        header *.webmanifest Content-Type application/manifest+json
+        @manifest path *.webmanifest
+        header @manifest Content-Type application/manifest+json
         file_server
     }
 
