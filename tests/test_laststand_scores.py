@@ -37,3 +37,32 @@ class LastStandScoreTests(CompetitiveHttpCase):
                 self.assertEqual(status, 400)
                 self.assertIn("unsupported", result["error"])
         self.assertEqual(server.load("laststand"), before)
+
+    def test_durable_owner_required_before_publication_and_retry(self):
+        submission = str(uuid4())
+        args = dict(game="laststand", submissionId=submission,
+                    rulesVersion=1, expectedOwner=self.alice_id, requireTopTen=True)
+        for token in (None, self.bob, "x" * 32):
+            with self.subTest(token=token):
+                self.assertEqual(self.score(token, "ALICE", 300, **args)[0], 403)
+                self.assertEqual(server.load("laststand"), [])
+        self.assertEqual(self.score(self.alice, "ALICE", 300, **args)[0], 200)
+        before = server.load("laststand")
+        for token in (None, self.bob):
+            self.assertEqual(self.score(token, "ALICE", 300, **args)[0], 403)
+        self.assertEqual(self.score(self.alice, "ALICE", 300, **args)[0], 200)
+        self.assertEqual(server.load("laststand"), before)
+
+    def test_linked_guest_expected_owner_and_retry(self):
+        import players
+        guest = players.ensure_guest(server.DATA_DIR, None)
+        with players.database(server.DATA_DIR) as db:
+            guest_id = players.current(db, guest)["id"]
+        args = dict(game="laststand", submissionId=str(uuid4()),
+                    rulesVersion=1, expectedOwner=guest_id, requireTopTen=True)
+        self.assertEqual(self.score(guest, "GUEST", 250, **args)[0], 200)
+        self.assertTrue(players.name_guest(server.DATA_DIR, guest, "Alice"))
+        self.assertEqual(self.score(self.alice, "GUEST", 250, **args)[0], 200)
+        self.assertEqual(self.score(guest, "GUEST", 250, **args)[0], 200)
+        self.assertEqual(self.score(self.bob, "GUEST", 250, **args)[0], 403)
+        self.assertEqual(len(server.load("laststand")), 1)

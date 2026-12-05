@@ -305,6 +305,47 @@ async function main(){
     await changed.context.close();
     console.log("PASS original credit identity survives unrelated profile and prevents publication");
 
+    // An unfinished restore must not let the observer replace its credit owner.
+    const unfinished=await open({width:1000,height:720});
+    const up=unfinished.page;
+    await up.goto(origin+"/laststand/");await up.locator("#setup").waitFor();
+    await up.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
+    await up.evaluate(async playerRun=>{
+      const {Run,endlessConfig}=await import("/laststand/engine.mjs");
+      const r=new Run(endlessConfig());
+      localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun}));
+    },originalCredit);
+    await up.reload();
+    let unrelatedCredits=0;
+    await up.route("**/api/players/credit",route=>{unrelatedCredits++;return route.continue();});
+    await up.locator("#resume").click();
+    await up.waitForTimeout(1300);
+    await up.locator("#pause").click();
+    assert.deepEqual(await up.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).playerRun),originalCredit);
+    assert.equal(unrelatedCredits,0);
+    await unfinished.context.close();
+    console.log("PASS unfinished restore preserves original credit and prevents unrelated credit");
+
+    // Local cache can still claim the original owner after the session is lost.
+    const stale=await open({width:1000,height:720});
+    const sp=stale.page;
+    await sp.goto(origin+"/laststand/");await sp.locator("#setup").waitFor();
+    await sp.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
+    const staleCredit=await sp.evaluate(()=>({id:crypto.randomUUID(),owner:localStorage.getItem("arcade-profile-active"),seconds:0}));
+    await terminal(sp,9000,staleCredit);
+    await stale.context.clearCookies();
+    await sp.locator("#leaderboard").click();await sp.locator("#entrySave").click();
+    await sp.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    const stalePending=await sp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")));
+    assert.equal(stalePending.submission.owner,staleCredit.owner);
+    assert.ok(stalePending.submission.id);
+    await sp.reload();await sp.locator("#resume").click();
+    assert.equal(await sp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id),stalePending.submission.id);
+    const staleBoard=await (await fetch(origin+"/api/scores?game=laststand")).json();
+    assert.ok(!staleBoard.scores.some(row=>row.id===stalePending.submission.id));
+    await stale.context.close();
+    console.log("PASS stale cached identity cannot publish or discard a durable result");
+
     const offline=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"allow"});
     const offlinePage=await offline.newPage();offlinePage.on("pageerror",e=>errors.push(e.message));
     await offlinePage.goto(origin+"/laststand/");await offlinePage.locator("#setup").waitFor();
