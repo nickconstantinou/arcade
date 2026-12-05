@@ -185,7 +185,7 @@ export const ARCADE_CSS = `
 //  - overscroll navigation is switched off
 export function guardBack(isActive, onBack) {
   const path = location.pathname.replace(/\/index\.html$/, "/");
-  const game = GAMES.find(entry => entry.url.split("#")[0] === path);
+  const game = GAMES.find(entry => new URL(entry.url, location.origin).pathname === path);
   if (game) observePlay(game.id, isActive);
   document.documentElement.style.overscrollBehavior = "none";
   document.body.style.overscrollBehavior = "none";
@@ -286,8 +286,9 @@ export async function returnToMenu(game, summary = "", highlight = null) {
   const nodes = new DOMParser().parseFromString(summary, "text/html");
   try { sessionStorage.setItem("arcade-result", JSON.stringify({game, summary: nodes.body.textContent, highlight})); } catch {}
   const destination = new URL(menuURL(game), location.origin);
-  const target = challengeTarget();
-  if (target !== null) destination.searchParams.set("challenge", String(target));
+  for (const [key, value] of new URLSearchParams(location.search)) {
+    if (key !== "game" && key !== "player") destination.searchParams.append(key, value);
+  }
   const go = () => location.replace(destination.pathname + destination.search);
   // A direct launch can have its initial game entry skipped by browser back navigation.
   const cameFromMenu = document.referrer && new URL(document.referrer).origin === location.origin &&

@@ -117,11 +117,15 @@ def strictly_better(score, previous, game):
     return score < previous if game in LOW_GAMES else score > previous
 
 
+def own_score(board, owner, profiles, links):
+    return next((entry["score"] for entry in board
+                 if owner is not None and score_owner(entry, profiles, links) == owner), None)
+
+
 def qualifies_score(board, owner, score, game, profiles, links):
     if game not in LOW_GAMES and score <= 0:
         return False
-    own = next((entry["score"] for entry in board
-                if owner is not None and score_owner(entry, profiles, links) == owner), None)
+    own = own_score(board, owner, profiles, links)
     if own is not None and not strictly_better(score, own, game):
         return False
     return len(board) < SHOW or strictly_better(score, board[SHOW - 1]["score"], game)
@@ -150,8 +154,8 @@ def prepare_competition(db, game, before, after, entry, profiles, links):
     if rival is None or profiles[rival]["name"].startswith("-"):
         return
     baselines = {row[0] for row in db.execute("SELECT player FROM competition_baselines")}
-    old = competitive_positions(competitive_board(before, game, profiles, links), profiles, links)
-    new = competitive_positions(competitive_board(after, game, profiles, links), profiles, links)
+    old = competitive_positions(before, profiles, links)
+    new = competitive_positions(after, profiles, links)
     events = []
     for player, previous in old.items():
         if player == rival or player not in baselines or profiles[player]["name"].startswith("-"):
@@ -422,8 +426,7 @@ class Handler(SimpleHTTPRequestHandler):
                     profiles, links = competitive_identity(db)
                     board = competitive_board(load(game, strict=True), game, profiles, links)
                     profile = players.current(db, players.token_from(self.headers.get("Cookie")))
-                    own = next((row["score"] for row in board if profile and
-                                score_owner(row, profiles, links) == profile["id"]), None)
+                    own = own_score(board, profile["id"] if profile else None, profiles, links)
                     return self.send_json(200, {"scores": self.public_list(board), "ownScore": own})
             except (OSError, sqlite3.Error, ValueError):
                 return self.send_json(503, {"error": "Score storage is temporarily unavailable."})
@@ -502,12 +505,12 @@ class Handler(SimpleHTTPRequestHandler):
                 if owner is not None:
                     entry["player"] = owner
                 updated = retain_scores(scores + [entry], game, profiles, links)
-                prepare_competition(db, game, scores, updated, entry, profiles, links)
+                new_board = competitive_board(updated, game, profiles, links)
+                prepare_competition(db, game, board, new_board, entry, profiles, links)
                 save(game, updated)
                 recover_competition(db, game, updated)
-                board = competitive_board(updated, game, profiles, links)
-                return self.send_json(200, {"scores": self.public_list(board),
-                                           "rank": entry_rank(board, entry["id"]), "id": entry["id"]})
+                return self.send_json(200, {"scores": self.public_list(new_board),
+                                           "rank": entry_rank(new_board, entry["id"]), "id": entry["id"]})
         except (OSError, sqlite3.Error, ValueError):
             return self.send_json(503, {"error": "Score storage is temporarily unavailable."})
 

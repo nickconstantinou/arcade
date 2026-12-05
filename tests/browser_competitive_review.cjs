@@ -32,10 +32,17 @@ const {chromium} = require("playwright");
      const {saveGame}=await import("/saved-game.js");
      const future={id:"futuregame",name:"FUTURE GAME",url:"/future/?mode=campaign#play",tag:"TEST"};
      saveGame(future.id,{round:3});
+     saveGame("laststand",{run:{rules:1,wave:2,phase:"day",score:100}});
+     localStorage.setItem("potion-progress",JSON.stringify({version:1,level:2,score:100,submitted:0}));
      setupPlayers([...GAMES,future]);
     });
     const link=page.getByRole("link",{name:/FUTURE GAME/});
     assert.match(await link.textContent(),/Saved run/);
+    assert.match(await page.getByRole("link",{name:/LAST STAND/}).textContent(),/Saved run/);
+    assert.match(await page.getByRole("link",{name:/POTION POUR/}).textContent(),/Saved run/);
+    await page.getByRole("link",{name:/LAST STAND/}).click();
+    assert.match(await page.locator("#play").textContent(),/RESUME WAVE 2/);
+    assert.ok(await page.locator("#newRun").isVisible());
    }finally{await context.close();}
   });
   await check("direct rematch and explicit saved-run choice",async()=>{
@@ -65,6 +72,44 @@ const {chromium} = require("playwright");
     await alice.page.locator("#newRun").click();
     assert.equal(JSON.parse(await alice.page.evaluate(()=>localStorage.getItem("arcade-save:regrummy"))).round,3);
    }finally{await alice.context.close();await bob.context.close();}
+  });
+  await check("launch parameters survive legacy game startup and menu return",async()=>{
+   const {page,context}=await device({width:844,height:390});
+   try{
+    await page.goto(origin+"/box/?challenge=90#play");
+    await page.waitForURL(url=>url.pathname==="/box/" && url.searchParams.get("challenge")==="90" && !url.hash);
+    await page.reload();
+    await page.waitForURL(url=>url.pathname==="/" && url.searchParams.get("game")==="shutbox" && url.searchParams.get("challenge")==="90");
+    assert.match(await page.locator("#arcadeMsg").textContent(),/BEAT 90/);
+    await page.goto(origin+"/?game=dinopinball&challenge=900&table=2");
+    assert.equal(await page.getByRole("combobox",{name:"Table"}).inputValue(),"2");
+    await page.locator("#play").click();
+    await page.waitForURL(url=>url.pathname==="/pinball/" && url.searchParams.get("challenge")==="900" && url.searchParams.get("table")==="2");
+    const {parameters, target} = await page.evaluate(async()=>{
+     const {challengeURL,challengeTarget}=await import("/arcade.js");
+     const url=challengeURL("/future/?mode=campaign#play",42);
+     return {parameters:url.pathname+url.search+url.hash,target:challengeTarget(url.search)};
+    });
+    assert.equal(parameters,"/future/?mode=campaign&challenge=42#play");
+    assert.equal(target,42);
+   }finally{await context.close();}
+  });
+  await check("client score qualification matches canonical cutoff and own best",async()=>{
+   const {page,context}=await device();
+   try{
+    const decisions=await page.evaluate(async()=>{
+     const {qualifies}=await import("/arcade.js");
+     return [
+      qualifies(Object.assign([{score:200}],{ownScore:150}),150),
+      qualifies(Object.assign([{score:200}],{ownScore:150}),151),
+      qualifies(Object.assign([{score:20}],{ownScore:100}),100,true),
+      qualifies(Object.assign([{score:20}],{ownScore:100}),99,true),
+      qualifies(Array.from({length:10},()=>({score:100})),100),
+      qualifies(Array.from({length:10},()=>({score:100})),100,true),
+     ];
+    });
+    assert.deepEqual(decisions,[false,true,false,true,false,false]);
+   }finally{await context.close();}
   });
  }finally{await browser?.close();server.kill();await new Promise(resolve=>server.once("exit",resolve));rmSync(dir,{recursive:true,force:true});}
  if(failures.length)throw Error("Review regressions failed: "+failures.join(", "));

@@ -140,8 +140,14 @@ const safeRemove = key => { try { localStorage.removeItem(key); } catch {} };
 function updateOptions(game) {
   const options = $("options");
   options.replaceChildren();
-  const target = new URLSearchParams(location.search).get("game") === game.id ? challengeTarget() : null;
-  const url = challengeURL(game.url, target);
+  const params = new URLSearchParams(location.search);
+  const selectedGame = params.get("game") === game.id;
+  const url = challengeURL(game.url, selectedGame ? challengeTarget() : null);
+  if (selectedGame) {
+    for (const [key, value] of params) {
+      if (key !== "game" && key !== "player" && key !== "challenge") url.searchParams.set(key, value);
+    }
+  }
   let label = "▶ START";
   const resetRun = $("newRun");
   resetRun.hidden = true;
@@ -168,7 +174,8 @@ function updateOptions(game) {
     );
   }
   if (game.id === "dinopinball") {
-    options.append(selectOption("Table", ["Jungle", "Cavern", "Meteor"], 0, value => url.searchParams.set("table", value)));
+    const table = Number(url.searchParams.get("table"));
+    options.append(selectOption("Table", ["Jungle", "Cavern", "Meteor"], Number.isInteger(table) && table >= 0 && table < 3 ? table : 0, value => url.searchParams.set("table", value)));
   }
   if (saved?.potion) {
     if (saved.recovery) {

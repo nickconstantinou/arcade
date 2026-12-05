@@ -77,8 +77,9 @@ app URLs keep the game leaderboard, options, resume and restart flow. Challenge
 links use `/?game=<registered-id>&challenge=<target-score>` and display the
 bounded numeric target on that game's leaderboard. Rematches launch the
 registered game URL directly when shared save validation finds no saved run;
-otherwise the existing menu preserves explicit resume/restart choices. The
-homepage uses the same saved-game discovery as the menu, including Potion
+otherwise the existing menu preserves explicit resume/restart choices. Game
+launch and return navigation preserve challenge and game-specific query
+parameters. The homepage uses the same saved-game discovery as the menu, including Potion
 Pour's separate progress format and Last Stand. Naming is optional; playing
 as a guest does not require a dialog or install. Games and local saves remain
 accessible when profile or competition requests fail.

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shut the Box 3D</title>
 <base href="/">
-<script>if (location.hash !== "#play") location.replace("/?game=shutbox");</script>
+<script>if (location.hash !== "#play") location.replace("/?game=shutbox" + location.search.replace(/^\?/, "&"));</script>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #24272a; }
@@ -693,7 +693,7 @@ function frame() {
 
 resize();
 document.fonts?.ready.then(resize);
-if (location.hash === "#play") history.replaceState(null, "", location.pathname);
+if (location.hash === "#play") history.replaceState(null, "", location.pathname + location.search);
 startTurn();
 frame();
 // a back swipe opens the menu instead of leaving mid-game

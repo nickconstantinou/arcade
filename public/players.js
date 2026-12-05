@@ -364,12 +364,16 @@ export function setupPlayers(registry) {
   $("homeName").onclick = showMine;
   $("closePlayers").onclick = () => $("playersDialog").close();
   renderHome();
-  const refreshProfile = () => loadMe().catch(() => {
-    // Do not display stale competitive targets as current when the refresh fails.
-    competition = null;
-    renderHome();
-    $("homeStatus").textContent = "Competition is temporarily offline. You can still play.";
-  });
+  const refreshProfile = () => {
+    const version = profileRequest + 1;
+    return loadMe().catch(() => {
+      if (version !== profileRequest) return;
+      // Do not display stale competitive targets as current when the refresh fails.
+      competition = null;
+      renderHome();
+      $("homeStatus").textContent = "Competition is temporarily offline. You can still play.";
+    });
+  };
   refreshProfile();
   addEventListener("pageshow", event => { if (event.persisted) refreshProfile(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshProfile(); });

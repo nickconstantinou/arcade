@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#05060a">
 <title>POTION POUR 3D</title>
-<script>if (location.hash !== "#play") location.replace("/?game=potionpour");</script>
+<script>if (location.hash !== "#play") location.replace("/?game=potionpour" + location.search.replace(/^\?/, "&"));</script>
 <style>
   @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -1272,7 +1272,7 @@ document.fonts?.ready.then(() => layoutScene());
 requestAnimationFrame(frame);
 
 if (location.hash === "#play") { history_clean(); fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) { hiscore = Math.max(hiscore, scores[0].score); updateHud(); } }); updateHud(); play(); }
-function history_clean() { window.history.replaceState(null, "", location.pathname); }
+function history_clean() { window.history.replaceState(null, "", location.pathname + location.search); }
 
 guardBack(() => state === "play" || state === "clear", () => { if (state === "play") togglePause(); });
 
