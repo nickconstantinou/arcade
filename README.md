@@ -68,3 +68,7 @@ links use `/?game=<registered-id>&challenge=<target-score>` and display the
 bounded numeric target on that game's leaderboard. Naming is optional; playing
 as a guest does not require a dialog or install. Games and local saves remain
 accessible when profile or competition requests fail.
+
+Browser qualification for the competitive home is available with Playwright
+installed in a separate test environment: `NODE_PATH=/path/to/node_modules node tests/browser_competition.cjs`.
+The production application has no Node package dependency.

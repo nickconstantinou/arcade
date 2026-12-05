@@ -1,6 +1,6 @@
 import { refreshMedals, setupPlayers } from "./players.js";
 import { readSavedGame } from "./saved-game.js";
-import { POTION_SAVE_KEY, readPotionProgress, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade } from "./arcade.js";
+import { POTION_SAVE_KEY, readPotionProgress, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade, challengeTarget } from "./arcade.js";
 import { music } from "./music.js";
 import { selectInstallTarget } from "./pwa.js";
 
@@ -136,6 +136,9 @@ function updateOptions(game) {
   const options = $("options");
   options.replaceChildren();
   const url = new URL(game.url, location.origin);
+  const target = challengeTarget();
+  if (target !== null && new URLSearchParams(location.search).get("game") === game.id)
+    url.searchParams.set("challenge", String(target));
   let label = "▶ START";
   const resetRun = $("newRun");
   resetRun.hidden = true;
@@ -229,9 +232,7 @@ async function display(game) {
   const completed = result?.game === game.id ? result : null;
   $("logo").textContent = game.name;
   $("tag").textContent = game.tag;
-  const challenge = new URLSearchParams(location.search).get("challenge");
-  const target = challenge !== null && /^\d{1,7}$/.test(challenge) && Number(challenge) <= 9999999 &&
-    new URLSearchParams(location.search).get("game") === game.id ? Number(challenge) : null;
+  const target = new URLSearchParams(location.search).get("game") === game.id ? challengeTarget() : null;
   const message = target === null ? "" : `CHALLENGE: BEAT ${target.toLocaleString()}${game.low ? " · LOWER WINS" : ""}`;
   $("arcadeMsg").textContent = [message, completed?.summary].filter(Boolean).join(" · ");
   $("hs").innerHTML = boardHTML([], null, game.digits);
@@ -273,9 +274,7 @@ else selectInstallTarget(null);
 
 $("share").onclick = event => {
   const game = new URLSearchParams(location.search).get("game");
-  const challenge = new URLSearchParams(location.search).get("challenge");
-  const target = challenge !== null && /^\d{1,7}$/.test(challenge) ? Number(challenge) : null;
-  shareArcade(event.currentTarget, game === selected?.id ? game : null, target);
+  shareArcade(event.currentTarget, game === selected?.id ? game : null, challengeTarget());
 };
 
 const settings = $("settings");

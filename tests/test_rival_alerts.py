@@ -1,13 +1,14 @@
 """Durable competitive events, recovery, and acknowledgement fences."""
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from uuid import uuid4
-from test_competitive_identity import CompetitiveIdentityTests
+from test_competitive_identity import CompetitiveHttpCase
 import players
 import server
 
 
-class RivalAlertTests(CompetitiveIdentityTests):
+class RivalAlertTests(CompetitiveHttpCase):
     def acknowledge(self, token, alert, dismiss=False):
         return self.request("/api/players/competition", token,
                             {"game":alert["game"],"category":alert["category"],"id":alert["id"],"dismiss":dismiss})
@@ -108,4 +109,39 @@ class RivalAlertTests(CompetitiveIdentityTests):
         self.assertEqual((alert["kind"],alert["score"]),("best",90))
         self.assertEqual(summary["standings"],{})
         self.assertEqual(self.acknowledge(self.bob,alert,True)[0],200)
+        self.assertEqual(self.summary(self.alice)["unread"],1)
+
+    def test_concurrent_retry_has_one_score_and_one_event(self):
+        self.score(self.alice,"ALICE",100)
+        self.summary(self.alice)
+        ident = str(uuid4())
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(self.score,self.bob,"BOB",110,submissionId=ident) for _ in range(2)]
+            self.assertEqual([future.result()[0] for future in futures],[200,200])
+        self.assertEqual(len(server.load("shutbox")),2)
+        self.assertEqual(self.summary(self.alice)["unread"],1)
+
+    def test_unreadable_board_does_not_discard_pending_event(self):
+        self.score(self.alice,"ALICE",100)
+        self.summary(self.alice)
+        real_recover = server.recover_competition
+        calls = 0
+        def recover(db, game, scores):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise sqlite3.OperationalError("simulated failure after score replacement")
+            return real_recover(db,game,scores)
+        with patch.object(server,"recover_competition",side_effect=recover):
+            self.assertEqual(self.score(self.bob,"BOB",110)[0],503)
+        path = server.path_for("shutbox")
+        with open(path) as file:
+            saved = file.read()
+        with open(path,"w") as file:
+            file.write("{bad")
+        self.assertEqual(self.request("/api/players/me",self.alice)[0],503)
+        with players.database(server.DATA_DIR) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM competition_pending").fetchone()[0],1)
+        with open(path,"w") as file:
+            file.write(saved)
         self.assertEqual(self.summary(self.alice)["unread"],1)

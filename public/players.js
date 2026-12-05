@@ -152,13 +152,14 @@ function renderHome() {
     actions.append(gameLink(alert.game, alert.kind === "overtake" ? "Rematch" : "Play again", target),
       button("Share challenge", event => shareArcade(event.currentTarget, alert.game, target)));
     const acknowledge = dismiss => async event => {
-      event.currentTarget.disabled = true;
+      const control = event.currentTarget;
+      control.disabled = true;
       try {
         await api("competition",{game:alert.game,category:alert.category,id:alert.id,dismiss});
         await loadMe();
       } catch {
         $("homeStatus").textContent = "Could not update notifications. Try again when online.";
-        event.currentTarget.disabled = false;
+        control.disabled = false;
       }
     };
     if (alert.unread) actions.append(button("Mark read", acknowledge(false)));
@@ -178,7 +179,7 @@ function renderHome() {
     const saved = game.id === "potionpour" ? readPotionProgress().level > 1
       : ["regrummy","yachtroll","dinopinball","parkride","hiddenatlas"].includes(game.id) && !!readSavedGame(game.id);
     const notes = [game.id === me?.favourite ? "Favourite" : "", saved ? "Saved run" : "",
-      standing ? (standing.position === 1 ? "Crown" : `#${standing.position}`) : "",
+      standing ? `${standing.position === 1 ? "Crown" : "#"+standing.position} · Published ${count(standing.score)}` : "",
       best === undefined ? "" : `Best ${count(best)}`].filter(Boolean);
     link.append(element("span", notes.join(" · ") || game.tag));
     list.append(link);

@@ -232,6 +232,10 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 </style>`);
 
 export const menuURL = game => `/?game=${encodeURIComponent(game)}`;
+export function challengeTarget(search = location.search) {
+  const target = new URLSearchParams(search).get("challenge");
+  return target !== null && /^\d{1,7}$/.test(target) ? Number(target) : null;
+}
 
 const shareFeedback = new WeakMap();
 
@@ -272,7 +276,10 @@ export async function returnToMenu(game, summary = "", highlight = null) {
   // Carry the result across navigation as text. Scores themselves stay in the API.
   const nodes = new DOMParser().parseFromString(summary, "text/html");
   try { sessionStorage.setItem("arcade-result", JSON.stringify({game, summary: nodes.body.textContent, highlight})); } catch {}
-  const go = () => location.replace(menuURL(game));
+  const destination = new URL(menuURL(game), location.origin);
+  const target = challengeTarget();
+  if (target !== null) destination.searchParams.set("challenge", String(target));
+  const go = () => location.replace(destination.pathname + destination.search);
   // A direct launch can have its initial game entry skipped by browser back navigation.
   const cameFromMenu = document.referrer && new URL(document.referrer).origin === location.origin &&
     ["/", "/index.html"].includes(new URL(document.referrer).pathname);

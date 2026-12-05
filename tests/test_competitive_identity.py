@@ -12,7 +12,7 @@ import players
 import server
 
 
-class CompetitiveIdentityTests(unittest.TestCase):
+class CompetitiveHttpCase(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
@@ -53,6 +53,8 @@ class CompetitiveIdentityTests(unittest.TestCase):
         self.assertEqual(status, 200)
         return data["competition"]
 
+
+class CompetitiveIdentityTests(CompetitiveHttpCase):
     def test_cookie_owns_score_not_submitted_name_or_owner(self):
         status, response = self.score(self.alice, "BOB", 100, player=self.bob_id)
         self.assertEqual(status, 200)
