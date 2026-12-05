@@ -54,7 +54,7 @@ const inRange=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max, coord=t=>[t%SIZE
 export class Run {
  constructor(config){
   if(!validConfig(config))throw new RangeError("Invalid run configuration");
-  this.config={...config};this.level=LEVELS[config.level];this.rng=config.seed||1;this.phase="day";this.wave=1;this.scrap=config.mode==="endless"?275:this.level.budget;this.hp=100;this.score=0;this.tick=0;this.nightTick=0;this.spawned=0;this.queue=[];this.enemies=[];this.structures=[];this.perks={};this.choices=[];this.used=false;this.buff=0;this.freeze=0;this.nextId=1;this.events=[];this.undoStack=[];this.dirty=true;
+  this.config={...config};this.level=config.mode==="endless"?{...LEVELS[0],gates:THEMES[0].gates}:LEVELS[config.level];this.rng=config.seed||1;this.phase="day";this.wave=1;this.scrap=config.mode==="endless"?275:this.level.budget;this.hp=100;this.score=0;this.tick=0;this.nightTick=0;this.spawned=0;this.queue=[];this.enemies=[];this.structures=[];this.perks={};this.choices=[];this.used=false;this.buff=0;this.freeze=0;this.nextId=1;this.events=[];this.undoStack=[];this.dirty=true;
  }
  random(){let x=this.rng;x^=x<<13;x^=x>>>17;x^=x<<5;this.rng=x>>>0;return this.rng/4294967296;}
  count(p){return this.perks[p]||0;}
@@ -105,10 +105,10 @@ export class Run {
   this.dirty=false;
  }
  hit(e,damage,kind){if(e.hp<=0)return;const resist=e.kind==="armored"&&kind==="gun"?.55:1;e.hp-=Math.max(1,Math.round(damage*resist));if(e.hp>0)return;e.hp=0;const def=ENEMIES[e.kind];this.scrap=Math.min(99999,this.scrap+def.reward+this.count("salvage"));this.score=Math.min(SCORE_CAP,this.score+Math.round(def.score*(1+.1*this.count("bounty"))));this.events.push({kind:"defeat",x:e.x,y:e.y,enemy:e.kind});if(e.kind==="bloater"){for(const s of this.structures){const [x,y]=coord(s.tile);if(dist(x,y,e.x,e.y)<1.45)this.damageStructure(s,12);}}}
- damageStructure(s,damage){if(s.hp<=0)return;s.hp=Math.max(0,s.hp-damage);if(!s.hp){this.events.push({kind:"break",tile:s.tile});this.dirty=true;}}
+ damageStructure(s,damage){if(s.hp<=0)return;const before=s.hp;s.hp=Math.max(0,s.hp-damage);if(s.kind!=="spike"&&(Math.ceil(before/12)!==Math.ceil(s.hp/12)||Math.ceil(before/45)!==Math.ceil(s.hp/45)))this.dirty=true;if(!s.hp){this.events.push({kind:"break",tile:s.tile});this.dirty=true;}}
  ability(){
   if(this.phase!=="night"||this.used)return false;this.used=true;const kind=this.config.ability;
-  if(kind==="airstrike"){for(const e of this.enemies)this.hit(e,95,"airstrike");this.events.push({kind:"airstrike"});}
+  if(kind==="airstrike"){for(const e of this.enemies)this.hit(e,95,"airstrike");this.events.push({kind:"airstrike"});this.enemies=this.enemies.filter(e=>e.hp>0);this.structures=this.structures.filter(s=>s.hp>0);}
   else if(kind==="freeze")this.freeze=120;
   else if(kind==="overdrive")this.buff=160;
   else {this.hp=Math.min(100,this.hp+40);for(const s of this.structures)if(s.hp>0)s.hp=this.maxHP(s.kind,s.tier);this.dirty=true;}

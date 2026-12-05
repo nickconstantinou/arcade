@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#182e34">
+<title>Last Stand</title>
+<link rel="manifest" href="/laststand/app.webmanifest">
+<link rel="apple-touch-icon" href="/laststand/app-192.png">
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="/pwa.js"></script>
+</head>
+<body>
+<main id="game">
+ <header class="masthead">
+  <div><span class="eyebrow">ARCADE / SURVIVAL</span><h1>LAST <em>STAND</em></h1><div id="location">The Farm</div></div>
+  <div id="stats"><span><small>SCRAP</small><b id="scrap">—</b></span><span><small>SETTLEMENT</small><b id="hp">—</b></span><span><small>SCORE</small><b id="score">—</b></span></div>
+  <button id="pause" aria-label="Pause" type="button">Ⅱ</button>
+ </header>
+ <section id="battlefield" aria-label="Battlefield">
+  <canvas id="board" tabindex="0" aria-label="Battlefield: arrow keys select a tile; Enter builds or selects a defence"></canvas>
+  <div class="battleTop"><span id="phase">DAY / BUILD</span><span id="wave">WAVE 1 / 5</span></div>
+  <div id="waveProgress" role="progressbar" aria-label="Wave progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+  <div id="notice" role="status"></div>
+  <div id="fatal" hidden><h2>3D graphics unavailable</h2><p>Last Stand needs WebGL 2. Try a current browser with hardware acceleration.</p><a href="/?game=laststand">Return to Arcade</a></div>
+ </section>
+ <aside id="controls">
+  <section id="buildPanel">
+   <div class="sectionTitle"><span>BUILD DEFENCES</span><button id="undo" type="button">Undo</button></div>
+   <div id="defences"></div>
+   <div id="detail" aria-live="polite">Choose a defence, then tap a tile.</div>
+   <div id="actions" hidden><button id="upgrade" type="button">Upgrade</button><button id="repair" type="button">Repair</button><button id="sell" type="button">Sell</button></div>
+   <div id="preview"></div>
+  </section>
+  <section id="nightPanel" hidden><h2>THE HORDE IS COMING</h2><p id="nightText">Defences fire automatically. Use your emergency ability wisely.</p><div class="nightStats"><span>Incoming <b id="incoming">0</b></span><span>On field <b id="alive">0</b></span></div></section>
+  <div class="battleActions"><button id="startNight" class="primary" type="button">START NIGHT</button><button id="ability" type="button" hidden>Airstrike</button><button id="speed" type="button" aria-label="Combat speed">1×</button></div>
+  <div class="options"><button id="quality" type="button" aria-pressed="false">Effects: high</button><button id="sound" type="button" aria-pressed="false">Sound: on</button></div>
+ </aside>
+</main>
+<dialog id="setup" aria-labelledby="setupTitle">
+ <span class="eyebrow">BUILD. DEFEND. SURVIVE.</span><h2 id="setupTitle">Your last stand</h2><p>Protect the settlement through the night. Build a stronger base at sunrise.</p>
+ <p id="challenge" hidden></p>
+ <button class="primary" id="resume" hidden>Resume saved run</button>
+ <label for="mode">Game mode</label><select id="mode"><option value="campaign">Campaign · 15 levels</option><option value="endless">Endless · Arcade leaderboard</option><option value="daily">Daily challenge · same seed</option></select>
+ <div id="levelField"><label for="level">Mission</label><select id="level"></select></div>
+ <div id="dayField" hidden><label for="day">Challenge day (UTC)</label><input id="day" type="date" min="2026-01-01" max="2099-12-31"></div>
+ <label for="chosenAbility">One emergency ability per run</label><select id="chosenAbility"></select>
+ <p id="modeInfo" class="subtle"></p>
+ <button id="begin" class="primary">DEPLOY</button><a class="back" href="/?game=laststand">Back to Arcade</a>
+</dialog>
+<dialog id="perkDialog" aria-labelledby="perkTitle"><span class="eyebrow">DAWN / REINFORCEMENTS</span><h2 id="perkTitle">Choose a supply drop</h2><p>Perks stack for this run only.</p><div id="perks"></div></dialog>
+<dialog id="result" aria-labelledby="resultTitle"><span class="eyebrow" id="resultMode"></span><h2 id="resultTitle"></h2><p id="resultText"></p><p id="resultBest" class="subtle"></p><button id="leaderboard" class="primary" hidden>Save score &amp; return</button><button id="nextLevel" class="primary" hidden>Next mission</button><button id="share">Share challenge</button><input id="shareLink" readonly hidden aria-label="Challenge link"><button id="leave">Return to Arcade</button></dialog>
+<div class="arcade" id="arcade"><div id="crt"><h2 id="logo">Last Stand</h2><p id="arcadeMsg"></p><div id="entry" hidden><div id="entryInfo"></div><label for="entryName">Enter your name</label><input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="abtn primary" id="entrySave">Save</button><button class="abtn" id="entrySkip">Skip &amp; return</button></div><div id="arcadeActions"></div></div></div>
+<script type="module" src="./game.js"></script>
+</body></html>
