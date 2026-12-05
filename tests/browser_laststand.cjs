@@ -112,9 +112,10 @@ async function main(){
       localStorage.setItem("pnp-name","REVIEW");
     });
     let firstId, attempts=0;
+    const versions=[];
     await p.route("**/api/scores",async route=>{
       if(route.request().method()!=="POST")return route.continue();
-      const data=route.request().postDataJSON();attempts++;
+      const data=route.request().postDataJSON();attempts++;versions.push(data.rulesVersion);
       if(!firstId)firstId=data.submissionId;
       assert.equal(data.submissionId,firstId);
       if(attempts===1){await route.fetch();return route.abort("failed");}
@@ -131,6 +132,7 @@ async function main(){
     await p.locator("#leaderboard").click();await p.locator("#entrySave").click();
     await p.waitForURL("**/?game=laststand*");
     assert.equal(attempts,2);
+    assert.deepEqual(versions,[1,1]);
     assert.equal(await p.evaluate(()=>localStorage.getItem("arcade-save:laststand")),null);
     const board=await (await fetch(origin+"/api/scores?game=laststand")).json();
     assert.equal(board.scores.filter(row=>row.id===firstId).length,1);
@@ -147,14 +149,24 @@ async function main(){
       return JSON.parse(localStorage.getItem("arcade-save:laststand")).run.tick;
     },value);
     const tick=await setHidden(true);
+    await h.waitForFunction(async()=>{
+      const {music}=await import("/music.js");
+      return music.ctx?.state==="suspended"&&music.want===null;
+    });
     await h.waitForTimeout(650);
     assert.equal(await setHidden(true),tick);
-    await setHidden(false);await h.waitForTimeout(650);
+    assert.equal(await setHidden(false),tick);
+    await h.waitForFunction(async()=>{
+      const {music}=await import("/music.js");
+      return music.ctx?.state==="running"&&music.want==="laststand";
+    });
+    await h.waitForTimeout(650);
     assert.ok(await setHidden(false)>tick);
     await h.locator("#pause").click();
     const pausedTick=await setHidden(true);await setHidden(false);
     await h.waitForTimeout(350);
     assert.equal(await setHidden(false),pausedTick);
+    assert.equal(await h.evaluate(async()=> (await import('/music.js')).music.want),null);
     await hidden.context.close();
 
     const incompatible=await open({width:1000,height:720});
@@ -164,6 +176,73 @@ async function main(){
     assert.match(await incompatible.page.locator("#challenge").textContent(),/unsupported rules version/i);
     assert.equal(await incompatible.page.locator("#mode").inputValue(),"campaign");
     await incompatible.context.close();
+
+
+    async function terminal(view,score=2000,playerRun=null){
+      await view.goto(origin+"/laststand/");
+      await view.locator("#setup").waitFor();
+      await view.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
+      await view.evaluate(async({score,playerRun})=>{
+        const {Run,endlessConfig}=await import("/laststand/engine.mjs");
+        const r=new Run(endlessConfig());r.phase="over";r.hp=0;r.score=score;
+        localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun}));
+        localStorage.setItem("pnp-name","REVIEW");
+      },{score,playerRun});
+      await view.reload();await view.locator("#resume").click();
+    }
+    const retained=await open({width:390,height:844},true);
+    const rp=retained.page;
+    await terminal(rp);
+    await rp.evaluate(()=>Object.defineProperty(navigator,"share",{configurable:true,value:async item=>{window.lastShared=item.url;}}));
+    await rp.locator("#share").click();
+    await rp.waitForFunction(()=>window.lastShared);
+    assert.equal(new URL(await rp.evaluate(()=>window.lastShared)).searchParams.get("v"),"1");
+    await rp.locator("#leaderboard").click();
+    await retained.context.setOffline(true);
+    await rp.locator("#entrySave").click();
+    await rp.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    const offlineId=await rp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id);
+    await retained.context.setOffline(false);
+    await rp.locator("#entrySkip").click();await rp.waitForURL("**/?game=laststand*");
+    assert.equal(await rp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id),offlineId);
+    await rp.goto(origin+"/laststand/");await rp.locator("#resume").click();
+    rp.once("dialog",dialog=>dialog.dismiss());await rp.locator("#discard").click();
+    assert.equal(await rp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id),offlineId);
+    rp.once("dialog",dialog=>dialog.accept());await rp.locator("#discard").click();
+    await rp.waitForURL("**/?game=laststand*");
+    assert.equal(await rp.evaluate(()=>localStorage.getItem("arcade-save:laststand")),null);
+    await retained.context.close();
+
+    const rejected=await open({width:844,height:390},true);
+    const jp=rejected.page;
+    await terminal(jp,0);
+    await jp.route("**/api/scores",route=>route.request().method()==="POST"
+      ?route.fulfill({status:409,contentType:"application/json",body:JSON.stringify({error:"Submission ID already used."})})
+      :route.continue());
+    await jp.locator("#leaderboard").click();await jp.locator("#entrySave").click();
+    await jp.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    const rejectedId=await jp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id);
+    await jp.unroute("**/api/scores");
+    await jp.locator("#entrySave").click();await jp.waitForURL("**/?game=laststand*");
+    assert.equal(await jp.evaluate(()=>localStorage.getItem("arcade-save:laststand")),null);
+    assert.match(await jp.locator("#arcadeMsg").textContent(),/DOES NOT QUALIFY/);
+    assert.ok(rejectedId);
+    await rejected.context.close();
+
+    const changed=await open({width:1000,height:720});
+    const cp=changed.page;
+    const originalCredit={id:"01234567-89ab-cdef-0123-456789abcdef",owner:"abcdef01-2345-6789-abcd-ef0123456789",seconds:30};
+    await terminal(cp,2300,originalCredit);
+    assert.deepEqual(await cp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).playerRun),originalCredit);
+    let wrongOwnerPosts=0;
+    await cp.route("**/api/scores",route=>{
+      if(route.request().method()==="POST")wrongOwnerPosts++;
+      return route.continue();
+    });
+    await cp.locator("#leaderboard").click();await cp.locator("#entrySave").click();
+    await cp.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    assert.equal(wrongOwnerPosts,0);
+    await changed.context.close();
 
     const offline=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"allow"});
     const offlinePage=await offline.newPage();offlinePage.on("pageerror",e=>errors.push(e.message));
