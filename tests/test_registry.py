@@ -52,6 +52,9 @@ class RegistryTests(unittest.TestCase):
         data = [{"score": 7, "t": 1}, {"score": 2, "t": 2}]
         self.assertEqual(server.ranked(data, "regrummy")[0]["score"], 2)
         self.assertEqual(server.ranked(data, "mahjong")[0]["score"], 7)
+        self.assertEqual(server.GAMES["laststand"], "scores-laststand.json")
+        self.assertEqual(server.ranked(data, "laststand")[0]["score"], 7)
+        self.assertEqual(server.SCORE_CAPS["laststand"], 9999999)
 
     def test_score_validation_and_caps(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -78,6 +81,7 @@ class RegistryTests(unittest.TestCase):
                 self.assertEqual(post({"game": "mahjong", "name": 123, "score": 100})[0], 400)
                 self.assertEqual(post({"game": "mahjong", "name": "ALICE", "score": True})[0], 400)
                 self.assertEqual(post({"game": "mahjong", "name": "ALICE", "score": 14201})[0], 400)
+                self.assertEqual(post({"game": "laststand", "name": "ALICE", "score": 10000000})[0], 400)
                 status, body = post({"game": "mahjong", "name": "ALICE", "score": 14200})
                 self.assertEqual(status, 200)
                 self.assertEqual(body["scores"][0]["score"], 14200)

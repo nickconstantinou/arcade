@@ -72,3 +72,9 @@ accessible when profile or competition requests fail.
 Browser qualification for the competitive home is available with Playwright
 installed in a separate test environment: `NODE_PATH=/path/to/node_modules node tests/browser_competition.cjs`.
 The production application has no Node package dependency.
+
+## Last Stand
+
+Last Stand uses the existing vendored Three.js with original procedural geometry, colours, scenery and animation. No downloaded art, texture packs or external runtime assets. Icons and social card are original artwork. The fixed 20 Hz simulation is independent of the renderer and uses deterministic shared routing fields for normal and heavy enemies. The five environments contain 15 campaign missions; only Endless results use the shared leaderboard. Daily challenge URLs specify rules version, UTC date and target score; campaign stars and daily bests are local to the browser. A run and its player-credit identifier are saved during construction, every five seconds during combat, at pause/visibility changes and wave boundaries. Restart explicitly discards the run; score submission is attempted once per completed saved run (a failed network attempt is not automatically replayed). Like other Arcade games, friendly score submission is browser-reported, not anti-cheat protected.
+
+Real-device playability, visual quality, load time, frame time, memory and heavy-horde performance are qualification targets, not claims established by the simulation tests. Low effects mode reduces the pixel ratio and particle budget without changing simulation rules.

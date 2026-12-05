@@ -1,0 +1,24 @@
+{
+  "id": "/laststand/",
+  "name": "Last Stand",
+  "short_name": "Last Stand",
+  "start_url": "/?game=laststand",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#182e34",
+  "theme_color": "#182e34",
+  "icons": [
+    {
+      "src": "app-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "app-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

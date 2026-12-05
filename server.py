@@ -26,7 +26,7 @@ LOW_GAMES = {"regrummy"}
 KEEP = 100          # entries stored
 SHOW = 10           # entries shown
 MAX_SCORE = 9999999
-SCORE_CAPS = {"mahjong": 14200, "starstep": 47000}
+SCORE_CAPS = {"mahjong": 14200, "starstep": 47000, "laststand": 9999999}
 NAME_RE = re.compile(r"^[A-Z0-9 .!?'&_-]{1,10}$")
 
 lock = threading.Lock()
@@ -173,6 +173,7 @@ def competitive_summary(db, player_id):
 NO_CACHE_PATHS = {
     "/", "/index.html", "/classic.html", "/arcade.js", "/saved-game.js", "/play-points.js", "/players.js", "/player-credit.js", "/players.css", "/music.js", "/menu.js", "/pwa.js",
     "/hidden-atlas-worker.js", "/find/pwa.js",
+    *{f"/laststand/{file}" for file in ("game.js", "engine.mjs", "levels.mjs", "art.mjs", "style.css")},
     *{f"/starstep/{file}" for file in ("game.js", "engine.mjs", "levels.mjs", "art.mjs", "style.css")},
     *{f"/ride/{file}" for file in ("game.js", "rules.mjs", "style.css")},
     *{f"/gear/{file}" for file in ("game.js", "engine.mjs", "style.css")},

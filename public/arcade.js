@@ -36,6 +36,7 @@ export const GAMES = [
   { id: "geartower", name: "GEAR TOWER", url: "/gear/", tag: "CLIMB • JUMP • DODGE THE COGS", digits: 6 },
   { id: "parkride", name: "PARK & RIDE", url: "/ride/", tag: "TAP • UNJAM • FILL THE SEATS", digits: 6 },
   { id: "starstep", name: "STARSTEP TRAIL", url: "/starstep/", tag: "RUN • DOUBLE JUMP • EXPLORE", digits: 6 },
+  { id: "laststand", name: "LAST STAND", url: "/laststand/", tag: "BUILD • DEFEND • SURVIVE", footer: "ENDLESS SURVIVAL &middot; HIGHEST SCORE WINS", digits: 7 },
 ];
 
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
