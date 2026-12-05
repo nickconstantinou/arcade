@@ -1,7 +1,7 @@
 name: Last Stand review qualification
 on:
   push:
-    branches: [fix/19-last-stand-review]
+    branches: [fix/19-last-stand-review, feat/26-last-stand-survival]
 permissions:
   contents: read
 jobs:
@@ -21,6 +21,15 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/arcade-browser" playwright
           "$RUNNER_TEMP/arcade-browser/node_modules/.bin/playwright" install --with-deps chromium
           export NODE_PATH="$RUNNER_TEMP/arcade-browser/node_modules"
+          export LASTSTAND_CAPTURE_DIR="$RUNNER_TEMP/laststand-maps"
+          mkdir -p "$LASTSTAND_CAPTURE_DIR"
           node tests/browser_laststand.cjs
           node tests/browser_competitive_review.cjs
           node tests/browser_competition.cjs
+      - name: Capture survival map screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: laststand-survival-maps
+          path: ${{ runner.temp }}/laststand-maps/
+          if-no-files-found: ignore
