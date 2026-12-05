@@ -262,8 +262,12 @@ async function main(){
     await incompatible.page.locator("#setup").waitFor();
     assert.match(await incompatible.page.locator("#challenge").textContent(),/unsupported rules version/i);
     assert.equal(await incompatible.page.locator("#mode").inputValue(),"survival");
+    await incompatible.page.goto(origin+"/?game=laststand&challenge=2500");
+    await incompatible.page.locator("#play").click();
+    await incompatible.page.locator("#setup").waitFor();
+    assert.match(await incompatible.page.locator("#challenge").textContent(),/unsupported rules version/i);
     await incompatible.context.close();
-    console.log("PASS unsupported rules remain explicit across the shared menu launch");
+    console.log("PASS unsupported and unversioned retired challenges remain explicit across the shared menu launch");
 
 
     async function terminal(view,score=2000,playerRun=null){
@@ -278,6 +282,22 @@ async function main(){
       },{score,playerRun});
       await view.reload();await view.locator("#resume").click();
     }
+    const retries=await open({width:1000,height:720});
+    await terminal(retries.page);
+    for(let i=0;i<2;i++){
+      retries.page.once("dialog",dialog=>dialog.accept());
+      await retries.page.locator("#retry").click();
+      await retries.page.waitForFunction(()=>!document.querySelector("#setup").open&&!document.querySelector("#result").open&&JSON.parse(localStorage.getItem("arcade-save:laststand"))?.run?.phase==="night");
+      if(i===0){
+        await retries.page.evaluate(async()=>{
+          const {Run,survivalConfig}=await import("/laststand/engine.mjs");
+          const r=new Run(survivalConfig(0));r.phase="over";r.hp=0;r.score=2000;
+          localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun:null}));
+        });
+        await retries.page.reload();await retries.page.locator("#resume").click();
+      }
+    }
+    await retries.context.close();
     const retained=await open({width:390,height:844},true);
     const rp=retained.page;
     await terminal(rp);
