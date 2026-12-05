@@ -264,7 +264,7 @@ export async function shareArcade(button, gameId, target = null, rulesVersion = 
   const link = challengeURL(game ? menuURL(game.id) : "/", challenge ? target : null);
   if (challenge && game.id === "laststand") {
     const params = new URLSearchParams(location.search);
-    const incoming = params.get("game") === game.id ? params.get("v") : null;
+    const incoming = params.get("game") === game.id && challengeTarget() !== null ? params.get("v") ?? "1" : null;
     link.searchParams.set("v", String(rulesVersion ?? incoming ?? 2));
   }
   const url = link.href;
