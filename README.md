@@ -33,3 +33,19 @@ system is intended for friendly competition and uses browser-reported activity.
 Profiles and aggregate player stats live in `data/players.sqlite3`. The
 profile cookie is HttpOnly and Secure, so use HTTPS or a loopback origin for
 testing. The session token is stored as a hash.
+
+### Competitive score identity
+
+New scores submitted with a valid profile session retain the server-resolved
+player ID in the existing score file. Named sessions use their profile's
+leaderboard display name; unnamed sessions keep the chosen score name. Guest
+session ownership follows an explicit existing profile link. Anonymous and
+historical name-only entries remain unverified; matching names do not establish
+ownership. Public score responses continue to omit internal player IDs.
+
+The authenticated `/api/players/me` response includes competitive standings
+from the displayed top ten for each registered game. Only a player's best
+published entry counts, unknown owners occupy their original places, and
+public crown rankings exclude private and unnamed profiles. This is separate
+from play points and personal bests. The existing family-name linking model
+is intended for friendly competition, not proof of a person's identity.

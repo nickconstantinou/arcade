@@ -59,6 +59,39 @@ def ranked(scores, game=None):
     return sorted(scores, key=lambda s: (-s["score"], s["t"]))
 
 
+def competitive_summary(db, player_id):
+    """Read positions from the existing public boards; never infer an owner from a name."""
+    profiles = {row["id"]: dict(row) for row in db.execute("SELECT id,name,listed FROM profiles")}
+    links = dict(db.execute("SELECT guest,player FROM profile_links"))
+    standings = {}
+    crowns = {}
+    for game in GAMES:
+        seen = set()
+        position = 0
+        for entry in ranked(load(game), game)[:SHOW]:
+            owner = entry.get("player")
+            owner = links.get(owner, owner) if isinstance(owner, str) else None
+            if owner not in profiles:
+                owner = None
+            if owner is not None:
+                if owner in seen:
+                    continue
+                seen.add(owner)
+            position += 1
+            if owner == player_id:
+                standings[game] = {"position": position, "score": entry["score"]}
+            if position == 1 and owner is not None:
+                crowns[owner] = crowns.get(owner, 0) + 1
+    ranking = [
+        {"id": owner, "name": profiles[owner]["name"], "crowns": count}
+        for owner, count in crowns.items()
+        if profiles[owner]["listed"] and not profiles[owner]["name"].startswith("-")
+    ]
+    ranking.sort(key=lambda row: (-row["crowns"], row["name"].casefold(), row["id"]))
+    return {"standings": standings, "crowns": crowns.get(player_id, 0),
+            "topTen": len(standings), "ranking": ranking}
+
+
 NO_CACHE_PATHS = {
     "/", "/index.html", "/classic.html", "/arcade.js", "/saved-game.js", "/play-points.js", "/players.js", "/player-credit.js", "/players.css", "/music.js", "/menu.js", "/pwa.js",
     "/hidden-atlas-worker.js", "/find/pwa.js",
@@ -144,10 +177,15 @@ class Handler(SimpleHTTPRequestHandler):
 
     def player_get(self, path, query):
         token = players.token_from(self.headers.get("Cookie"))
-        with players.database(DATA_DIR) as db:
-            if path == "/api/players/me":
+        if path == "/api/players/me":
+            # Score writers use the same lock. Read one coherent view of the boards.
+            with lock, players.database(DATA_DIR) as db:
                 profile = players.current(db, token)
-                return self.send_json(200, {"profile": players.profile_view(db, profile) if profile else None})
+                return self.send_json(200, {
+                    "profile": players.profile_view(db, profile) if profile else None,
+                    "competition": competitive_summary(db, profile["id"]) if profile else None,
+                })
+        with players.database(DATA_DIR) as db:
             if path == "/api/players/rankings":
                 period = query.get("period", ["week"])[0]
                 game = query.get("game", [None])[0]
@@ -168,12 +206,14 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(200, {"profile": players.profile_view(db, profile)})
         return self.send_json(404, {"error": "Profile unavailable."})
 
-    def player_post(self, path):
-        if self.headers.get("Sec-Fetch-Site") not in {None, "same-origin", "none"}:
-            return self.send_json(403, {"error": "Same-origin only."})
+    def same_origin(self):
         origin = self.headers.get("Origin")
-        if origin and origin not in {PUBLIC_ORIGIN, "http://" + (self.headers.get("Host") or ""),
-                                     "https://" + (self.headers.get("Host") or "")}:
+        return (self.headers.get("Sec-Fetch-Site") in {None, "same-origin", "none"} and
+                (not origin or origin in {PUBLIC_ORIGIN, "http://" + (self.headers.get("Host") or ""),
+                                          "https://" + (self.headers.get("Host") or "")}))
+
+    def player_post(self, path):
+        if not self.same_origin():
             return self.send_json(403, {"error": "Same-origin only."})
         token = players.token_from(self.headers.get("Cookie"))
         try:
@@ -274,6 +314,21 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError
         except Exception:
             return self.send_json(400, {"error": "bad entry"})
+        token = players.token_from(self.headers.get("Cookie"))
+        owner = None
+        if token:
+            if not self.same_origin():
+                return self.send_json(403, {"error": "Same-origin only."})
+            try:
+                with players.database(DATA_DIR) as db:
+                    profile = players.current(db, token)
+                    if profile:
+                        owner = profile["id"]
+                        if not profile["name"].startswith("-"):
+                            # Match the existing client display-name normalization.
+                            name = re.sub(r"[^A-Z0-9 .!?'&_-]", "", profile["name"].strip().upper())[:10]
+            except (OSError, sqlite3.Error):
+                return self.send_json(503, {"error": "Profiles are temporarily unavailable."})
         with lock:
             scores = load(game)
             if data.get("requireTopTen") is True:
@@ -287,6 +342,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(409, {"error": "score does not qualify"})
             entry = {"id": "%x%04x" % (int(now * 1000), len(scores)), "name": name, "score": score,
                      "t": now, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
+            if owner is not None:
+                entry["player"] = owner
             scores = ranked(scores + [entry], game)[:KEEP]
             save(game, scores)
             rank = next((i + 1 for i, s in enumerate(scores) if s["id"] == entry["id"]), None)
