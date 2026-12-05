@@ -26,3 +26,5 @@ body{overflow:hidden}
 .arcade #entryName{display:block;width:min(100%,260px);margin:10px auto;text-transform:uppercase}
 .arcade #entryInfo{margin:0 0 10px;color:var(--gold)}
 .arcade .abtn{min-height:44px;padding:10px 14px}
+
+.mapSummary{display:flex;gap:12px;align-items:center;margin:2px 0 10px}.mapSummary p{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--ink)}.mapSummary small{color:var(--muted);font-size:11px}#mapPreview{display:grid;grid-template-columns:repeat(13,1fr);grid-template-rows:repeat(13,1fr);gap:1px;flex:0 0 104px;width:104px;height:104px;padding:3px;border-radius:5px;background:#10252a}#mapPreview span{background:#7f867d}#mapPreview .solid{background:#344847}#mapPreview .goal{background:#ffda75}#mapPreview .entry{background:#ee6758}#mapPreview .weak{background:#c68b46}#mapPreview .turret{background:#79c9e7}
