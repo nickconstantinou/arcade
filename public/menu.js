@@ -1,6 +1,6 @@
 import { refreshMedals, setupPlayers } from "./players.js";
-import { readSavedGame } from "./saved-game.js";
-import { POTION_SAVE_KEY, readPotionProgress, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade, challengeTarget } from "./arcade.js";
+import { savedGameStatus } from "./saved-game.js";
+import { POTION_SAVE_KEY, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade, challengeTarget, challengeURL } from "./arcade.js";
 import { music } from "./music.js";
 import { selectInstallTarget } from "./pwa.js";
 
@@ -140,30 +140,22 @@ const safeRemove = key => { try { localStorage.removeItem(key); } catch {} };
 function updateOptions(game) {
   const options = $("options");
   options.replaceChildren();
-  const url = new URL(game.url, location.origin);
-  const target = challengeTarget();
-  if (target !== null && new URLSearchParams(location.search).get("game") === game.id)
-    url.searchParams.set("challenge", String(target));
+  const target = new URLSearchParams(location.search).get("game") === game.id ? challengeTarget() : null;
+  const url = challengeURL(game.url, target);
   let label = "▶ START";
   const resetRun = $("newRun");
   resetRun.hidden = true;
   resetRun.onclick = null;
-  if (["regrummy","yachtroll","dinopinball","parkride","hiddenatlas","laststand"].includes(game.id)) {
-    const save = readSavedGame(game.id);
-    if (save) {
-      if (game.id === "dinopinball") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME BALL ${save.ballNum}`;
-      else if (game.id === "hiddenatlas") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME SCENE ${save.scene}`;
-      else if (game.id === "parkride") label = `▶ RESUME LEVEL ${save.level}`;
-      else if (game.id === "laststand") label = ["clear","over"].includes(save.run.phase) ? "▶ VIEW RESULT" : `▶ RESUME WAVE ${save.run.wave}`;
-      else label = `▶ RESUME ROUND ${save.round}`;
-      resetRun.hidden = false;
-      resetRun.onclick = () => {
-        if (!confirm("Start a new game and replace your saved run?")) return;
-        const fresh = new URL(url);
-        fresh.hash = "new";
-        location.assign(fresh);
-      };
-    }
+  const saved = savedGameStatus(game.id);
+  if (saved && !saved.potion) {
+    label = saved.label;
+    resetRun.hidden = false;
+    resetRun.onclick = () => {
+      if (!confirm("Start a new game and replace your saved run?")) return;
+      const fresh = new URL(url);
+      fresh.hash = "new";
+      location.assign(fresh);
+    };
   }
   if (game.id === "critterkart") {
     const racer = Number(safeGet("kart-char", 0));
@@ -178,9 +170,8 @@ function updateOptions(game) {
   if (game.id === "dinopinball") {
     options.append(selectOption("Table", ["Jungle", "Cavern", "Meteor"], 0, value => url.searchParams.set("table", value)));
   }
-  if (game.id === "potionpour") {
-    const progress = readPotionProgress();
-    if (progress.recovery) {
+  if (saved?.potion) {
+    if (saved.recovery) {
       $("arcadeMsg").textContent = "Saved puzzle unavailable. You can start a new run.";
       const clear = document.createElement("button");
       clear.className = "abtn";
@@ -191,8 +182,8 @@ function updateOptions(game) {
       };
       options.append(clear);
     }
-    if (progress?.level > 1) {
-      label = `▶ CONTINUE LEVEL ${progress.level}`;
+    if (saved.label) {
+      label = saved.label;
       const reset = document.createElement("button");
       reset.className = "abtn";
       reset.textContent = "NEW PUZZLE RUN";

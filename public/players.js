@@ -1,6 +1,6 @@
 import { ensurePlayer, markProfile, rememberLinkedPlayer, setProfileScoreName } from "./player-credit.js";
-import { menuURL, shareArcade, readPotionProgress } from "./arcade.js";
-import { readSavedGame } from "./saved-game.js";
+import { menuURL, shareArcade, challengeURL } from "./arcade.js";
+import { savedGameStatus } from "./saved-game.js";
 
 const $ = id => document.getElementById(id);
 const medal = ["🥇", "🥈", "🥉"];
@@ -99,12 +99,17 @@ async function loadMe() {
   return me;
 }
 
-function gameLink(game, label, target = null) {
+function gameLink(game, label, target = null, direct = false) {
   const link = element("a", label);
-  const url = new URL(menuURL(game), location.origin);
-  if (Number.isSafeInteger(target) && target >= 0 && target <= 9999999)
-    url.searchParams.set("challenge", String(target));
-  link.href = url.pathname + url.search;
+  const update = () => {
+    const entry = games.find(item => item.id === game);
+    const path = direct && entry && !savedGameStatus(game) ? entry.url : menuURL(game);
+    const url = challengeURL(path, target);
+    link.href = url.pathname + url.search + url.hash;
+  };
+  update();
+  // Recheck on activation: a save may have appeared since the home was rendered.
+  if (direct) link.addEventListener("click", update);
   link.className = "abtn";
   return link;
 }
@@ -142,15 +147,24 @@ function renderHome() {
       : alert.kind === "reclaimed" ? "Position reclaimed" : "New personal best";
     card.append(element("h3", `${heading} · ${title(alert.game)}${alert.unread ? " · NEW" : ""}`));
     if (alert.kind === "overtake") {
-      card.append(element("p", `${alert.rival} scored ${count(alert.rivalScore)} against your ${count(alert.score)}. Position #${alert.fromPosition} → ${alert.toPosition === null ? "outside top ten" : "#"+alert.toPosition}.`));
+      const movement = alert.latestFromPosition == null ? "" : ` from #${alert.latestFromPosition}`;
+      card.append(element("p", `${alert.rival} scored ${count(alert.rivalScore)} against your ${count(alert.score)}. Latest overtake${movement}: ${alert.toPosition === null ? "outside top ten" : "#"+alert.toPosition}.`));
+      const reclaim = alert.reclaim;
+      if (reclaim) {
+        card.append(element("p", reclaim.achievable
+          ? `Reclaim #${reclaim.position}: beat ${count(reclaim.target)}${games.find(game=>game.id===alert.game)?.low ? " (lower wins)" : ""}.`
+          : `#${reclaim.position} is held at the score limit (${count(reclaim.target)}); a strict improvement is not possible.`));
+      } else {
+        card.append(element("p", "No current reclaim target."));
+      }
     } else {
       card.append(element("p", alert.kind === "reclaimed" ? `You're back at #${alert.position} with ${count(alert.score)}.` : `Your new best is ${count(alert.score)}.`));
     }
     const actions = element("div");
     actions.className = "home-actions";
-    const target = alert.kind === "overtake" ? alert.rivalScore : alert.score;
-    actions.append(gameLink(alert.game, alert.kind === "overtake" ? "Rematch" : "Play again", target),
-      button("Share challenge", event => shareArcade(event.currentTarget, alert.game, target)));
+    const target = alert.kind === "overtake" ? (alert.reclaim?.achievable ? alert.reclaim.target : null) : alert.score;
+    actions.append(gameLink(alert.game, alert.kind === "overtake" && target !== null ? "Rematch" : "Play again", target, true));
+    if (target !== null) actions.append(button("Share challenge", event => shareArcade(event.currentTarget, alert.game, target)));
     const acknowledge = dismiss => async event => {
       const control = event.currentTarget;
       control.disabled = true;
@@ -176,9 +190,8 @@ function renderHome() {
     link.append(element("strong", game.name));
     const standing = competition?.standings?.[game.id];
     const best = me?.bests?.[game.id];
-    const saved = game.id === "potionpour" ? readPotionProgress().level > 1
-      : ["regrummy","yachtroll","dinopinball","parkride","hiddenatlas"].includes(game.id) && !!readSavedGame(game.id);
-    const notes = [game.id === me?.favourite ? "Favourite" : "", saved ? "Saved run" : "",
+    const saved = savedGameStatus(game.id);
+    const notes = [game.id === me?.favourite ? "Favourite" : "", saved?.recovery ? "Saved run unavailable" : saved ? "Saved run" : "",
       standing ? `${standing.position === 1 ? "Crown" : "#"+standing.position} · Published ${count(standing.score)}` : "",
       best === undefined ? "" : `Best ${count(best)}`].filter(Boolean);
     link.append(element("span", notes.join(" · ") || game.tag));
@@ -352,11 +365,15 @@ export function setupPlayers(registry) {
   $("closePlayers").onclick = () => $("playersDialog").close();
   renderHome();
   const refreshProfile = () => loadMe().catch(() => {
+    // Do not display stale competitive targets as current when the refresh fails.
+    competition = null;
+    renderHome();
     $("homeStatus").textContent = "Competition is temporarily offline. You can still play.";
   });
   refreshProfile();
   addEventListener("pageshow", event => { if (event.persisted) refreshProfile(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshProfile(); });
+  addEventListener("storage", renderHome);
   const id = new URLSearchParams(location.search).get("player");
   if (id) showPublic(id);
 }
