@@ -503,7 +503,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden && (mo
 
 measure();
 const fresh = location.hash === "#new";
-if (fresh) { clearSavedGame(ID); history.replaceState(null, "", location.pathname); }
+if (fresh) { clearSavedGame(ID); history.replaceState(null, "", location.pathname + location.search); }
 if (fresh || !resume(readSavedGame(ID))) startLevel();
 music.play("ride");
 requestAnimationFrame(tick);

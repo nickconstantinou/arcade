@@ -494,7 +494,7 @@ addEventListener("pagehide", hidden);
 document.addEventListener("visibilitychange", () => { if (document.hidden) hidden(); });
 
 const fresh = location.hash === "#new";
-if (fresh) { clearSavedGame(ID); history.replaceState(null, "", location.pathname); }
+if (fresh) { clearSavedGame(ID); history.replaceState(null, "", location.pathname + location.search); }
 const saved = fresh ? null : readSavedGame(ID);
 const validFound = list => Array.isArray(list) && new Set(list).size === list.length &&
   list.every(index => Number.isSafeInteger(index) && index >= 0 && index < levels[saved.scene - 1].items.length);

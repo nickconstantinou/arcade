@@ -55,8 +55,11 @@ export async function fetchBoard(game) {
   try {
     const r = await fetch(`/api/scores?game=${game}`, { cache: "no-store", signal: timeoutSignal(3500) });
     if (!r.ok) throw 0;
-    const {scores} = await r.json();
-    return Array.isArray(scores) && scores.every(row => Number.isSafeInteger(row?.score)) ? scores : null;
+    const {scores, ownScore = null} = await r.json();
+    if (!Array.isArray(scores) || !scores.every(row => Number.isSafeInteger(row?.score)) ||
+        (ownScore !== null && !Number.isSafeInteger(ownScore))) return null;
+    // Keep the existing array interface used by game HUDs and leaderboards.
+    return Object.assign(scores, {ownScore});
   } catch { return null; }
 }
 
@@ -69,8 +72,8 @@ export async function postScore(game, name, score, submissionId = crypto.randomU
 }
 
 export const qualifies = (board, score, low = false) => !!board && (low
-  ? (score >= 0 && (board.length < 10 || score < board[9].score))
-  : (score > 0 && (board.length < 10 || score > board[9].score)));
+  ? (score >= 0 && (board.ownScore == null || score < board.ownScore) && (board.length < 10 || score < board[9].score))
+  : (score > 0 && (board.ownScore == null || score > board.ownScore) && (board.length < 10 || score > board[9].score)));
 
 export function boardHTML(board, highlight, width = 3) {
   if (!board) return `<tr><td colspan="3">HIGH SCORES OFFLINE</td></tr>`;
@@ -182,7 +185,7 @@ export const ARCADE_CSS = `
 //  - overscroll navigation is switched off
 export function guardBack(isActive, onBack) {
   const path = location.pathname.replace(/\/index\.html$/, "/");
-  const game = GAMES.find(entry => entry.url.split("#")[0] === path);
+  const game = GAMES.find(entry => new URL(entry.url, location.origin).pathname === path);
   if (game) observePlay(game.id, isActive);
   document.documentElement.style.overscrollBehavior = "none";
   document.body.style.overscrollBehavior = "none";
@@ -233,6 +236,12 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 </style>`);
 
 export const menuURL = game => `/?game=${encodeURIComponent(game)}`;
+export function challengeURL(path, target = null, origin = location.origin) {
+  const url = new URL(path, origin);
+  if (Number.isSafeInteger(target) && target >= 0 && target <= 9999999)
+    url.searchParams.set("challenge", String(target));
+  return url;
+}
 export function challengeTarget(search = location.search) {
   const target = new URLSearchParams(search).get("challenge");
   return target !== null && /^\d{1,7}$/.test(target) ? Number(target) : null;
@@ -243,8 +252,7 @@ const shareFeedback = new WeakMap();
 export async function shareArcade(button, gameId, target = null) {
   const game = GAMES.find(entry => entry.id === gameId);
   const challenge = game && Number.isSafeInteger(target) && target >= 0 && target <= 9999999;
-  const link = new URL(game ? menuURL(game.id) : "/", location.origin);
-  if (challenge) link.searchParams.set("challenge", String(target));
+  const link = challengeURL(game ? menuURL(game.id) : "/", challenge ? target : null);
   const url = link.href;
   const title = challenge ? `Beat ${target.toLocaleString()} in ${game.name}` : game?.name || "Arcade";
   const label = button.dataset.shareLabel || button.textContent;
@@ -278,8 +286,9 @@ export async function returnToMenu(game, summary = "", highlight = null) {
   const nodes = new DOMParser().parseFromString(summary, "text/html");
   try { sessionStorage.setItem("arcade-result", JSON.stringify({game, summary: nodes.body.textContent, highlight})); } catch {}
   const destination = new URL(menuURL(game), location.origin);
-  const target = challengeTarget();
-  if (target !== null) destination.searchParams.set("challenge", String(target));
+  for (const [key, value] of new URLSearchParams(location.search)) {
+    if (key !== "game" && key !== "player") destination.searchParams.append(key, value);
+  }
   const go = () => location.replace(destination.pathname + destination.search);
   // A direct launch can have its initial game entry skipped by browser back navigation.
   const cameFromMenu = document.referrer && new URL(document.referrer).origin === location.origin &&
@@ -458,20 +467,8 @@ export async function offerScore(game, score, low = false, {celebrate = true} = 
   return submitScore(game, score, "", {celebrate, submissionId});
 }
 
-export const POTION_SAVE_KEY = "potion-progress";
-export function readPotionProgress() {
-  try {
-    const value = JSON.parse(localStorage.getItem(POTION_SAVE_KEY));
-    if (value === null) return {level:1,score:0,submitted:0};
-    if (value?.version !== undefined && value.version !== 1) throw Error("Unknown save version");
-    const integer = n => Number.isSafeInteger(n) && n >= 0;
-    const {level, score, submitted = 0} = value;
-    if (!integer(level) || level < 1 || !integer(score) || !integer(submitted) || submitted > score) throw Error("Invalid save");
-    return {level,score,submitted};
-  } catch {
-    return {level:1,score:0,submitted:0,recovery:true};
-  }
-}
+// Preserve imports used by existing game pages.
+export { POTION_SAVE_KEY, readPotionProgress } from "./saved-game.js";
 
 export function showPause(game, resume, leave = () => returnToMenu(game)) {
   const overlay = document.getElementById("arcade");

@@ -44,9 +44,15 @@ historical name-only entries remain unverified; matching names do not establish
 ownership. Public score responses continue to omit internal player IDs.
 
 The authenticated `/api/players/me` response includes competitive standings
-from the displayed top ten for each registered game. Only a player's best
-published entry counts, unknown owners occupy their original places, and
-public crown rankings exclude private and unnamed profiles. This is separate
+from the displayed top ten for each registered game. All competitive views
+and qualification use the same ordering: sort retained scores by score and
+original time, keep the best entry per resolved player (including explicitly
+linked guest sessions), then take ten. Unknown owners remain distinct rows.
+A verified player's submitted score must improve their own published best and
+strictly beat the cutoff when the board is full. The existing 100-entry
+retention limit prioritises competitive best entries, then fills remaining
+space with historical rows; no migration rewrites existing score files.
+Public crown rankings exclude private and unnamed profiles. This is separate
 from play points and personal bests. The existing family-name linking model
 is intended for friendly competition, not proof of a person's identity.
 
@@ -54,8 +60,12 @@ Rival alerts begin on a named player's first successful home summary; only a
 strictly better score from a distinct, verified named rival can generate an
 overtake. Anonymous/name-only or unnamed-session rivals cannot safely be
 identified and are not used to generate named rival alerts. Ties and self
-improvements do not produce overtakes. Unread events are consolidated per game;
-acknowledgements are fenced to the event displayed. A small SQLite pending
+improvements or repeated scores from a rival already ahead do not produce
+overtakes. Outstanding events consolidate per game; the latest overtake and
+original lost position are recorded separately. The current reclaim target is
+derived from the live board, not stored in an alert. No target is offered if
+already reclaimed or impossible to strictly beat. Acknowledgements are fenced
+to the event displayed. A small SQLite pending
 record written before replacing a score file allows the next read or write to
 resolve a process failure between the JSON and SQLite commits. Score files
 remain authoritative. Current clients use a stable score submission ID on
@@ -65,7 +75,12 @@ standings; actual improvements after the baseline are recognised.
 The Arcade root is the personalised home. Existing game-specific and installed
 app URLs keep the game leaderboard, options, resume and restart flow. Challenge
 links use `/?game=<registered-id>&challenge=<target-score>` and display the
-bounded numeric target on that game's leaderboard. Naming is optional; playing
+bounded numeric target on that game's leaderboard. Rematches launch the
+registered game URL directly when shared save validation finds no saved run;
+otherwise the existing menu preserves explicit resume/restart choices. Game
+launch and return navigation preserve challenge and game-specific query
+parameters. The homepage uses the same saved-game discovery as the menu, including Potion
+Pour's separate progress format and Last Stand. Naming is optional; playing
 as a guest does not require a dialog or install. Games and local saves remain
 accessible when profile or competition requests fail.
 

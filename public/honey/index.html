@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#05060a">
 <title>HONEY HEIST</title>
-<script>if (location.hash !== "#play") location.replace("/?game=honeyheist");</script>
+<script>if (location.hash !== "#play") location.replace("/?game=honeyheist" + location.search.replace(/^\?/, "&"));</script>
 <style>
 
   @font-face { font-family: "PS2P"; src: url(../vendor/press-start-2p.woff2) format("woff2"); font-display: swap; }
@@ -675,7 +675,7 @@ resize();
 document.fonts?.ready.then(resize);
 updateHud();
 requestAnimationFrame(frame);
-if (location.hash === "#play") { history.replaceState(null, "", location.pathname); fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) { hiscore = Math.max(hiscore, scores[0].score); updateHud(); } }); startGame(); }
+if (location.hash === "#play") { history.replaceState(null, "", location.pathname + location.search); fetchBoard(GAME_ID).then(scores => { if (scores?.[0]) { hiscore = Math.max(hiscore, scores[0].score); updateHud(); } }); startGame(); }
 
 // a back swipe pauses the game instead of leaving the page
 guardBack(() => ["play", "ready", "dying", "clear"].includes(state), () => { if (state === "play" || state === "ready") togglePause(); });
