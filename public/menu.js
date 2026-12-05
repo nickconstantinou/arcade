@@ -6,8 +6,8 @@ import { selectInstallTarget } from "./pwa.js";
 
 const guides = {
   laststand: [
-    "Defend a settlement in a miniature 3D battlefield. Build and upgrade six defence types using scrap, then start the night and watch them fight automatically. Protect the settlement across five or six waves. Campaign stars unlock 15 missions; Endless survival is the shared Arcade leaderboard mode, with stackable perks. Daily challenges use the same versioned seed for everyone; daily and campaign scores stay separate. Your run saves automatically.",
-    "Tap a defence, then an open tile. Tap a placed defence to upgrade, repair or sell it. Tap Undo to reverse a build action. Start Night begins combat; use your one emergency ability and toggle 2× speed if desired. Tap Pause to save and return.",
+    "Survive four minutes on eight distinct 3D maze maps. Zombies attack immediately and breach walls, opening shortcuts. Spend scrap on firepower or repair threatened defences as the horde grows. Survival scores compete on the Arcade leaderboard; deterministic daily bests stay local.",
+    "Tap a defence, then an open tile. Tap a placed defence to upgrade, repair or sell it. Detonate volatile barrels to destroy nearby zombies and barriers. Use your single emergency ability wisely. Tap Pause to save and return.",
     "Click tiles to build, or focus the battlefield and use arrow keys to select a tile and Enter to build. P or Escape pauses.",
   ],
   geartower: [
