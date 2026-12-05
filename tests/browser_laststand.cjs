@@ -106,14 +106,14 @@ async function main(){
     await p.goto(origin+"/laststand/");
     await p.locator("#setup").waitFor();
     await p.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
-    const originalCredit=await p.evaluate(async()=>{
+    const seededCredit=await p.evaluate(async()=>{
       const {Run,endlessConfig}=await import("/laststand/engine.mjs");
       const r=new Run(endlessConfig());r.phase="over";r.hp=0;r.score=2500;
       const owner=localStorage.getItem("arcade-profile-active"),id=crypto.randomUUID();
       for(const seconds of [0,5]){
         const response=await fetch("/api/players/credit",{
           method:"POST",headers:{"Content-Type":"application/json"},
-          body:JSON.stringify({game:"laststand",id,profile:owner,seconds,result:seconds===5,score:2500})
+          body:JSON.stringify({game:"laststand",id,profile:owner,seconds,result:seconds===5,...(seconds===5?{score:2500}:{})})
         });
         if(!response.ok)throw Error("Could not seed original play credit: "+response.status);
       }
@@ -158,7 +158,7 @@ async function main(){
     const pending=await p.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")));
     assert.equal(pending.submission.id,firstId);
     assert.equal(pending.submission.name,"REVIEW");
-    assert.deepEqual(pending.playerRun,originalCredit);
+    assert.deepEqual(pending.playerRun,seededCredit);
     await p.reload();await p.locator("#resume").click();
     await p.locator("#leaderboard").click();
     const started=Date.now();
