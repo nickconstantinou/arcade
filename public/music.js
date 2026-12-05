@@ -15,6 +15,13 @@ function parse(str) {
 }
 
 const TRACKS = {
+  // LAST STAND: a restrained, original minor-key survival theme.
+  laststand: { bpm: 92, loop: true, lead: "triangle", bass: "triangle", vol: 0.55,
+    l: `D4 - . A4 . F4 - . E4 . D4 - . . A3 . | C4 - . G4 . E4 - . F4 . E4 - . . C4 . |
+        A3 - . E4 . F4 - . D4 . C4 - . . E4 . | G3 - . D4 . E4 - . C#4 . D4 - - . . .`,
+    b: `D2 - . . D3 . A2 . D2 - . . A2 . D3 . | C2 - . . C3 . G2 . C2 - . . G2 . C3 . |
+        A2 - . . A3 . E3 . A2 - . . E2 . A2 . | G2 - . . D3 . A2 . D2 - . . D3 - . .`,
+    d: "k...h...k...h..." },
   // GEAR TOWER: a clanking, determined climb in D minor.
   gear: { bpm: 140, loop: true, lead: "square", bass: "triangle", vol: 0.7,
     l: `D5 . F5 . A5 . F5 . G5 . E5 . C5 . E5 . | D5 . F5 A5 D6 . A5 . A#5 . A5 G5 F5 . E5 . |

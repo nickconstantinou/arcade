@@ -4,7 +4,7 @@ import { clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
 import { persistPlayerRun, playerRunSnapshot, resumePlayerRun } from "../player-credit.js";
 import { music } from "../music.js";
 import { Run, campaignConfig, dailyConfig, endlessConfig, validDay } from "./engine.mjs";
-import { SIZE, OBJECTIVE, SCORE_CAP, TICKS, DEFENCES, ABILITIES, PERKS, LEVELS } from "./levels.mjs";
+import { SIZE, OBJECTIVE, SCORE_CAP, TICKS, RULES, DEFENCES, ABILITIES, PERKS, LEVELS } from "./levels.mjs";
 import { createArt } from "./art.mjs";
 
 const ID="laststand",$=id=>document.getElementById(id),canvas=$("board");
@@ -21,7 +21,8 @@ let art,run=null,paused=false,finished=false,submitted=false,selected="gun",tile
 let muted=false;try{muted=localStorage.getItem("laststand-muted")==="1"}catch{}
 let frameCount=0,frameTotal=0,autoReduced=false;
 const params=new URLSearchParams(location.search),requestedMode=params.get("mode"),requestedDay=params.get("day"),target=Number(params.get("target"));
-const challenge=["daily","endless"].includes(requestedMode);
+const compatible=!params.has("v")||params.get("v")===String(RULES);
+const challenge=compatible&&["daily","endless"].includes(requestedMode);
 const today=new Date().toISOString().slice(0,10);
 const active=()=>!!run&&!paused&&!finished&&!$("setup").open&&!$("perkDialog").open&&["day","night"].includes(run.phase);
 const persist=()=>{if(run)saveGame(ID,{run:run.snapshot(),playerRun:playerRunSnapshot(),submitted});};
@@ -58,12 +59,12 @@ function setup(){
  for(const l of LEVELS){const o=document.createElement("option");o.value=String(l.id);o.textContent=(l.id+1)+". "+l.theme.name+" · "+l.name+(p.stars[l.id]?" · "+"★".repeat(p.stars[l.id]):"");o.disabled=l.id>unlocked;$("level").append(o);}
  const wanted=Number(params.get("level"));$("level").value=String(params.has("level")&&Number.isInteger(wanted)&&wanted>=0&&wanted<=unlocked?wanted:unlocked);
  for(const [key,name] of Object.entries(ABILITIES)){const o=document.createElement("option");o.value=key;o.textContent=name;$("chosenAbility").append(o);}
- $("day").value=validDay(requestedDay)?requestedDay:today;
+ $("day").value=compatible&&validDay(requestedDay)?requestedDay:today;
  $("mode").value=challenge?requestedMode:"campaign";
  const saved=location.hash==="#new"?null:readSavedGame(ID);
  const restored=Run.restore(saved?.run);
  if(restored){$("resume").hidden=false;$("resume").textContent="Resume "+restored.config.mode+" · wave "+restored.wave;$("resume").onclick=()=>{resumePlayerRun(saved.playerRun);start(restored,saved.submitted===true);};}
- if(challenge){$("challenge").hidden=false;$("challenge").textContent=Number.isSafeInteger(target)&&target>0&&target<=SCORE_CAP?"Rival challenge: beat "+target.toLocaleString()+" points.":"A shared challenge is ready.";}
+ if(!compatible){$("challenge").hidden=false;$("challenge").textContent="This challenge uses an unsupported rules version. Choose a current mission.";}else if(challenge){$("challenge").hidden=false;$("challenge").textContent=Number.isSafeInteger(target)&&target>0&&target<=SCORE_CAP?"Rival challenge: beat "+target.toLocaleString()+" points.":"A shared challenge is ready.";}
  function modeChanged(){
   const mode=$("mode").value;$("levelField").hidden=mode!=="campaign";$("dayField").hidden=mode!=="daily";$("chosenAbility").disabled=mode==="daily";
   if(mode==="daily"&&validDay($("day").value))$("chosenAbility").value=dailyConfig($("day").value).ability;
@@ -73,7 +74,7 @@ function setup(){
  $("begin").onclick=()=>{
   if(restored&&!confirm("Replace your saved run with a new mission?"))return;
   const mode=$("mode").value,ability=$("chosenAbility").value;
-  if(mode==="daily"&&!validDay($("day").value)){tell("Choose a valid UTC date.");return;}
+  if(mode==="daily"&&!validDay($("day").value)){$("modeInfo").textContent="Choose a valid UTC date.";return;}
   const config=mode==="daily"?dailyConfig($("day").value):mode==="endless"?endlessConfig(ability):campaignConfig(Number($("level").value),ability);
   clearSavedGame(ID);start(new Run(config),false);
  };
@@ -160,12 +161,12 @@ async function leave(saveScore){
  if(saveScore&&submitted)return;
  $("result").close();let highlight=null;
  if(saveScore){submitted=true;persist();highlight=await offerScore(ID,run.score);}
- clearSavedGame(ID);returnToMenu(ID,run.score.toLocaleString()+" POINTS",highlight);
+ const score=run.score;run=null;clearSavedGame(ID);returnToMenu(ID,score.toLocaleString()+" POINTS",highlight);
 }
 $("leaderboard").onclick=()=>leave(true);$("leave").onclick=()=>leave(false);
-$("nextLevel").onclick=()=>{clearSavedGame(ID);location.assign("/laststand/?level="+(run.config.level+1)+"#new");};
+$("nextLevel").onclick=()=>{const next=run.config.level+1;run=null;clearSavedGame(ID);location.assign("/laststand/?level="+next+"#new");};
 $("share").onclick=async()=>{
- const link=new URL("/laststand/",location.origin);link.searchParams.set("mode",run.config.mode);link.searchParams.set("target",String(run.score));if(run.config.mode==="daily")link.searchParams.set("day",run.config.day);
+ const link=new URL("/laststand/",location.origin);link.searchParams.set("v",String(RULES));link.searchParams.set("mode",run.config.mode);link.searchParams.set("target",String(run.score));if(run.config.mode==="daily")link.searchParams.set("day",run.config.day);
  const message="Last Stand: I scored "+run.score.toLocaleString()+" points. Can you beat me?";
  try{if(navigator.share){await navigator.share({title:"Last Stand",text:message,url:link.href});return;}if(navigator.clipboard){await navigator.clipboard.writeText(link.href);$("share").textContent="Challenge link copied";return;}}catch{}
  $("shareLink").hidden=false;$("shareLink").value=link.href;$("shareLink").select();

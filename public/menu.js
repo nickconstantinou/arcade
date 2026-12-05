@@ -5,6 +5,11 @@ import { music } from "./music.js";
 import { selectInstallTarget } from "./pwa.js";
 
 const guides = {
+  laststand: [
+    "Defend a settlement in a miniature 3D battlefield. Build and upgrade six defence types using scrap, then start the night and watch them fight automatically. Protect the settlement across five or six waves. Campaign stars unlock 15 missions; Endless survival is the shared Arcade leaderboard mode, with stackable perks. Daily challenges use the same versioned seed for everyone; daily and campaign scores stay separate. Your run saves automatically.",
+    "Tap a defence, then an open tile. Tap a placed defence to upgrade, repair or sell it. Tap Undo to reverse a build action. Start Night begins combat; use your one emergency ability and toggle 2× speed if desired. Tap Pause to save and return.",
+    "Click tiles to build, or focus the battlefield and use arrow keys to select a tile and Enter to build. P or Escape pauses.",
+  ],
   geartower: [
     "Help Juno the builder fox climb the construction tower and rescue Sprocket the clockwork pup from Big Bolt, a giant wind-up robot. In the Girder Yard, Bolt rolls cogs down the sloping girders: jump over them for 100 points, and grab a wrench to smash them for 300. On the Rivet Deck, walk over all eight rivets to topple Bolt while dodging sparks, and jump the gaps you leave behind. Falls from too high cost a life, and so does letting the bonus timer run out. Each loop of both stages gets faster.",
     "Use the arrow pad to walk and climb ladders, and tap Jump with your other thumb. Tap Pause above the playfield.",
@@ -107,7 +112,7 @@ const soundKeys = {
   puffclimb: "puff-muted", hedgehoghop: "hog-muted", bubblereef: "reef-muted",
   potionpour: "potion-muted", starjet: "starjet-muted", yachtroll: "yacht-muted",
   regrummy: "rummy-muted", dinopinball: "pinball-muted", critterkart: "kart-muted",
-  splatattack: "splat-muted", hiddenatlas: "atlas-muted", mahjong: "mahjong-muted", starstep: "starstep-muted", parkride: "ride-muted", geartower: "gear-muted",
+  splatattack: "splat-muted", hiddenatlas: "atlas-muted", mahjong: "mahjong-muted", starstep: "starstep-muted", parkride: "ride-muted", geartower: "gear-muted", laststand: "laststand-muted",
 };
 const $ = id => document.getElementById(id);
 document.head.insertAdjacentHTML("beforeend", `<style>${ARCADE_CSS}</style>`);
@@ -140,12 +145,13 @@ function updateOptions(game) {
   const resetRun = $("newRun");
   resetRun.hidden = true;
   resetRun.onclick = null;
-  if (["regrummy","yachtroll","dinopinball","parkride","hiddenatlas"].includes(game.id)) {
+  if (["regrummy","yachtroll","dinopinball","parkride","hiddenatlas","laststand"].includes(game.id)) {
     const save = readSavedGame(game.id);
     if (save) {
       if (game.id === "dinopinball") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME BALL ${save.ballNum}`;
       else if (game.id === "hiddenatlas") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME SCENE ${save.scene}`;
       else if (game.id === "parkride") label = `▶ RESUME LEVEL ${save.level}`;
+      else if (game.id === "laststand") label = ["clear","over"].includes(save.run.phase) ? "▶ VIEW RESULT" : `▶ RESUME WAVE ${save.run.wave}`;
       else label = `▶ RESUME ROUND ${save.round}`;
       resetRun.hidden = false;
       resetRun.onclick = () => {

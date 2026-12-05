@@ -1,14 +1,15 @@
 // Keep the original worker URL so existing Hidden Atlas installs receive this update.
-const CACHE = "arcade-app-v38";
+const CACHE = "arcade-app-v39";
 const gameRoots = [
   "/box/", "/paint/", "/honey/", "/sock/", "/puff/", "/hog/", "/reef/",
-  "/potion/", "/jet/", "/yacht/", "/rummy/", "/pinball/", "/kart/", "/splat/", "/find/", "/mahjong/", "/starstep/", "/ride/", "/gear/",
+  "/potion/", "/jet/", "/yacht/", "/rummy/", "/pinball/", "/kart/", "/splat/", "/find/", "/mahjong/", "/starstep/", "/ride/", "/gear/", "/laststand/",
 ];
 const files = new Set([
   "/", "/arcade.webmanifest", "/arcade-192.png", "/arcade-512.png",
   "/menu.js", "/saved-game.js", "/play-points.js", "/players.js", "/player-credit.js", "/players.css", "/arcade.js", "/music.js", "/pwa.js",
   "/vendor/press-start-2p.woff2", "/vendor/three.module.js", "/vendor/three.core.js",
   ...["game.js","engine.mjs","levels.mjs","art.mjs","style.css"].map(file => "/starstep/" + file),
+  ...["game.js","engine.mjs","levels.mjs","art.mjs","style.css"].map(file => "/laststand/" + file),
   "/ride/game.js", "/ride/rules.mjs", "/ride/style.css",
   "/gear/game.js", "/gear/engine.mjs", "/gear/style.css",
   "/mahjong/game.js", "/mahjong/rules.mjs", "/mahjong/style.css",
