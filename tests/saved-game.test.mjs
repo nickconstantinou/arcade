@@ -20,10 +20,14 @@ test("shared save discovery uses existing validation and generic round saves", (
   saveGame("futuregame",{round:14});
   assert.equal(savedGameStatus("futuregame"),null);
   saveGame("laststand",{run:{rules:1,wave:2,phase:"day",score:100}});
-  assert.deepEqual(savedGameStatus("laststand"),{label:"▶ RESUME WAVE 2"});
+  assert.deepEqual(savedGameStatus("laststand"),{label:"▶ VIEW RETIRED SAVE"});
   saveGame("laststand",{run:{rules:1,wave:2,phase:"clear",score:100}});
+  assert.deepEqual(savedGameStatus("laststand"),{label:"▶ VIEW RETIRED SAVE"});
+  saveGame("laststand",{run:{rules:2,config:{mode:"survival"},wave:2,phase:"night",score:100}});
+  assert.deepEqual(savedGameStatus("laststand"),{label:"▶ RESUME SURVIVAL"});
+  saveGame("laststand",{run:{rules:2,config:{mode:"survival"},wave:2,phase:"clear",score:100}});
   assert.deepEqual(savedGameStatus("laststand"),{label:"▶ VIEW RESULT"});
-  saveGame("laststand",{run:{rules:2,wave:2,phase:"day",score:100}});
+  saveGame("laststand",{run:{rules:2,config:{mode:"survival"},wave:2,phase:"day",score:100}});
   assert.equal(savedGameStatus("laststand"),null);
   clearSavedGame("laststand");
   assert.equal(savedGameStatus("laststand"),null);
