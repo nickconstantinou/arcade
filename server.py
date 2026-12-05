@@ -469,15 +469,13 @@ class Handler(SimpleHTTPRequestHandler):
             game = data.get("game", "shutbox")
             if game not in GAMES:
                 raise ValueError
-            # Explicitly versioned Last Stand publication is owner-bound. Legacy
-            # unversioned clients retain their existing friendly score API.
+            # Last Stand has one active rules version; old clients cannot publish.
             expected_owner = data.get("expectedOwner")
             if game == "laststand":
-                if type(data.get("rulesVersion", 1)) is not int or data.get("rulesVersion", 1) != 1:
+                if type(data.get("rulesVersion")) is not int or data["rulesVersion"] != 2:
                     return self.send_json(400, {"error": "unsupported Last Stand rules version"})
-                if "rulesVersion" in data or "expectedOwner" in data:
-                    if not isinstance(expected_owner, str) or not players.ID.fullmatch(expected_owner):
-                        return self.send_json(400, {"error": "expected player required"})
+                if not isinstance(expected_owner, str) or not players.ID.fullmatch(expected_owner):
+                    return self.send_json(400, {"error": "expected player required"})
             submission_id = data.get("submissionId")
             if submission_id is not None and (not isinstance(submission_id, str) or not players.ID.fullmatch(submission_id)):
                 raise ValueError
@@ -499,6 +497,8 @@ class Handler(SimpleHTTPRequestHandler):
                     if owner is None or score_owner({"player": expected_owner}, profiles, links) != owner:
                         return self.send_json(403, {"error": "Original player required."})
                 scores = load(game, strict=True)
+                if game == "laststand" and any(row.get("rulesVersion") != 2 for row in scores):
+                    return self.send_json(503, {"error": "Last Stand leaderboard reset required."})
                 recover_competition(db, game, scores)
                 board = competitive_board(scores, game, profiles, links)
                 if submission_id:
@@ -515,7 +515,7 @@ class Handler(SimpleHTTPRequestHandler):
                 entry = {"id": submission_id or str(uuid4()), "name": name, "score": score,
                          "t": now, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
                 if game == "laststand":
-                    entry["rulesVersion"] = 1
+                    entry["rulesVersion"] = 2
                 if owner is not None:
                     entry["player"] = owner
                 updated = retain_scores(scores + [entry], game, profiles, links)

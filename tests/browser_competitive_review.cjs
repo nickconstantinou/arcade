@@ -32,7 +32,7 @@ const {chromium} = require("playwright");
      const {saveGame}=await import("/saved-game.js");
      const future={id:"futuregame",name:"FUTURE GAME",url:"/future/?mode=campaign#play",tag:"TEST"};
      saveGame(future.id,{round:3});
-     saveGame("laststand",{run:{rules:1,wave:2,phase:"day",score:100}});
+     saveGame("laststand",{run:{rules:2,config:{mode:"survival"},wave:2,phase:"night",score:100}});
      localStorage.setItem("potion-progress",JSON.stringify({version:1,level:2,score:100,submitted:0}));
      setupPlayers([...GAMES,future]);
     });
@@ -41,7 +41,7 @@ const {chromium} = require("playwright");
     assert.match(await page.getByRole("link",{name:/LAST STAND/}).textContent(),/Saved run/);
     assert.match(await page.getByRole("link",{name:/POTION POUR/}).textContent(),/Saved run/);
     await page.getByRole("link",{name:/LAST STAND/}).click();
-    assert.match(await page.locator("#play").textContent(),/RESUME WAVE 2/);
+    assert.match(await page.locator("#play").textContent(),/RESUME SURVIVAL/);
     assert.ok(await page.locator("#newRun").isVisible());
    }finally{await context.close();}
   });
