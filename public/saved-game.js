@@ -7,7 +7,7 @@ export function readSavedGame(game) {
     if (save?.version !== 1) return null;
     const valid = game === "dinopinball" ? between(save.level, 1, 3) && between(save.ballNum, 1, 3)
       : game === "hiddenatlas" ? between(save.scene, 1, 6) && between(save.points, -999999, 999999)
-      : game === "laststand" ? save.run?.rules === 1 && between(save.run.wave, 1, 1000) && ["day","night","over","clear"].includes(save.run.phase) && between(save.run.score, 0, 9999999)
+      : game === "laststand" ? (save.run?.rules === 1 && ["day","night","over","clear"].includes(save.run.phase) || save.run?.rules === 2 && save.run.config?.mode === "survival" && ["night","over","clear"].includes(save.run.phase)) && between(save.run.wave, 1, 1000) && between(save.run.score, 0, 9999999)
       : game === "parkride" ? between(save.level, 1, 999) && between(save.lives, 1, 3) && between(save.score, 0, 9999999)
       : between(save.round, 1, 13);
     return valid ? save : null;
@@ -52,7 +52,7 @@ export function savedGameStatus(game) {
   if (game === "dinopinball") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME BALL ${save.ballNum}`;
   else if (game === "hiddenatlas") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME SCENE ${save.scene}`;
   else if (game === "parkride") label = `▶ RESUME LEVEL ${save.level}`;
-  else if (game === "laststand") label = ["clear","over"].includes(save.run.phase) ? "▶ VIEW RESULT" : `▶ RESUME WAVE ${save.run.wave}`;
+  else if (game === "laststand") label = ["clear","over"].includes(save.run.phase) ? "▶ VIEW RESULT" : save.run.rules === 2 ? "▶ RESUME SURVIVAL" : `▶ RESUME WAVE ${save.run.wave}`;
   else label = `▶ RESUME ROUND ${save.round}`;
   return {label};
 }
