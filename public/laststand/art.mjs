@@ -1,5 +1,5 @@
 import * as THREE from "../vendor/three.module.js";
-import { SIZE, OBJECTIVE, DEFENCES, ENEMIES } from "./levels.mjs";
+import { SIZE, DEFENCES, ENEMIES, SURVIVAL_TICKS } from "./levels.mjs";
 
 // Original procedural miniature scenery. Reused geometry, instanced crowds and
 // contact shadows keep the scene cheap enough to scale without changing rules.
@@ -47,12 +47,6 @@ export function createArt(canvas) {
   box(g,0x755c48,0,0,.084,.035,h,.025);box(g,0x755c48,0,0,.084,w,.035,.025);
   box(g,0xc7b697,0,-h/2-.05,.09,w+.12,.06,.14);
  }
- function tree(p,x,z,height=1.5,seed=0){
-  const g=group(p,x,0,z);shadow(g,.03,0,.8,.7);
-  mesh(g,"cylinder",0x71503a,0,height*.28,0,.14,height*.57,.14);
-  if(seed%2){for(let i=0;i<3;i++)mesh(g,"cone",[0x3b6450,0x4d7557,0x60865d][i],0,height*(.48+i*.21),0,(.94-i*.22)*height/1.5,height*.53,(.94-i*.22)*height/1.5);}
-  else {for(let i=0;i<4;i++){const a=i*Math.PI/2;mesh(g,"rock",[0x496b45,0x628050,0x55764c,0x78915a][i],Math.cos(a)*.19,height*.74+(i===3?.22:0),Math.sin(a)*.19,.85,.95,.85,0,i,0);}}
- }
  function fence(p,x,z,rotation=0){const g=group(p,x,0,z);g.rotation.y=rotation;for(const xx of [-.42,.42])box(g,0x846344,xx,.31,0,.08,.64,.10);for(const y of [.18,.43])box(g,0xb79868,0,y,0,.92,.085,.055);}
  function car(p,x,z,col,rotation=0){
   const g=group(p,x,0,z);g.rotation.y=rotation;shadow(g,0,0,1.05,.66);
@@ -62,8 +56,8 @@ export function createArt(canvas) {
   for(const zz of [-.18,.18])box(g,0xf6d498,.52,.25,zz,.04,.10,.13,0,0x915d24);
   box(g,0xaaa89a,.53,.13,0,.06,.08,.52);
  }
- function building(theme,objective=OBJECTIVE,maze=false){
-  const g=group(board,objective%SIZE,0,Math.floor(objective/SIZE)),type=theme.prop;g.scale.setScalar(maze?.58:.86);shadow(g,.1,.15,2.3,1.9);
+ function building(theme,objective){
+  const g=group(board,objective%SIZE,0,Math.floor(objective/SIZE)),type=theme.prop;g.scale.setScalar(.58);shadow(g,.1,.15,2.3,1.9);
   const w=1.55,l=1.26,h=type==="crate"?1.22:1.08;
   box(g,0x7b7162,0,.10,0,w+.12,.19,l+.12);
   box(g,theme.wall,0,h/2+.16,0,w,h,l);
@@ -140,16 +134,15 @@ export function createArt(canvas) {
  }
  function build(level){
   current=level;clearGroup(board);clearGroup(structures);models.clear();effects.length=0;
-  const theme=level.theme,maze=level.objective!==undefined;scene.background=new THREE.Color(0x263c3d);scene.fog=null;
+  const theme=level.theme;scene.background=new THREE.Color(0x263c3d);scene.fog=null;
   box(board,theme.edge,6,-.38,6,13.32,.65,13.32);box(board,0x363f35,6,-.76,6,13.48,.16,13.48);
   const tiles=new THREE.InstancedMesh(geometries.box,mat(0xffffff),SIZE*SIZE);
   const roadColor=new THREE.Color(theme.road),groundColor=new THREE.Color(theme.ground);
-  for(let t=0;t<SIZE*SIZE;t++){const x=t%SIZE,z=Math.floor(t/SIZE),road=maze?!level.scenery.includes(t):x===6||z===6;
+  for(let t=0;t<SIZE*SIZE;t++){const x=t%SIZE,z=Math.floor(t/SIZE),road=!level.scenery.includes(t);
    dummy.position.set(x,-.055,z);dummy.rotation.set(0,0,0);dummy.scale.set(.99,.13,.99);dummy.updateMatrix();tiles.setMatrixAt(t,dummy.matrix);
    c.copy(road?roadColor:groundColor).multiplyScalar(.91+((t*79+19)%19)/110);tiles.setColorAt(t,c);
   }board.add(tiles);
   // Road markings, boundary rocks, fields and grass are decorative, never collision geometry.
-  if(!maze&&theme.prop!=="tree"&&theme.prop!=="ruin")for(let i=0;i<SIZE;i++)if(i!==6){box(board,0xd8cead,6,.018,i,.04,.012,.47);box(board,0xd8cead,i,.018,6,.47,.012,.04);}
   for(let i=0;i<SIZE;i++){
    for(const [x,z,rot] of [[i,-.68,0],[i,12.68,0],[-.68,i,Math.PI/2],[12.68,i,Math.PI/2]]){
     if(level.gates.some(t=>Math.abs(t%SIZE-x)<.9&&Math.abs(Math.floor(t/SIZE)-z)<.9))continue;
@@ -157,22 +150,10 @@ export function createArt(canvas) {
     else if(i%4===0)mesh(board,"rock",0x747b66,x,.11,z,.28,.27,.22,0,i);
    }
   }
-  for(const t of level.scenery){
-   const x=t%SIZE,z=Math.floor(t/SIZE);
-   if(maze)mazeScenery(level,t);
-   else if(theme.prop==="tree")tree(board,x,z,1.25+(t%3)*.23,t);
-   else if(theme.prop==="car")car(board,x,z,t%2?0x925646:0x506f74,(t%4)*Math.PI/2);
-   else if(theme.prop==="crate"){
-    shadow(board,x,z,.95,.9);for(let k=0;k<2;k++){box(board,t%2?0x9c7048:0x6d8182,x,.23+k*.43,z,.83,.43,.83);for(const zz of [-.43,.43])box(board,0xb9a27a,x,.23+k*.43,z+zz,.75,.055,.04);}
-   }else if(theme.prop==="ruin"){
-    shadow(board,x,z,.95,.88);box(board,0x9c795d,x-.25,.40,z,.32,.8,.84);box(board,0xc2a27b,x+.06,.23,z+.27,.62,.46,.28);for(let k=0;k<3;k++)mesh(board,"rock",0x826853,x+.25,.10,z-.25+k*.17,.22,.2,.17,0,k);
-   }else {shadow(board,x,z,.85,.75);mesh(board,"rock",0x8c9890,x,.42,z,.95,.83,.83,.15,t,.3);mesh(board,"rock",0x62746e,x+.25,.18,z-.21,.42,.36,.45,0,t);}
-  }
-  if(!maze){const grass=new THREE.InstancedMesh(geometries.cone,mat(0x667f50),110);
-  for(let i=0;i<110;i++){const x=(i*67%1261)/100-.3,z=(i*127%1261)/100-.3;dummy.position.set(x,.06,z);dummy.rotation.set(.12,i,0);dummy.scale.set(.045,.17+(i%4)*.025,.045);dummy.updateMatrix();grass.setMatrixAt(i,dummy.matrix);}board.add(grass);}
-  lamp=building(theme,level.objective??OBJECTIVE,maze);
+  for(const t of level.scenery)mazeScenery(level,t);
+  lamp=building(theme,level.objective);
   // Clear, high-contrast spawn chevrons, including at night.
-  for(const t of level.gates){const x=t%SIZE,z=Math.floor(t/SIZE),g=group(board,x,.035,z);g.rotation.y=Math.atan2((level.objective??OBJECTIVE)%SIZE-x,Math.floor((level.objective??OBJECTIVE)/SIZE)-z);const a=box(g,0xe4b278,-.15,0,.02,.45,.028,.08,Math.PI/4,0xa35223),b=box(g,0xe4b278,.15,0,.02,.45,.028,.08,-Math.PI/4,0xa35223);}
+  for(const t of level.gates){const x=t%SIZE,z=Math.floor(t/SIZE),g=group(board,x,.035,z);g.rotation.y=Math.atan2(level.objective%SIZE-x,Math.floor(level.objective/SIZE)-z);const a=box(g,0xe4b278,-.15,0,.02,.45,.028,.08,Math.PI/4,0xa35223),b=box(g,0xe4b278,.15,0,.02,.45,.028,.08,-Math.PI/4,0xa35223);}
   batchScenery();
   const lines=[];for(let i=0;i<=SIZE;i++){lines.push(i-.5,.026,-.5,i-.5,.026,12.5,-.5,.026,i-.5,12.5,.026,i-.5);}
   const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(lines,3));grid=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0xe7e2bb,transparent:true,opacity:.30}));grid.userData.owned=true;grid.userData.ownedMaterial=true;board.add(grid);
@@ -303,9 +284,9 @@ export function createArt(canvas) {
   if(!run)return;
   if(current!==run.level)build(run.level);
   if(canvas.clientWidth!==viewWidth||canvas.clientHeight!==viewHeight)resize();
-  const dark=run.survival?.23+.32*Math.min(1,run.tick/4800):run.phase==="night"?1:0;night+=(dark-night)*Math.min(1,dt*3);
+  const dark=.23+.32*Math.min(1,run.tick/SURVIVAL_TICKS);night+=(dark-night)*Math.min(1,dt*3);
   hemi.intensity=2.0-night*.88;sun.intensity=2.7-night*1.8;sun.color.set(0xffd3a4).lerp(c.set(0x8db9ff),night);scene.background.set(0x52675c).lerp(c.set(0x182c3e),night);lamp.intensity=2+night*5;
-  grid.visible=run.phase==="day"||run.survival&&tile>=0;
+  grid.visible=run.phase==="night"&&tile>=0;
   const active=new Set();
   for(const s of run.structures){active.add(s.tile);let m=models.get(s.tile);if(!m||m.kind!==s.kind||m.tier!==s.tier||m.hazard!==s.hazard){if(m)structures.remove(m.g);m=defence(s);models.set(s.tile,m);}
    m.recoil=Math.max(0,m.recoil-dt*6);if(m.turret){m.turret.rotation.y=s.angle;m.turret.position.y=.55-m.recoil*.035;}
@@ -313,8 +294,8 @@ export function createArt(canvas) {
    if(s.kind==="barricade")m.body.rotation.z=(1-ratio)*.15;
   }
   for(const [t,m] of models)if(!active.has(t)){structures.remove(m.g);models.delete(t);}
-  selection.visible=(run.phase==="day"||run.survival&&run.phase==="night")&&tile>=0;rangeRing.visible=false;
-  if(selection.visible){const x=tile%SIZE,z=Math.floor(tile/SIZE);selection.position.set(x,.035,z);selection.material.color.set(run.validTile(tile)?0xe1ed9a:0xff7968);const s=run.get(tile),d=DEFENCES[s?.kind||kind];if(d?.range){rangeRing.visible=true;rangeRing.position.set(x,.045,z);const radius=d.range*(1+.12*run.count("reach")+.1*((s?.tier||1)-1));rangeRing.scale.set(radius,radius,1);}}
+  selection.visible=run.phase==="night"&&tile>=0;rangeRing.visible=false;
+  if(selection.visible){const x=tile%SIZE,z=Math.floor(tile/SIZE);selection.position.set(x,.035,z);selection.material.color.set(run.validTile(tile)?0xe1ed9a:0xff7968);const s=run.get(tile),d=DEFENCES[s?.kind||kind];if(d?.range){rangeRing.visible=true;rangeRing.position.set(x,.045,z);const radius=d.range*(1+.1*((s?.tier||1)-1));rangeRing.scale.set(radius,radius,1);}}
   crowd(run);fx(dt);renderer.render(scene,camera);
  }
  function pick(clientX,clientY){
