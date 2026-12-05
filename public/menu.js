@@ -144,6 +144,8 @@ function updateOptions(game) {
   const target = challengeTarget();
   if (target !== null && new URLSearchParams(location.search).get("game") === game.id)
     url.searchParams.set("challenge", String(target));
+  if(game.id==="laststand"&&target!==null&&new URLSearchParams(location.search).get("game")===game.id)
+    url.searchParams.set("v",new URLSearchParams(location.search).get("v")??"1");
   let label = "▶ START";
   const resetRun = $("newRun");
   resetRun.hidden = true;

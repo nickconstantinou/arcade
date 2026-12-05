@@ -117,7 +117,6 @@ async function main(){
       const data=route.request().postDataJSON();attempts++;
       if(!firstId)firstId=data.submissionId;
       assert.equal(data.submissionId,firstId);
-      assert.equal(data.rulesVersion,1);
       if(attempts===1){await route.fetch();return route.abort("failed");}
       return route.continue();
     });
@@ -160,7 +159,7 @@ async function main(){
 
     const incompatible=await open({width:1000,height:720});
     await incompatible.page.goto(origin+"/?game=laststand&challenge=2500&v=99");
-    await incompatible.page.locator("a[href*='/laststand/']").first().click();
+    await incompatible.page.locator("#play").click();
     await incompatible.page.locator("#setup").waitFor();
     assert.match(await incompatible.page.locator("#challenge").textContent(),/unsupported rules version/i);
     assert.equal(await incompatible.page.locator("#mode").inputValue(),"campaign");

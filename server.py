@@ -399,6 +399,10 @@ class Handler(SimpleHTTPRequestHandler):
             game = data.get("game", "shutbox")
             if game not in GAMES:
                 raise ValueError
+            # The existing Last Stand board is permanently rules v1. Unversioned
+            # clients and historical rows are v1; later rules need an isolated board.
+            if game == "laststand" and (type(data.get("rulesVersion", 1)) is not int or data.get("rulesVersion", 1) != 1):
+                return self.send_json(400, {"error": "unsupported Last Stand rules version"})
             submission_id = data.get("submissionId")
             if submission_id is not None and (not isinstance(submission_id, str) or not players.ID.fullmatch(submission_id)):
                 raise ValueError
@@ -438,6 +442,8 @@ class Handler(SimpleHTTPRequestHandler):
                         return self.send_json(409, {"error": "score does not qualify"})
                 entry = {"id": submission_id or str(uuid4()), "name": name, "score": score,
                          "t": now, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
+                if game == "laststand":
+                    entry["rulesVersion"] = 1
                 if owner is not None:
                     entry["player"] = owner
                 updated = ranked(scores + [entry], game)[:KEEP]
