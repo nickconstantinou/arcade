@@ -90,7 +90,25 @@ export function createArt(canvas) {
  }
  let current=null,night=0,lamp,grid,selection,rangeRing,quality=1,viewWidth=0,viewHeight=0;
  const models=new Map(),effects=[],maxEffects=200;
- function clearGroup(g){for(const child of [...g.children]){child.traverse(o=>{if(o.userData.owned)o.geometry?.dispose();if(o.userData.ownedMaterial)o.material?.dispose();});g.remove(child);}}
+ function clearGroup(g){for(const child of [...g.children]){child.traverse(o=>{if(o.userData.owned)o.geometry?.dispose();if(o.userData.ownedMaterial)o.material?.dispose();if(o.isInstancedMesh)o.dispose();});g.remove(child);}}
+ // Bake the unmoving diorama into shared geometry/material batches. Animated
+ // turrets, the selection, and the one settlement lamp remain independent.
+ function batchScenery(){
+  board.updateMatrixWorld(true);
+  const batches=new Map();
+  board.traverse(o=>{
+   if(!o.isMesh||o.isInstancedMesh||o.userData.owned||Array.isArray(o.material))return;
+   const key=o.geometry.uuid+":"+o.material.uuid;
+   if(!batches.has(key))batches.set(key,[]);
+   batches.get(key).push(o);
+  });
+  for(const meshes of batches.values()){
+   if(meshes.length<2)continue;
+   const batch=new THREE.InstancedMesh(meshes[0].geometry,meshes[0].material,meshes.length);
+   meshes.forEach((m,i)=>{batch.setMatrixAt(i,m.matrixWorld);m.parent.remove(m);});
+   batch.computeBoundingSphere();board.add(batch);
+  }
+ }
  function build(level){
   current=level;clearGroup(board);clearGroup(structures);models.clear();effects.length=0;
   const theme=level.theme;scene.background=new THREE.Color(0x263c3d);scene.fog=null;
@@ -125,6 +143,7 @@ export function createArt(canvas) {
   lamp=building(theme);
   // Clear, high-contrast spawn chevrons, including at night.
   for(const t of level.gates){const x=t%SIZE,z=Math.floor(t/SIZE),g=group(board,x,.035,z);g.rotation.y=Math.atan2(6-x,6-z);const a=box(g,0xe4b278,-.15,0,.02,.45,.028,.08,Math.PI/4,0xa35223),b=box(g,0xe4b278,.15,0,.02,.45,.028,.08,-Math.PI/4,0xa35223);}
+  batchScenery();
   const lines=[];for(let i=0;i<=SIZE;i++){lines.push(i-.5,.026,-.5,i-.5,.026,12.5,-.5,.026,i-.5,12.5,.026,i-.5);}
   const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(lines,3));grid=new THREE.LineSegments(geo,new THREE.LineBasicMaterial({color:0xe7e2bb,transparent:true,opacity:.30}));grid.userData.owned=true;grid.userData.ownedMaterial=true;board.add(grid);
   selection=mesh(board,"box",0xeff4aa,0,.02,0,.96,.035,.96,0,0,0,0x727c36);selection.material=new THREE.MeshBasicMaterial({color:0xe3eaa5,transparent:true,opacity:.34,depthWrite:false});selection.userData.ownedMaterial=true;selection.visible=false;

@@ -75,3 +75,28 @@ test("build economy, undo, upgrades and sell", function testEconomy(){const r=ne
 test("endless reaches perks and resumes", function testEndless(){const r=autoplayer(new Run(endlessConfig("repair")));check(r.wave>=8,"Endless prematurely ended");check(Object.keys(r.perks).length>0,"No perks");check(r.score<=SCORE_CAP,"Score out of bounds");check(Run.restore(r.snapshot()),"Endless restore failed");});
 
 test("all four emergency abilities are single-use", function testAbility(){for(const kind of Object.keys(ABILITIES)){const r=new Run(campaignConfig(0,kind));check(!r.ability(),"Day ability");r.startNight();r.step();check(r.ability()&&!r.ability(),"Ability repeat");}});
+
+test("endless reserves every future spawn tile and routes all entrance fields", () => {
+  const r=new Run(endlessConfig());
+  for(const gate of r.level.gates)check(!r.edit("gun",gate),"Built on future gate");
+  r.rebuild();
+  for(const f of Object.values(r.fields))for(const gate of r.level.gates)check(Number.isFinite(f.distance[gate]),"Blocked entrance");
+});
+
+test("damage and destruction update weighted costs; airstrike saves remain valid", () => {
+  const r=new Run(campaignConfig(0));
+  r.edit("barricade",71);r.rebuild();
+  const s=r.get(71);r.damageStructure(s,24);
+  check(r.dirty,"Damage did not invalidate weighted field");
+  r.startNight();
+  for(let i=0;i<40;i++)r.step();
+  r.ability();check(Run.restore(r.snapshot()),"Airstrike saved invalid dead enemies");
+});
+
+test("empty settlement can lose; terminal state is stable", () => {
+  const r=new Run(campaignConfig(0));r.startNight();
+  for(let i=0;i<10000&&r.phase==="night";i++)r.step();
+  check(r.phase==="over"&&r.hp===0,"No game over");
+  const saved=JSON.stringify(r.snapshot());r.step();check(JSON.stringify(r.snapshot())===saved,"Terminal state mutated");
+  check(Run.restore(r.snapshot()),"Terminal restore rejected");
+});

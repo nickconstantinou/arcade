@@ -1,4 +1,4 @@
-import { ARCADE_CSS, guardBack, offerScore, returnToMenu, showPause } from "../arcade.js";
+import { ARCADE_CSS, challengeTarget, shareArcade, guardBack, offerScore, returnToMenu, showPause } from "../arcade.js";
 import { recordResult } from "../play-points.js";
 import { clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
 import { persistPlayerRun, playerRunSnapshot, resumePlayerRun } from "../player-credit.js";
@@ -20,7 +20,7 @@ function progress(){
 let art,run=null,paused=false,finished=false,submitted=false,selected="gun",tile=-1,speed=1,last=performance.now(),lag=0,saveAt=0,hudAt=0,noticeUntil=0,qualityLow=safeGet("laststand-reduced",matchMedia("(prefers-reduced-motion: reduce)").matches)===true;
 let muted=false;try{muted=localStorage.getItem("laststand-muted")==="1"}catch{}
 let frameCount=0,frameTotal=0,autoReduced=false;
-const params=new URLSearchParams(location.search),requestedMode=params.get("mode"),requestedDay=params.get("day"),target=Number(params.get("target"));
+const params=new URLSearchParams(location.search),rival=challengeTarget(),requestedMode=params.get("mode")||(rival!==null?"endless":null),requestedDay=params.get("day"),target=rival??Number(params.get("target"));
 const compatible=!params.has("v")||params.get("v")===String(RULES);
 const challenge=compatible&&["daily","endless"].includes(requestedMode);
 const today=new Date().toISOString().slice(0,10);
@@ -166,6 +166,7 @@ async function leave(saveScore){
 $("leaderboard").onclick=()=>leave(true);$("leave").onclick=()=>leave(false);
 $("nextLevel").onclick=()=>{const next=run.config.level+1;run=null;clearSavedGame(ID);location.assign("/laststand/?level="+next+"#new");};
 $("share").onclick=async()=>{
+ if(run.config.mode==="endless"){await shareArcade($("share"),ID,run.score);return;}
  const link=new URL("/laststand/",location.origin);link.searchParams.set("v",String(RULES));link.searchParams.set("mode",run.config.mode);link.searchParams.set("target",String(run.score));if(run.config.mode==="daily")link.searchParams.set("day",run.config.day);
  const message="Last Stand: I scored "+run.score.toLocaleString()+" points. Can you beat me?";
  try{if(navigator.share){await navigator.share({title:"Last Stand",text:message,url:link.href});return;}if(navigator.clipboard){await navigator.clipboard.writeText(link.href);$("share").textContent="Challenge link copied";return;}}catch{}
@@ -188,5 +189,5 @@ function frame(now){
  }
  requestAnimationFrame(frame);
 }
-try{art=createArt(canvas);effectsState();soundState();setup();requestAnimationFrame(frame);}
+try{art=createArt(canvas);effectsState();soundState();art.draw(new Run(campaignConfig(0)),-1,null,0);setup();requestAnimationFrame(frame);}
 catch(error){console.error(error);$("fatal").hidden=false;$("controls").hidden=true;$("pause").disabled=true;}

@@ -24,3 +24,36 @@
 #gameMedals>span:first-child{flex-basis:100%;text-align:center;color:#fff0cb;font-size:10px}
 #gameMedals{flex:none;max-width:100%}
 #gameMedals span:not(:first-child){max-width:100%;overflow-wrap:anywhere}
+
+#home[hidden],#crt[hidden],#home [hidden],#settings [hidden]{display:none!important}
+.gs-home{display:flex;min-height:44px;flex-direction:column;align-items:center;justify-content:center;text-decoration:none;color:inherit}
+.gs-home .gs-label{color:#ffcc33}
+#home{box-sizing:border-box;width:min(880px,100%);height:100%;overflow:auto;overscroll-behavior:contain;
+  padding:clamp(12px,3vw,24px);background:#10131a;border:1px solid #3d4359;border-radius:14px;
+  font:16px/1.45 system-ui,sans-serif;color:#fff4d4}
+#home h1{font:clamp(18px,5vw,30px)/1.4 PS2P,monospace;margin:0 0 8px}
+#home h2{font-size:1.15rem;color:#ffdb71;margin:18px 0 8px}
+#home h3{font-size:1rem;margin:0}
+#home p{margin:6px 0;overflow-wrap:anywhere}
+#home a{color:inherit;text-decoration:none}
+#home a:focus-visible,#home button:focus-visible{outline:2px solid #3cf;outline-offset:2px}
+.home-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.home-heading button{min-height:44px}
+.home-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.home-summary div{display:flex;flex-direction:column;padding:8px;background:#262a3d;border-radius:8px;text-align:center}
+.home-summary strong{color:#ffdb71;font-size:1.4rem}
+.home-summary span{font-size:.8rem;overflow-wrap:anywhere}
+#homeNotifications{border:1px solid #565b70;border-radius:10px;padding:0 10px;margin:12px 0}
+#homeNotifications summary{min-height:44px;align-content:center;font-weight:700;cursor:pointer}
+.home-alert{border-top:1px solid #565b70;padding:10px 0}
+.home-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.home-actions .abtn{font:600 14px/1.35 system-ui,sans-serif;min-height:44px;border-radius:6px;align-content:center}
+.home-games{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}
+.home-game{display:flex;flex-direction:column;justify-content:center;min-height:64px;padding:10px;
+  background:#262a3d;border:1px solid #565b70;border-radius:8px;overflow-wrap:anywhere}
+.home-game strong{font-size:.95rem;color:#ffdb71}
+.home-game span{font-size:.82rem;color:#e1e2e8}
+#homeCrowns table{width:100%;border-collapse:collapse}
+#homeCrowns th,#homeCrowns td{text-align:left;padding:8px 4px;border-bottom:1px solid #47465c}
+#homeCrowns a{color:#ffdb71}
+.ranking-controls{grid-template-columns:repeat(2,minmax(0,1fr))}

@@ -1,6 +1,6 @@
-import { requirePlayerName, refreshMedals, setupPlayers } from "./players.js";
+import { refreshMedals, setupPlayers } from "./players.js";
 import { readSavedGame } from "./saved-game.js";
-import { POTION_SAVE_KEY, readPotionProgress, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade } from "./arcade.js";
+import { POTION_SAVE_KEY, readPotionProgress, ARCADE_CSS, GAMES, boardHTML, fetchBoard, gameSelector, menuURL, shareArcade, challengeTarget } from "./arcade.js";
 import { music } from "./music.js";
 import { selectInstallTarget } from "./pwa.js";
 
@@ -141,6 +141,9 @@ function updateOptions(game) {
   const options = $("options");
   options.replaceChildren();
   const url = new URL(game.url, location.origin);
+  const target = challengeTarget();
+  if (target !== null && new URLSearchParams(location.search).get("game") === game.id)
+    url.searchParams.set("challenge", String(target));
   let label = "▶ START";
   const resetRun = $("newRun");
   resetRun.hidden = true;
@@ -155,7 +158,6 @@ function updateOptions(game) {
       else label = `▶ RESUME ROUND ${save.round}`;
       resetRun.hidden = false;
       resetRun.onclick = () => {
-        if (!requirePlayerName()) return;
         if (!confirm("Start a new game and replace your saved run?")) return;
         const fresh = new URL(url);
         fresh.hash = "new";
@@ -222,7 +224,7 @@ function updateOptions(game) {
   // Longer resume labels use a smaller size so they stay on one line.
   $("play").classList.toggle("long", label.length > 9);
   $("crt").classList.toggle("has-run", !$("newRun").hidden);
-  $("play").onclick = () => { if (requirePlayerName()) location.assign(url); };
+  $("play").onclick = () => location.assign(url);
 }
 
 async function display(game) {
@@ -236,7 +238,9 @@ async function display(game) {
   const completed = result?.game === game.id ? result : null;
   $("logo").textContent = game.name;
   $("tag").textContent = game.tag;
-  $("arcadeMsg").textContent = completed?.summary || "";
+  const target = new URLSearchParams(location.search).get("game") === game.id ? challengeTarget() : null;
+  const message = target === null ? "" : `CHALLENGE: BEAT ${target.toLocaleString()}${game.low ? " · LOWER WINS" : ""}`;
+  $("arcadeMsg").textContent = [message, completed?.summary].filter(Boolean).join(" · ");
   $("hs").innerHTML = boardHTML([], null, game.digits);
   const [goal, touch, keyboard] = guides[game.id];
   $("goal").textContent = goal;
@@ -250,16 +254,33 @@ async function display(game) {
 }
 
 const initial = new URLSearchParams(location.search).get("game");
+const showHome = !GAMES.some(game => game.id === initial);
+$("home").hidden = !showHome;
+$("crt").hidden = showHome;
+$("howto").hidden = showHome;
+$("options").hidden = showHome;
+$("otherInstall").hidden = showHome;
 const selector = gameSelector($("gameSel"), initial, game => {
   history.replaceState(null, "", menuURL(game.id));
   display(game);
 }, $("crt"));
+// Use the existing selector's centre as the home link; no extra row in the
+// compact game leaderboard or installed-app landscape layout.
+const selectorCentre = $("gameSel").querySelector(".gs-mid");
+const homeLink = document.createElement("a");
+homeLink.href = "/";
+homeLink.className = "gs-mid gs-home";
+homeLink.setAttribute("aria-label","Arcade home");
+selectorCentre.querySelector(".gs-label").textContent = "ARCADE HOME";
+homeLink.append(...selectorCentre.childNodes);
+selectorCentre.replaceWith(homeLink);
 setupPlayers(GAMES);
-display(selector.game);
+if (!showHome) display(selector.game);
+else selectInstallTarget(null);
 
 $("share").onclick = event => {
   const game = new URLSearchParams(location.search).get("game");
-  shareArcade(event.currentTarget, game === selected?.id ? game : null);
+  shareArcade(event.currentTarget, game === selected?.id ? game : null, challengeTarget());
 };
 
 const settings = $("settings");
@@ -284,13 +305,13 @@ $("music").onclick = () => music.toggle();
 music.play("attract");
 
 addEventListener("keydown", event => {
-  if (settings.open || $("playersDialog").open || event.target.closest("select, input")) return;
+  if (showHome || settings.open || $("playersDialog").open || event.target.closest("select, input")) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     event.preventDefault();
     $("crt")._gsGo(event.key === "ArrowLeft" ? -1 : 1);
   }
 });
 addEventListener("pageshow", event => {
-  if (!event.persisted) return;
+  if (!event.persisted || showHome) return;
   display(selected);
 });
