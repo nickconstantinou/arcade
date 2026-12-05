@@ -722,3 +722,43 @@ export const LEVELS=[
     "budget": 421
   }
 ].map(l=>({...l,theme:THEMES[l.environment]}));
+
+export const SURVIVAL_RULES=2, SURVIVAL_TICKS=4*60*TICKS;
+// # scenery, . open, E entrance, O goal, W weak wall, G gun, M mortar,
+// F flame, X volatile barricade. All maps share one simulation and routing.
+const survivalMaps=[
+ ["Suburban neighbourhood","Fences open shortcuts",0,[
+ "###E#########","#.....#.....#","#.###.#.###.#","E.G...W.....#","#.##..#.###.#","#.....#.....E","###W###.###.#","#...........#","#.###.###.#.#","E.....W..G.O#","#.###.###.#.#","#.....#.....#","#####E#######"]],
+ ["Industrial yard","Container corridors and chain blasts",2,[
+ "E...#########","###G.........","#...#W#######","#.#.........#","#.#########.#","#....XX.....#","#####W#####.#","E.G.........#","#.#########.#","#...........#","#######W#####","#....M.....O#","######E######"]],
+ ["Town centre","Open plaza, attacks from every side",3,[
+ "######E######","#####...#####","###...G...###","###.#...#.###","##.........##","#....#W#....#","E.G..W.O..G.E","#....#W#....#","##.........##","###.#...#.###","###.......###","#####...#####","######E######"]],
+ ["Trailer park","Fragile barriers and winding lanes",1,[
+ "#E#######E###","#..#...#...##","##.#.#.#.#.##","#G.W.#.W.#..E","#.##.#.#.##.#","#...W..#....#","###.#.###W###","#...#.....#.#","E.#.###.#.#.#","#.#.W...#...#","#.###.#.###.#","#...F.#...O.#","#############"]],
+ ["Military checkpoint","Three successive defensive lines",4,[
+ "##E###E###E##",".............","..G.......G..","##W########.#",".............",".............","#.########W##",".............",".....M.G.....","####W###.####",".............","......O......","#############"]],
+ ["Hospital compound","Breaches connect separate courtyards",3,[
+ "###E#####E###","#.....#.....#","#..G..#.....#","#.....W.....#","##.##.###.###","E.....#.....E","#.....W..G..#","#.....#.....#","###.#####.###","#.....W.....#","#.O...#.....#","#..G..#.....#","#########E###"]],
+ ["Shopping mall","Shutters open interior routes",2,[
+ "#####E#######","#...........#","#G###.#####.#","#.#...#...#.#","E.W...W...W.E","#.#..###..#.#","#.#..###..#.#","#.#..###..#.#","#.W...M...W.#","#.###.W.###.#","#.####.####.#","#.....O.....#","#############"]],
+ ["Junkyard","Spiral and explosive cross-links",1,[
+ "E............",".G##########.","..W........#.",".#.#W#####.#.",".#.#.....#.#.",".#.#.###.#.#.",".#.#.#O..#.#.",".#.#.#####.#.",".#.#...XX..#.",".#.####W####.",".#.....G.....",".####W#######","E............"]]
+];
+const survivalPalettes=[
+ {ground:0x80965d,road:0xb3ada1,roof:0x9b5543,prop:"tree"},
+ {ground:0x667378,road:0x8a8a80,roof:0x346374,prop:"crate"},
+ {ground:0xa98c72,road:0xc5b8a2,roof:0x824c35,prop:"ruin"},
+ {ground:0xb49d73,road:0x837763,roof:0x508a8a,prop:"car"},
+ {ground:0x798477,road:0xa8ad9c,roof:0x4e6355,prop:"rock"},
+ {ground:0x95a2a0,road:0xc0c8c4,roof:0x526b81,prop:"ruin"},
+ {ground:0x6c657c,road:0xa9a6b6,roof:0x715d8a,prop:"crate"},
+ {ground:0x755643,road:0xb19a7b,roof:0x7d503b,prop:"car"}
+];
+export const SURVIVAL_MAPS=survivalMaps.map(([name,description,base,rows],id)=>{
+ const cells=rows.join(""), tiles=chars=>Array.from(cells,(c,i)=>chars.includes(c)?i:-1).filter(i=>i>=0);
+ const starterKinds={G:"gun",M:"mortar",F:"flame",W:"barricade",X:"barricade"};
+ if(rows.length!==SIZE||rows.some(r=>r.length!==SIZE||/[^#.EOWGMFX]/.test(r))||tiles("O").length!==1||tiles("E").length<2)throw Error("Invalid survival map "+name);
+ return {id,name,description,objective:cells.indexOf("O"),gates:tiles("E"),scenery:tiles("#"),
+ weak:tiles("WX"),starters:tiles("WGMFX").map(tile=>({tile,kind:starterKinds[cells[tile]],hazard:cells[tile]==="X"})),
+ budget:130,waves:1000,theme:{...THEMES[base],...survivalPalettes[id],name}};
+});
