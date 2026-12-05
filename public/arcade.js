@@ -36,7 +36,7 @@ export const GAMES = [
   { id: "geartower", name: "GEAR TOWER", url: "/gear/", tag: "CLIMB • JUMP • DODGE THE COGS", digits: 6 },
   { id: "parkride", name: "PARK & RIDE", url: "/ride/", tag: "TAP • UNJAM • FILL THE SEATS", digits: 6 },
   { id: "starstep", name: "STARSTEP TRAIL", url: "/starstep/", tag: "RUN • DOUBLE JUMP • EXPLORE", digits: 6 },
-  { id: "laststand", name: "LAST STAND", url: "/laststand/", tag: "BUILD • DEFEND • SURVIVE", footer: "ENDLESS SURVIVAL &middot; HIGHEST SCORE WINS", digits: 7 },
+  { id: "laststand", name: "LAST STAND", url: "/laststand/", tag: "BUILD • DEFEND • SURVIVE", footer: "4-MINUTE SURVIVAL &middot; HIGHEST SCORE WINS", digits: 7 },
 ];
 
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -247,7 +247,7 @@ export function challengeURL(path, target = null, origin = location.origin) {
   if (Number.isSafeInteger(target) && target >= 0 && target <= 9999999) {
     url.searchParams.set("challenge", String(target));
     if ((url.pathname === "/laststand/" || url.searchParams.get("game") === "laststand") && !url.searchParams.has("v"))
-      url.searchParams.set("v", "1");
+      url.searchParams.set("v", "2");
   }
   return url;
 }
@@ -265,7 +265,7 @@ export async function shareArcade(button, gameId, target = null, rulesVersion = 
   if (challenge && game.id === "laststand") {
     const params = new URLSearchParams(location.search);
     const incoming = params.get("game") === game.id ? params.get("v") : null;
-    link.searchParams.set("v", String(rulesVersion ?? incoming ?? 1));
+    link.searchParams.set("v", String(rulesVersion ?? incoming ?? 2));
   }
   const url = link.href;
   const title = challenge ? `Beat ${target.toLocaleString()} in ${game.name}` : game?.name || "Arcade";
