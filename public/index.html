@@ -75,7 +75,7 @@
       <p>Use Pause in the game to resume or return to the leaderboard. On a keyboard, press P.</p>
     </section>
   </details>
-  <div class="player-menu"><button id="myProfile" class="abtn" type="button">My Profile</button>
+  <div class="player-menu"><a class="abtn" href="/">Arcade Home</a><button id="myProfile" class="abtn" type="button">My Profile</button>
   <button id="arcadeRankings" class="abtn" type="button">Arcade Rankings</button></div>
   <button id="music" class="abtn" type="button">MUSIC</button>
   <div id="options"></div>
@@ -90,7 +90,27 @@
   <div id="playerPanel"></div>
 </dialog>
 <main id="arcade">
-  <section id="crt" class="crt" aria-label="Arcade main menu">
+  <section id="home" aria-label="Arcade home">
+    <header class="home-heading">
+      <div><h1 class="logo">ARCADE</h1><p id="homeWelcome">Choose a game and play.</p></div>
+      <button id="homeName" class="abtn" type="button">My profile</button>
+    </header>
+    <div id="homeSummary" class="home-summary" hidden></div>
+    <p id="homeStatus" role="status"></p>
+    <details id="homeNotifications" hidden>
+      <summary id="homeNotificationTitle">Notifications</summary>
+      <div id="homeAlerts"></div>
+    </details>
+    <section aria-labelledby="homeGamesTitle">
+      <h2 id="homeGamesTitle">All games</h2>
+      <div id="homeGames" class="home-games"></div>
+    </section>
+    <section id="homeCrownSection" aria-labelledby="homeCrownTitle" hidden>
+      <h2 id="homeCrownTitle">Arcade crown rankings</h2>
+      <div id="homeCrowns"></div>
+    </section>
+  </section>
+  <section id="crt" hidden class="crt" aria-label="Arcade main menu">
     <div id="gameSel"></div>
     <h1 id="logo" class="logo"></h1>
     <div id="tag"></div>

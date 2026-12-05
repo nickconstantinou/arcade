@@ -59,9 +59,9 @@ export async function fetchBoard(game) {
   } catch { return null; }
 }
 
-export async function postScore(game, name, score) {
+export async function postScore(game, name, score, submissionId = crypto.randomUUID()) {
   const r = await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" },
-    signal: timeoutSignal(8000), body: JSON.stringify({ game, name, score, requireTopTen:true }) });
+    signal: timeoutSignal(8000), body: JSON.stringify({ game, name, score, requireTopTen:true, submissionId }) });
   if (r.status === 409) return null;
   if (!r.ok) throw new Error("save failed");
   return r.json();
@@ -232,15 +232,25 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 </style>`);
 
 export const menuURL = game => `/?game=${encodeURIComponent(game)}`;
+export function challengeTarget(search = location.search) {
+  const target = new URLSearchParams(search).get("challenge");
+  return target !== null && /^\d{1,7}$/.test(target) ? Number(target) : null;
+}
 
 const shareFeedback = new WeakMap();
 
-export async function shareArcade(button, gameId) {
+export async function shareArcade(button, gameId, target = null) {
   const game = GAMES.find(entry => entry.id === gameId);
-  const url = new URL(game ? menuURL(game.id) : "/", location.origin).href;
+  const challenge = game && Number.isSafeInteger(target) && target >= 0 && target <= 9999999;
+  const link = new URL(game ? menuURL(game.id) : "/", location.origin);
+  if (challenge) link.searchParams.set("challenge", String(target));
+  const url = link.href;
+  const title = challenge ? `Beat ${target.toLocaleString()} in ${game.name}` : game?.name || "Arcade";
+  const label = button.dataset.shareLabel || button.textContent;
+  button.dataset.shareLabel = label;
   if (typeof navigator.share === "function") {
     try {
-      await navigator.share({title: game?.name || "Arcade", url});
+      await navigator.share({title, url});
       return;
     } catch (error) {
       if (error.name === "AbortError") return;
@@ -250,7 +260,7 @@ export async function shareArcade(button, gameId) {
     await navigator.clipboard.writeText(url);
     clearTimeout(shareFeedback.get(button));
     button.textContent = "Copied";
-    shareFeedback.set(button, setTimeout(() => { button.textContent = "Share"; }, 1800));
+    shareFeedback.set(button, setTimeout(() => { button.textContent = label; }, 1800));
   } catch {
     window.prompt("Copy this link", url);
   }
@@ -266,7 +276,10 @@ export async function returnToMenu(game, summary = "", highlight = null) {
   // Carry the result across navigation as text. Scores themselves stay in the API.
   const nodes = new DOMParser().parseFromString(summary, "text/html");
   try { sessionStorage.setItem("arcade-result", JSON.stringify({game, summary: nodes.body.textContent, highlight})); } catch {}
-  const go = () => location.replace(menuURL(game));
+  const destination = new URL(menuURL(game), location.origin);
+  const target = challengeTarget();
+  if (target !== null) destination.searchParams.set("challenge", String(target));
+  const go = () => location.replace(destination.pathname + destination.search);
   // A direct launch can have its initial game entry skipped by browser back navigation.
   const cameFromMenu = document.referrer && new URL(document.referrer).origin === location.origin &&
     ["/", "/index.html"].includes(new URL(document.referrer).pathname);
@@ -400,6 +413,7 @@ function showSavedScore(overlay, actions, score, result) {
 }
 
 export async function offerScore(game, score, low = false, {celebrate = true} = {}) {
+  const submissionId = crypto.randomUUID();
   // Potion Pour offers scores when leaving an ongoing save.
   if (game === "potionpour") recordProgressScore(game, score);
   else recordResult(game, score);
@@ -431,16 +445,16 @@ export async function offerScore(game, score, low = false, {celebrate = true} = 
     actions.replaceChildren();
     const saving = manageModal(overlay, "Saving score", message);
     try {
-      const result = await postScore(game, name, score);
+      const result = await postScore(game, name, score, submissionId);
       saving();
       if (!result) return null;
       return celebrate ? showSavedScore(overlay, actions, score, result) : result.id;
     } catch {
       saving();
-      return submitScore(game, score, "COULD NOT SAVE AUTOMATICALLY · TRY AGAIN OR SKIP", {celebrate});
+      return submitScore(game, score, "COULD NOT SAVE AUTOMATICALLY · TRY AGAIN OR SKIP", {celebrate, submissionId});
     }
   }
-  return submitScore(game, score, "", {celebrate});
+  return submitScore(game, score, "", {celebrate, submissionId});
 }
 
 export const POTION_SAVE_KEY = "potion-progress";
@@ -490,7 +504,7 @@ export function showPause(game, resume, leave = () => returnToMenu(game)) {
   close = manageModal(overlay, "Paused", resumeButton, () => resumeButton.click());
 }
 
-export function submitScore(game, score, note = "", {celebrate = true} = {}) {
+export function submitScore(game, score, note = "", {celebrate = true, submissionId = crypto.randomUUID()} = {}) {
   const $ = id => document.getElementById(id);
   $("arcade").classList.remove("shared-pause");
   $("arcadeMsg").textContent = "";
@@ -517,7 +531,7 @@ export function submitScore(game, score, note = "", {celebrate = true} = {}) {
       if (!name) { input.focus(); return; }
       save.disabled = skip.disabled = true;
       try {
-        const result = await postScore(game, name, score);
+        const result = await postScore(game, name, score, submissionId);
         if (result) { try { localStorage.setItem("pnp-name", name); } catch {} }
         done(result);
       } catch {

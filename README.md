@@ -33,3 +33,42 @@ system is intended for friendly competition and uses browser-reported activity.
 Profiles and aggregate player stats live in `data/players.sqlite3`. The
 profile cookie is HttpOnly and Secure, so use HTTPS or a loopback origin for
 testing. The session token is stored as a hash.
+
+### Competitive score identity
+
+New scores submitted with a valid profile session retain the server-resolved
+player ID in the existing score file. Named sessions use their profile's
+leaderboard display name; unnamed sessions keep the chosen score name. Guest
+session ownership follows an explicit existing profile link. Anonymous and
+historical name-only entries remain unverified; matching names do not establish
+ownership. Public score responses continue to omit internal player IDs.
+
+The authenticated `/api/players/me` response includes competitive standings
+from the displayed top ten for each registered game. Only a player's best
+published entry counts, unknown owners occupy their original places, and
+public crown rankings exclude private and unnamed profiles. This is separate
+from play points and personal bests. The existing family-name linking model
+is intended for friendly competition, not proof of a person's identity.
+
+Rival alerts begin on a named player's first successful home summary; only a
+strictly better score from a distinct, verified named rival can generate an
+overtake. Anonymous/name-only or unnamed-session rivals cannot safely be
+identified and are not used to generate named rival alerts. Ties and self
+improvements do not produce overtakes. Unread events are consolidated per game;
+acknowledgements are fenced to the event displayed. A small SQLite pending
+record written before replacing a score file allows the next read or write to
+resolve a process failure between the JSON and SQLite commits. Score files
+remain authoritative. Current clients use a stable score submission ID on
+retry while the entry is retained. Personal bests remain separate from public
+standings; actual improvements after the baseline are recognised.
+
+The Arcade root is the personalised home. Existing game-specific and installed
+app URLs keep the game leaderboard, options, resume and restart flow. Challenge
+links use `/?game=<registered-id>&challenge=<target-score>` and display the
+bounded numeric target on that game's leaderboard. Naming is optional; playing
+as a guest does not require a dialog or install. Games and local saves remain
+accessible when profile or competition requests fail.
+
+Browser qualification for the competitive home is available with Playwright
+installed in a separate test environment: `NODE_PATH=/path/to/node_modules node tests/browser_competition.cjs`.
+The production application has no Node package dependency.
