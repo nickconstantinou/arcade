@@ -289,12 +289,19 @@ async function main(){
       await retries.page.locator("#retry").click();
       await retries.page.waitForFunction(()=>!document.querySelector("#setup").open&&!document.querySelector("#result").open&&JSON.parse(localStorage.getItem("arcade-save:laststand"))?.run?.phase==="night");
       if(i===0){
+        // Install the terminal fixture on the next document, after the live
+        // run's pagehide persistence. Seeding it before reload races persist().
         await retries.page.evaluate(async()=>{
           const {Run,survivalConfig}=await import("/laststand/engine.mjs");
           const r=new Run(survivalConfig(0));r.phase="over";r.hp=0;r.score=2000;
-          localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun:null}));
+          sessionStorage.setItem("test-terminal-fixture",JSON.stringify({version:1,run:r.snapshot(),playerRun:null}));
+        });
+        await retries.page.addInitScript(()=>{
+          const fixture=sessionStorage.getItem("test-terminal-fixture");
+          if(fixture){localStorage.setItem("arcade-save:laststand",fixture);sessionStorage.removeItem("test-terminal-fixture");}
         });
         await retries.page.reload();await retries.page.locator("#resume").click();
+        await retries.page.locator("#result").waitFor({state:"visible"});
       }
     }
     await retries.context.close();
