@@ -1,0 +1,22 @@
+name: Last Stand engineering checks
+on:
+  push:
+    branches: [verify/19-last-stand]
+permissions:
+  contents: read
+jobs:
+  engineering:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python regressions
+        run: python3 -m unittest discover -s tests -v
+      - name: Node regressions
+        run: node --test tests/*.test.mjs
+      - name: Browser smoke tests
+        run: |
+          npm install --prefix "$RUNNER_TEMP/arcade-browser" playwright
+          "$RUNNER_TEMP/arcade-browser/node_modules/.bin/playwright" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/arcade-browser/node_modules" node tests/browser_competition.cjs
+          NODE_PATH="$RUNNER_TEMP/arcade-browser/node_modules" node tests/browser_laststand.cjs
