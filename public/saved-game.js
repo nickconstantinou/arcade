@@ -52,7 +52,7 @@ export function savedGameStatus(game) {
   if (game === "dinopinball") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME BALL ${save.ballNum}`;
   else if (game === "hiddenatlas") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME SCENE ${save.scene}`;
   else if (game === "parkride") label = `▶ RESUME LEVEL ${save.level}`;
-  else if (game === "laststand") label = ["clear","over"].includes(save.run.phase) ? "▶ VIEW RESULT" : save.run.rules === 2 ? "▶ RESUME SURVIVAL" : `▶ RESUME WAVE ${save.run.wave}`;
+  else if (game === "laststand") label = save.run.rules === 1 ? "▶ VIEW RETIRED SAVE" : ["clear","over"].includes(save.run.phase) ? "▶ VIEW RESULT" : "▶ RESUME SURVIVAL";
   else label = `▶ RESUME ROUND ${save.round}`;
   return {label};
 }
