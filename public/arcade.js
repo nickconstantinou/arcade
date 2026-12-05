@@ -252,7 +252,11 @@ export async function shareArcade(button, gameId, target = null, rulesVersion = 
   const link = new URL(game ? menuURL(game.id) : "/", location.origin);
   if (challenge) {
     link.searchParams.set("challenge", String(target));
-    if(game.id==="laststand")link.searchParams.set("v",String(rulesVersion??(new URLSearchParams(location.search).get("game")===game.id?new URLSearchParams(location.search).get("v"):null)??1));
+    if (game.id === "laststand") {
+      const params = new URLSearchParams(location.search);
+      const incoming = params.get("game") === game.id ? params.get("v") : null;
+      link.searchParams.set("v", String(rulesVersion ?? incoming ?? 1));
+    }
   }
   const url = link.href;
   const title = challenge ? `Beat ${target.toLocaleString()} in ${game.name}` : game?.name || "Arcade";
@@ -533,13 +537,17 @@ export function submitScore(game, score, note = "", {celebrate = true, submissio
   input.readOnly = !!durable?.name;
   const close = manageModal($("arcade"), "Save score", input, () => { if (!skip.disabled) skip.click(); });
   return new Promise(resolve => {
-    const done = result => {
+    const done = (result, pending = false) => {
       save.onclick = skip.onclick = input.onkeydown = null;
       $("entry").hidden = true;
       close();
       input.readOnly = false;
-      resolve(durable ? (result ? {status:"published",id:result.id} : {status:"rejected"})
-        : result && celebrate ? showSavedScore($("arcade"), $("arcadeActions"), score, result) : result?.id ?? null);
+      if (durable) {
+        resolve(pending ? {status:"pending"} : result
+          ? {status:"published",id:result.id} : {status:"rejected"});
+      } else {
+        resolve(result && celebrate ? showSavedScore($("arcade"), $("arcadeActions"), score, result) : result?.id ?? null);
+      }
     };
     save.onclick = async () => {
       if (save.disabled) return;
@@ -547,7 +555,7 @@ export function submitScore(game, score, note = "", {celebrate = true, submissio
       if (!name) { input.focus(); return; }
       save.disabled = skip.disabled = true;
       try {
-        if(durable){
+        if (durable) {
           await durable.prepare(name);
           input.readOnly = true;
         }
@@ -555,19 +563,14 @@ export function submitScore(game, score, note = "", {celebrate = true, submissio
         if (result) { try { localStorage.setItem("pnp-name", name); } catch {} }
         done(result);
       } catch {
-        $("entryInfo").textContent = "COULD NOT SAVE. TRY AGAIN.";
+        $("entryInfo").textContent = durable
+          ? "COULD NOT SAVE. TRY AGAIN OR KEEP RESULT."
+          : "COULD NOT SAVE. TRY AGAIN.";
       } finally {
         save.disabled = skip.disabled = false;
       }
     };
-    skip.onclick = () => {
-      if(!durable){done(null);return;}
-      save.onclick = skip.onclick = input.onkeydown = null;
-      input.readOnly = false;
-      $("entry").hidden = true;
-      close();
-      resolve({status:"pending"});
-    };
+    skip.onclick = () => done(null, true);
     input.oninput = () => { input.value = input.value.toUpperCase().replace(/[^A-Z0-9 .!?'&_-]/g, "").slice(0, 10); };
     input.onkeydown = event => {
       if (event.key === "Enter") { event.preventDefault(); save.click(); }

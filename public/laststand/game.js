@@ -17,7 +17,11 @@ function progress(){
  const daily=Object.fromEntries(Object.entries(p?.daily&&typeof p.daily==="object"?p.daily:{}).filter(([d,s])=>validDay(d)&&Number.isInteger(s)&&s>=0&&s<=SCORE_CAP).sort(([a],[b])=>b.localeCompare(a)).slice(0,30));
  return {stars,daily,endless:Number.isInteger(p?.endless)&&p.endless>=0&&p.endless<=SCORE_CAP?p.endless:0};
 }
-let art,run=null,paused=false,finished=false,submission=null,legacyUncertain=false,publishing=false,selected="gun",tile=-1,speed=1,last=performance.now(),lag=0,saveAt=0,hudAt=0,noticeUntil=0,qualityLow=safeGet("laststand-reduced",matchMedia("(prefers-reduced-motion: reduce)").matches)===true;
+let art,run=null,paused=false,finished=false,selected="gun",tile=-1,speed=1;
+let last=performance.now(),lag=0,saveAt=0,hudAt=0,noticeUntil=0;
+let qualityLow=safeGet("laststand-reduced",matchMedia("(prefers-reduced-motion: reduce)").matches)===true;
+let submission=null,savedPlayerRun=null,legacyUncertain=false,publishing=false;
+const validId=id=>typeof id==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
 let muted=false;try{muted=localStorage.getItem("laststand-muted")==="1"}catch{}
 let frameCount=0,frameTotal=0,autoReduced=false;
 const params=new URLSearchParams(location.search),rival=challengeTarget(),requestedMode=params.get("mode")||(rival!==null?"endless":null),requestedDay=params.get("day"),target=rival??Number(params.get("target"));
@@ -27,7 +31,12 @@ const today=new Date().toISOString().slice(0,10);
 const active=()=>!!run&&!document.hidden&&!paused&&!finished&&!$("setup").open&&!$("perkDialog").open&&["day","night"].includes(run.phase);
 function persist() {
  if (!run) return;
- saveGame(ID,{run:run.snapshot(),playerRun:playerRunSnapshot(),submission,submitted:legacyUncertain});
+ saveGame(ID,{
+  run:run.snapshot(),
+  playerRun:playerRunSnapshot()??savedPlayerRun,
+  submission,
+  submitted:legacyUncertain
+ });
 }
 persistPlayerRun(persist);
 function tell(message){$("notice").textContent=message;noticeUntil=performance.now()+2600;}
@@ -100,8 +109,11 @@ function setup(){
 }
 function start(r,saved=null){
  run=r;
- submission=saved?.submission??null;
- legacyUncertain=saved?.submitted===true&&!submission;
+ savedPlayerRun=saved?.playerRun??null;
+ const pending=saved?.submission;
+ submission=validId(pending?.id)?pending:null;
+ // A malformed or pre-fix attempted submission has no trustworthy retry ID.
+ legacyUncertain=!submission&&(saved?.submitted===true||pending!=null);
  finished=false;paused=false;tile=-1;lag=0;last=performance.now();
  if(location.hash==="#new")history.replaceState(null,"",location.pathname+location.search);
  $("setup").close();persist();if(!document.hidden)music.play(ID);hud();art.draw(run,tile,selected,0);
@@ -188,7 +200,7 @@ function finish(restored=false){
  $("leave").textContent=mode==="endless"?"Keep result & return":"Return to Arcade";
  $("publication").hidden=mode!=="endless";
  $("publication").textContent=legacyUncertain
-  ?"An earlier version attempted publication without retaining its ID. The outcome is unknown; keep or explicitly discard this result."
+  ?"A prior submission has no valid recovery ID. The outcome is unknown; keep or explicitly discard this result."
   :submission?.name?"Publication not confirmed. Retry uses the original submission."
   :"Your completed run is saved until its score is published, rejected or discarded.";
  $("nextLevel").hidden=!(mode==="campaign"&&run.phase==="clear"&&run.config.level<14);
@@ -213,12 +225,15 @@ async function publish(){
     rulesVersion:RULES,
     prepare:async name=>{
      const owner=await ensurePlayer();
-     // A retry must not be attributed to a different profile.
-     if(submission.owner&&submission.owner!==owner){
+     // Preserve the original credit owner even if resumePlayerRun could not
+     // adopt the saved run under the current profile. An explicit link is valid.
+     const originalOwner=submission.owner??playerRunSnapshot()?.owner??savedPlayerRun?.owner;
+     if(originalOwner&&originalOwner!==owner){
       const link=safeGet("arcade-linked-player",null);
-      if(link?.from!==submission.owner||link?.to!==owner)throw Error("Original player required");
+      if(link?.from!==originalOwner||link?.to!==owner)throw Error("Original player required");
      }
-     submission={...submission,name,owner:submission.owner||owner};
+     if(submission.name&&submission.name!==name)throw Error("Original score name required");
+     submission={...submission,name,owner:originalOwner??owner};
      persist();
      const stored=readSavedGame(ID)?.submission;
      if(stored?.id!==submission.id||stored.name!==name||stored.owner!==submission.owner)
