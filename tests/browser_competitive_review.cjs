@@ -96,6 +96,52 @@ const {chromium} = require("playwright");
     assert.equal(target,42);
    }finally{await context.close();}
   });
+  for(const [game,route,progress,seed,label] of [
+   ["hiddenatlas","find","scene",{scene:2,points:123,found:[],elapsed:0},"RESUME SCENE 2"],
+   ["parkride","ride","level",{level:2,lives:2,score:123,board:null},"RESUME LEVEL 2"],
+  ]) {
+   await check(game+" restart preserves challenge and saved-run choices",async()=>{
+    const {page,context}=await device();
+    try{
+     const key="arcade-save:"+game, query="?challenge=900&review=restart";
+     const menu=origin+"/?game="+game+"&challenge=900&review=restart";
+     const saved={...seed,version:1};
+     await page.evaluate(({key,saved})=>localStorage.setItem(key,JSON.stringify(saved)),{key,saved});
+     await page.goto(menu);
+     assert.match(await page.locator("#play").textContent(),new RegExp(label));
+     page.once("dialog",dialog=>dialog.dismiss());
+     await page.locator("#newRun").click();
+     assert.equal(page.url(),menu);
+     assert.deepEqual(await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key),saved);
+     await page.locator("#play").click();
+     await page.waitForURL(origin+"/"+route+"/"+query);
+     await page.waitForFunction(({key,progress,game})=>{
+      const save=JSON.parse(localStorage.getItem(key));
+      return save?.[progress]===2 && (game==="hiddenatlas"?window.__atlas?.state==="playing":!!save.board);
+     },{key,progress,game});
+     await page.locator("#pause").click();
+     await page.getByRole("button",{name:"MAIN MENU",exact:true}).click();
+     await page.waitForURL(menu);
+     assert.match(await page.locator("#arcadeMsg").textContent(),/BEAT 900/);
+     assert.match(await page.locator("#play").textContent(),new RegExp(label));
+     page.once("dialog",dialog=>dialog.accept());
+     await page.locator("#newRun").click();
+     await page.waitForURL(url=>url.pathname==="/"+route+"/"&&!url.hash);
+     assert.equal(page.url(),origin+"/"+route+"/"+query);
+     await page.waitForFunction(({key,progress,game})=>{
+      const save=JSON.parse(localStorage.getItem(key));
+      return save?.[progress]===1 && (game==="hiddenatlas"?window.__atlas?.state==="playing":!!save.board);
+     },{key,progress,game});
+     const fresh=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+     assert.equal(fresh[game==="hiddenatlas"?"points":"score"],0);
+     await page.locator("#pause").click();
+     await page.getByRole("button",{name:"MAIN MENU",exact:true}).click();
+     await page.waitForURL(menu);
+     assert.match(await page.locator("#arcadeMsg").textContent(),/BEAT 900/);
+     assert.match(await page.locator("#play").textContent(),new RegExp(label.replace("2","1")));
+    }finally{await context.close();}
+   });
+  }
   await check("client score qualification matches canonical cutoff and own best",async()=>{
    const {page,context}=await device();
    try{
