@@ -61,3 +61,10 @@ resolve a process failure between the JSON and SQLite commits. Score files
 remain authoritative. Current clients use a stable score submission ID on
 retry while the entry is retained. Personal bests remain separate from public
 standings; actual improvements after the baseline are recognised.
+
+The Arcade root is the personalised home. Existing game-specific and installed
+app URLs keep the game leaderboard, options, resume and restart flow. Challenge
+links use `/?game=<registered-id>&challenge=<target-score>` and display the
+bounded numeric target on that game's leaderboard. Naming is optional; playing
+as a guest does not require a dialog or install. Games and local saves remain
+accessible when profile or competition requests fail.

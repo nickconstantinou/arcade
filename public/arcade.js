@@ -235,12 +235,18 @@ export const menuURL = game => `/?game=${encodeURIComponent(game)}`;
 
 const shareFeedback = new WeakMap();
 
-export async function shareArcade(button, gameId) {
+export async function shareArcade(button, gameId, target = null) {
   const game = GAMES.find(entry => entry.id === gameId);
-  const url = new URL(game ? menuURL(game.id) : "/", location.origin).href;
+  const challenge = game && Number.isSafeInteger(target) && target >= 0 && target <= 9999999;
+  const link = new URL(game ? menuURL(game.id) : "/", location.origin);
+  if (challenge) link.searchParams.set("challenge", String(target));
+  const url = link.href;
+  const title = challenge ? `Beat ${target.toLocaleString()} in ${game.name}` : game?.name || "Arcade";
+  const label = button.dataset.shareLabel || button.textContent;
+  button.dataset.shareLabel = label;
   if (typeof navigator.share === "function") {
     try {
-      await navigator.share({title: game?.name || "Arcade", url});
+      await navigator.share({title, url});
       return;
     } catch (error) {
       if (error.name === "AbortError") return;
@@ -250,7 +256,7 @@ export async function shareArcade(button, gameId) {
     await navigator.clipboard.writeText(url);
     clearTimeout(shareFeedback.get(button));
     button.textContent = "Copied";
-    shareFeedback.set(button, setTimeout(() => { button.textContent = "Share"; }, 1800));
+    shareFeedback.set(button, setTimeout(() => { button.textContent = label; }, 1800));
   } catch {
     window.prompt("Copy this link", url);
   }

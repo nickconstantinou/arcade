@@ -1,8 +1,10 @@
-import { ensurePlayer, markProfile, profileScoreName, rememberLinkedPlayer, setProfileScoreName } from "./player-credit.js";
+import { ensurePlayer, markProfile, rememberLinkedPlayer, setProfileScoreName } from "./player-credit.js";
+import { menuURL, shareArcade, readPotionProgress } from "./arcade.js";
+import { readSavedGame } from "./saved-game.js";
 
 const $ = id => document.getElementById(id);
 const medal = ["🥇", "🥈", "🥉"];
-let games, me, activeGame, request = 0, period = "week", metric = "plays", panel;
+let games, me, competition, activeGame, request = 0, profileRequest = 0, period = "week", metric = "plays", panel;
 const title = game => games.find(entry => entry.id === game)?.name || game;
 const count = value => Number(value).toLocaleString();
 const duration = seconds => {
@@ -45,7 +47,7 @@ function open(name, render) {
   const token = ++request;
   panel = $("playerPanel");
   $("playerTitle").textContent = name;
-  $("closePlayers").hidden = name === "My profile" && !me?.name && !profileScoreName();
+  $("closePlayers").hidden = false;
   panel.replaceChildren(element("p", "Loading…"));
   if (!$("playersDialog").open) {
     $("settings").close();
@@ -79,17 +81,117 @@ function form(label, input, callback) {
   return node;
 }
 async function loadMe() {
+  const version = ++profileRequest;
   let response = await api("me");
   if (!response.profile) {
     markProfile(null);
     await ensurePlayer();
     response = await api("me");
   }
+  if (version !== profileRequest) return me ?? response.profile;
   me = response.profile;
+  competition = response.competition;
   markProfile(me?.id);
   setProfileScoreName(me?.name);
   $("homePointsValue").textContent = `${count(me?.points ?? 0)} POINTS`;
+  $("homeStatus").textContent = "";
+  renderHome();
   return me;
+}
+
+function gameLink(game, label, target = null) {
+  const link = element("a", label);
+  const url = new URL(menuURL(game), location.origin);
+  if (Number.isSafeInteger(target) && target >= 0 && target <= 9999999)
+    url.searchParams.set("challenge", String(target));
+  link.href = url.pathname + url.search;
+  link.className = "abtn";
+  return link;
+}
+
+let hadUnread = false;
+function renderHome() {
+  if (!games) return;
+  $("homeWelcome").textContent = me?.name ? `Welcome back, ${me.name}` : "Play as a guest or set a name to share your progress across devices.";
+  $("homeName").textContent = me?.name ? "My profile" : "Set my name";
+  const summary = $("homeSummary");
+  summary.hidden = !competition;
+  summary.replaceChildren();
+  if (competition) {
+    for (const [label, value] of [["Crowns", competition.crowns], ["Top-ten games", competition.topTen],
+      ["Personal bests", Object.keys(me?.bests || {}).length]]) {
+      const item = element("div");
+      item.append(element("strong", count(value)), element("span", label));
+      summary.append(item);
+    }
+  }
+  const notifications = $("homeNotifications");
+  const unread = competition?.unread || 0;
+  notifications.hidden = !competition;
+  $("homeNotificationTitle").textContent = unread ? `Notifications · ${unread} new` : "Notifications";
+  if (unread && !hadUnread) notifications.open = true;
+  hadUnread = !!unread;
+  const alerts = $("homeAlerts");
+  alerts.replaceChildren();
+  const items = [...(competition?.alerts || [])].sort((a,b)=>Number(b.unread)-Number(a.unread));
+  if (!items.length) alerts.append(element("p","No new rival activity. Choose a game to set a record."));
+  for (const alert of items) {
+    const card = element("article");
+    card.className = "home-alert";
+    const heading = alert.kind === "overtake" ? (alert.lostCrown ? "Crown lost" : alert.leftTopTen ? "Top ten lost" : "Score beaten")
+      : alert.kind === "reclaimed" ? "Position reclaimed" : "New personal best";
+    card.append(element("h3", `${heading} · ${title(alert.game)}${alert.unread ? " · NEW" : ""}`));
+    if (alert.kind === "overtake") {
+      card.append(element("p", `${alert.rival} scored ${count(alert.rivalScore)} against your ${count(alert.score)}. Position #${alert.fromPosition} → ${alert.toPosition === null ? "outside top ten" : "#"+alert.toPosition}.`));
+    } else {
+      card.append(element("p", alert.kind === "reclaimed" ? `You're back at #${alert.position} with ${count(alert.score)}.` : `Your new best is ${count(alert.score)}.`));
+    }
+    const actions = element("div");
+    actions.className = "home-actions";
+    const target = alert.kind === "overtake" ? alert.rivalScore : alert.score;
+    actions.append(gameLink(alert.game, alert.kind === "overtake" ? "Rematch" : "Play again", target),
+      button("Share challenge", event => shareArcade(event.currentTarget, alert.game, target)));
+    const acknowledge = dismiss => async event => {
+      event.currentTarget.disabled = true;
+      try {
+        await api("competition",{game:alert.game,category:alert.category,id:alert.id,dismiss});
+        await loadMe();
+      } catch {
+        $("homeStatus").textContent = "Could not update notifications. Try again when online.";
+        event.currentTarget.disabled = false;
+      }
+    };
+    if (alert.unread) actions.append(button("Mark read", acknowledge(false)));
+    actions.append(button("Dismiss", acknowledge(true)));
+    card.append(actions);
+    alerts.append(card);
+  }
+  const list = $("homeGames");
+  list.replaceChildren();
+  const ordered = [...games].sort((a,b)=>Number(b.id===me?.favourite)-Number(a.id===me?.favourite));
+  for (const game of ordered) {
+    const link = gameLink(game.id, "");
+    link.className = "home-game";
+    link.append(element("strong", game.name));
+    const standing = competition?.standings?.[game.id];
+    const best = me?.bests?.[game.id];
+    const saved = game.id === "potionpour" ? readPotionProgress().level > 1
+      : ["regrummy","yachtroll","dinopinball","parkride","hiddenatlas"].includes(game.id) && !!readSavedGame(game.id);
+    const notes = [game.id === me?.favourite ? "Favourite" : "", saved ? "Saved run" : "",
+      standing ? (standing.position === 1 ? "Crown" : `#${standing.position}`) : "",
+      best === undefined ? "" : `Best ${count(best)}`].filter(Boolean);
+    link.append(element("span", notes.join(" · ") || game.tag));
+    list.append(link);
+  }
+  const crownSection = $("homeCrownSection");
+  crownSection.hidden = !competition;
+  const crownBoard = $("homeCrowns");
+  crownBoard.replaceChildren();
+  const rows = competition?.ranking || [];
+  if (!rows.length) crownBoard.append(element("p","No public verified crowns yet."));
+  else crownBoard.append(table(["Place","Player","Crowns"], rows.slice(0,10).map((row,i)=>[
+    String(i+1),profileLink(row),count(row.crowns)
+  ])));
 }
 function stats(profile) {
   const plays = profile.games.reduce((sum, row) => sum+row.plays, 0);
@@ -143,7 +245,7 @@ function showPublic(id) {
 function showMine() {
   open("My profile",async () => {
     const profile = await loadMe();
-    $("closePlayers").hidden = !profile?.name;
+    $("closePlayers").hidden = false;
     if (!profile?.name) {
       $("playerTitle").textContent = "Your leaderboard name";
       const name = element("input");
@@ -153,14 +255,14 @@ function showMine() {
       name.autocomplete = "off";
       try { name.value = localStorage.getItem("pnp-name") || ""; } catch {}
       return [
-        element("p","Use the same leaderboard name on each device."),
+        element("p","Naming is optional. Use the same leaderboard name on each device to share your profile."),
         form("Save name",name,async value => {
           await api("create",{name:value});
           const named = await loadMe();
           rememberLinkedPlayer(profile?.id, named?.id);
           $("playersDialog").close();
           refreshMedals(activeGame);
-          $("play").focus();
+          ($("home").hidden ? $("play") : $("homeName")).focus();
         }),
       ];
     }
@@ -188,10 +290,18 @@ function showRankings() {
   open("Arcade rankings",async () => {
     const controls = element("div");
     controls.className = "ranking-controls";
-    for (const [value,label] of [["plays","Most plays"],["loyalty","Points"],["games","Games"]]) {
+    for (const [value,label] of [["plays","Most plays"],["loyalty","Points"],["games","Games"],["crowns","Crowns"]]) {
       const node = button(label,()=>{metric=value;showRankings();});
       node.setAttribute("aria-pressed",String(metric===value));
       controls.append(node);
+    }
+    if (metric === "crowns") {
+      await loadMe();
+      const rows = competition?.ranking || [];
+      return [controls, element("p","Current verified first places across all games."),
+        ...(rows.length ? [table(["Place","Player","Crowns"], rows.map((row,i)=>[
+          String(i+1),profileLink(row),count(row.crowns)
+        ]))] : [element("p","No public verified crowns yet.")])];
     }
     const range = element("select");
     range.add(new Option("This week","week"));
@@ -232,24 +342,17 @@ export async function refreshMedals(game) {
     });
   } catch { /* Leaderboards work without profile rankings. */ }
 }
-export function requirePlayerName() {
-  if (me?.name || profileScoreName()) return true;
-  showMine();
-  return false;
-}
-
 export function setupPlayers(registry) {
   games = registry;
   $("myProfile").onclick = showMine;
   $("homePoints").onclick = showMine;
   $("arcadeRankings").onclick = showRankings;
-  $("closePlayers").onclick = () => { if (me?.name || profileScoreName()) $("playersDialog").close(); };
-  $("playersDialog").addEventListener("cancel", event => {
-    if (!me?.name && !profileScoreName()) event.preventDefault();
+  $("homeName").onclick = showMine;
+  $("closePlayers").onclick = () => $("playersDialog").close();
+  renderHome();
+  const refreshProfile = () => loadMe().catch(() => {
+    $("homeStatus").textContent = "Competition is temporarily offline. You can still play.";
   });
-  const refreshProfile = () => loadMe().then(profile => {
-    if (!profile?.name && !$("playersDialog").open) showMine();
-  }).catch(() => {});
   refreshProfile();
   addEventListener("pageshow", event => { if (event.persisted) refreshProfile(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshProfile(); });
