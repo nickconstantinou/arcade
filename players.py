@@ -219,10 +219,10 @@ def credit(data_dir, token, entry, now=None):
 def record_competition_alert(db, player, game, category, event_id, payload):
     previous = db.execute("""SELECT payload,state FROM competition_alerts
         WHERE player=? AND game=? AND category=?""", (player, game, category)).fetchone()
-    if previous and previous["state"] == 0 and payload["kind"] == "overtake":
+    if previous and previous["state"] < 2 and payload["kind"] == "overtake":
         old = json.loads(previous["payload"])
         if old["kind"] == "overtake":
-            payload = {**payload, "fromPosition": old["fromPosition"],
+            payload = {**payload, "fromPosition": min(old["fromPosition"], payload["fromPosition"]),
                        "lostCrown": old["lostCrown"] or payload["lostCrown"],
                        "leftTopTen": old["leftTopTen"] or payload["leftTopTen"]}
     db.execute("""INSERT INTO competition_alerts VALUES(?,?,?,?,?,0)

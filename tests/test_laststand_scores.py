@@ -12,7 +12,7 @@ class LastStandScoreTests(CompetitiveHttpCase):
         server.save("laststand", [legacy])
         submission = str(uuid4())
         status, result = self.score(self.alice, "ALICE", 200, game="laststand",
-                                    submissionId=submission, rulesVersion=1, requireTopTen=True)
+                                    submissionId=submission, rulesVersion=1, expectedOwner=self.alice_id, requireTopTen=True)
         self.assertEqual(status, 200)
         self.assertEqual(result["id"], submission)
         self.assertEqual([row["score"] for row in result["scores"]], [200, 100])
@@ -20,7 +20,7 @@ class LastStandScoreTests(CompetitiveHttpCase):
         self.assertEqual(server.load("laststand")[1], legacy)
         # A retry after a response was lost must be accepted before requalification.
         status, retry = self.score(self.alice, "ALICE", 200, game="laststand",
-                                   submissionId=submission, rulesVersion=1, requireTopTen=True)
+                                   submissionId=submission, rulesVersion=1, expectedOwner=self.alice_id, requireTopTen=True)
         self.assertEqual(status, 200)
         self.assertEqual(retry["id"], submission)
         self.assertEqual(len(server.load("laststand")), 2)
@@ -66,3 +66,11 @@ class LastStandScoreTests(CompetitiveHttpCase):
         self.assertEqual(self.score(guest, "GUEST", 250, **args)[0], 200)
         self.assertEqual(self.score(self.bob, "GUEST", 250, **args)[0], 403)
         self.assertEqual(len(server.load("laststand")), 1)
+
+    def test_versioned_publication_requires_valid_expected_owner(self):
+        for owner in (None, "", "invalid"):
+            with self.subTest(owner=owner):
+                self.assertEqual(self.score(self.alice, "ALICE", 300, game="laststand",
+                                            rulesVersion=1, expectedOwner=owner)[0], 400)
+        self.assertEqual(self.score(self.alice, "ALICE", 300, game="laststand", rulesVersion=1)[0], 400)
+        self.assertEqual(server.load("laststand"), [])

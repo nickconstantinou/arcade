@@ -21,3 +21,38 @@ export function saveGame(game, data) {
 export function clearSavedGame(game) {
   try { localStorage.removeItem(keyFor(game)); } catch {}
 }
+
+export const POTION_SAVE_KEY = "potion-progress";
+export function readPotionProgress() {
+  try {
+    const value = JSON.parse(localStorage.getItem(POTION_SAVE_KEY));
+    if (value === null) return {level:1,score:0,submitted:0};
+    if (value?.version !== undefined && value.version !== 1) throw Error("Unknown save version");
+    const integer = n => Number.isSafeInteger(n) && n >= 0;
+    const {level, score, submitted = 0} = value;
+    if (!integer(level) || level < 1 || !integer(score) || !integer(submitted) || submitted > score) throw Error("Invalid save");
+    return {level,score,submitted};
+  } catch {
+    return {level:1,score:0,submitted:0,recovery:true};
+  }
+}
+
+// One discovery path for the menu, homepage and direct launch decisions.
+// The existing validated save formats remain the source of truth.
+export function savedGameStatus(game) {
+  if (game === "potionpour") {
+    const progress = readPotionProgress();
+    if (progress.recovery) return {recovery: true, potion: true};
+    return progress.level > 1 || progress.score > 0
+      ? {label: `▶ CONTINUE LEVEL ${progress.level}`, potion: true} : null;
+  }
+  const save = readSavedGame(game);
+  if (!save) return null;
+  let label;
+  if (game === "dinopinball") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME BALL ${save.ballNum}`;
+  else if (game === "hiddenatlas") label = save.finished ? "▶ SAVE SCORE" : `▶ RESUME SCENE ${save.scene}`;
+  else if (game === "parkride") label = `▶ RESUME LEVEL ${save.level}`;
+  else if (game === "laststand") label = ["clear","over"].includes(save.run.phase) ? "▶ VIEW RESULT" : `▶ RESUME WAVE ${save.run.wave}`;
+  else label = `▶ RESUME ROUND ${save.round}`;
+  return {label};
+}

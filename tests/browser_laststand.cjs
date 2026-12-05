@@ -301,7 +301,8 @@ async function main(){
     });
     await cp.locator("#leaderboard").click();await cp.locator("#entrySave").click();
     await cp.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
-    assert.equal(wrongOwnerPosts,0);
+    assert.equal(wrongOwnerPosts,1);
+    assert.deepEqual(await cp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).playerRun),originalCredit);
     await changed.context.close();
     console.log("PASS original credit identity survives unrelated profile and prevents publication");
 
@@ -312,17 +313,36 @@ async function main(){
     await up.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
     await up.evaluate(async playerRun=>{
       const {Run,endlessConfig}=await import("/laststand/engine.mjs");
-      const r=new Run(endlessConfig());
+      const {OBJECTIVE}=await import("/laststand/levels.mjs");
+      const r=new Run(endlessConfig());r.startNight();r.hp=1;r.score=8300;r.freeze=60;
+      r.spawned=1;r.nextId=2;
+      r.enemies=[{id:1,kind:"walker",tile:OBJECTIVE,to:OBJECTIVE,progress:0,x:6,y:6,hp:50,max:50,cd:0,angle:0}];
       localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun}));
+      localStorage.setItem("pnp-name","REVIEW");
     },originalCredit);
     await up.reload();
     let unrelatedCredits=0;
     await up.route("**/api/players/credit",route=>{unrelatedCredits++;return route.continue();});
     await up.locator("#resume").click();
-    await up.waitForTimeout(1300);
-    await up.locator("#pause").click();
+    await up.locator("#result").waitFor({timeout:30000});
     assert.deepEqual(await up.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).playerRun),originalCredit);
     assert.equal(unrelatedCredits,0);
+    const retainedId=await up.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id);
+    await up.locator("#leaderboard").click();await up.locator("#entrySave").click();
+    await up.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    await up.locator("#entrySkip").click();await up.waitForURL("**/?game=laststand*");
+    await up.goto(origin+"/laststand/");await up.locator("#resume").click();
+    const kept=await up.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")));
+    assert.equal(kept.submission.id,retainedId);assert.deepEqual(kept.playerRun,originalCredit);
+    assert.equal(unrelatedCredits,0);
+    up.once("dialog",dialog=>dialog.accept());await up.locator("#discard").click();
+    await up.waitForURL("**/?game=laststand*");
+    await up.goto(origin+"/laststand/");await up.locator("#begin").click();
+    await up.waitForFunction(()=>{
+      const credit=JSON.parse(localStorage.getItem("arcade-save:laststand"))?.playerRun;
+      return credit?.owner===localStorage.getItem("arcade-profile-active")&&credit?.id;
+    });
+    assert.notEqual(await up.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).playerRun.id),originalCredit.id);
     await unfinished.context.close();
     console.log("PASS unfinished restore preserves original credit and prevents unrelated credit");
 
@@ -333,12 +353,24 @@ async function main(){
     await sp.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
     const staleCredit=await sp.evaluate(()=>({id:crypto.randomUUID(),owner:localStorage.getItem("arcade-profile-active"),seconds:0}));
     await terminal(sp,9000,staleCredit);
-    await stale.context.clearCookies();
+    let stalePosts=0;
+    await sp.route("**/api/scores",async route=>{
+      if(route.request().method()!=="POST")return route.continue();
+      const data=route.request().postDataJSON();
+      assert.equal(data.expectedOwner,staleCredit.owner);
+      const prepared=await sp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission);
+      assert.equal(prepared.owner,data.expectedOwner);assert.equal(prepared.id,data.submissionId);
+      // The session disappears after durable preparation, before the server receives the POST.
+      await stale.context.clearCookies();
+      const response=await fetch(origin+"/api/scores",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+      assert.equal(response.status,403);stalePosts++;
+      return route.fulfill({status:response.status,contentType:"application/json",body:await response.text()});
+    });
     await sp.locator("#leaderboard").click();await sp.locator("#entrySave").click();
     await sp.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
     const stalePending=await sp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")));
     assert.equal(stalePending.submission.owner,staleCredit.owner);
-    assert.ok(stalePending.submission.id);
+    assert.ok(stalePending.submission.id);assert.equal(stalePosts,1);
     await sp.reload();await sp.locator("#resume").click();
     assert.equal(await sp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id),stalePending.submission.id);
     const staleBoard=await (await fetch(origin+"/api/scores?game=laststand")).json();

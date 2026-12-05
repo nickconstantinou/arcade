@@ -20,7 +20,7 @@ function progress(){
 let art,run=null,paused=false,finished=false,selected="gun",tile=-1,speed=1;
 let last=performance.now(),lag=0,saveAt=0,hudAt=0,noticeUntil=0;
 let qualityLow=safeGet("laststand-reduced",matchMedia("(prefers-reduced-motion: reduce)").matches)===true;
-let submission=null,savedPlayerRun=null,legacyUncertain=false,publishing=false;
+let submission=null,legacyUncertain=false,publishing=false;
 const validId=id=>typeof id==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
 let muted=false;try{muted=localStorage.getItem("laststand-muted")==="1"}catch{}
 let frameCount=0,frameTotal=0,autoReduced=false;
@@ -33,7 +33,7 @@ function persist() {
  if (!run) return;
  saveGame(ID,{
   run:run.snapshot(),
-  playerRun:playerRunSnapshot()??savedPlayerRun,
+  playerRun:playerRunSnapshot()??null,
   submission,
   submitted:legacyUncertain
  });
@@ -90,7 +90,7 @@ function setup(){
  $("mode").value=challenge?requestedMode:"campaign";
  const saved=location.hash==="#new"?null:readSavedGame(ID);
  const restored=Run.restore(saved?.run);
- if(restored){$("resume").hidden=false;$("resume").textContent="Resume "+restored.config.mode+" · wave "+restored.wave;$("resume").onclick=()=>{resumePlayerRun(saved.playerRun);start(restored,saved);};}
+ if(restored){$("resume").hidden=false;$("resume").textContent="Resume "+restored.config.mode+" · wave "+restored.wave;$("resume").onclick=()=>start(restored,saved);}
  if(!compatible){$("challenge").hidden=false;$("challenge").textContent="This challenge uses an unsupported rules version. Choose a current mission.";}else if(challenge){$("challenge").hidden=false;$("challenge").textContent=Number.isSafeInteger(target)&&target>0&&target<=SCORE_CAP?"Rival challenge: beat "+target.toLocaleString()+" points.":"A shared challenge is ready.";}
  function modeChanged(){
   const mode=$("mode").value;$("levelField").hidden=mode!=="campaign";$("dayField").hidden=mode!=="daily";$("chosenAbility").disabled=mode==="daily";
@@ -109,7 +109,7 @@ function setup(){
 }
 function start(r,saved=null){
  run=r;
- savedPlayerRun=saved?.playerRun??null;
+ resumePlayerRun(saved?.playerRun,{preserveOwner:true});
  const pending=saved?.submission;
  submission=validId(pending?.id)?pending:null;
  // A malformed or pre-fix attempted submission has no trustworthy retry ID.
@@ -184,7 +184,7 @@ function finish(restored=false){
  if(mode==="daily")p.daily[run.config.day]=Math.max(p.daily[run.config.day]||0,run.score);
  if(mode==="endless")p.endless=Math.max(p.endless,run.score);
  safeSet(PROGRESS,p);
- if(mode==="endless"&&!submission&&!legacyUncertain)submission={id:crypto.randomUUID()};
+ if(mode==="endless"&&!submission&&!legacyUncertain)submission={id:crypto.randomUUID(),owner:playerRunSnapshot()?.owner??null};
  // Persist the completed result before offering publication or credit.
  persist();
  const score=mode==="endless"?run.score:undefined;
@@ -224,20 +224,18 @@ async function publish(){
     name:submission.name,
     rulesVersion:RULES,
     prepare:async name=>{
-     const owner=await ensurePlayer();
-     // Preserve the original credit owner even if resumePlayerRun could not
-     // adopt the saved run under the current profile. An explicit link is valid.
-     const originalOwner=submission.owner??playerRunSnapshot()?.owner??savedPlayerRun?.owner;
-     if(originalOwner&&originalOwner!==owner){
-      const link=safeGet("arcade-linked-player",null);
-      if(link?.from!==originalOwner||link?.to!==owner)throw Error("Original player required");
-     }
+     const credit=playerRunSnapshot();
+     // Only a run with no established credit may acquire an owner at publication.
+     // The server resolves the session and any explicit guest link on every POST.
+     const owner=submission.owner??credit?.owner??(credit?null:await ensurePlayer());
+     if(!validId(owner)||(credit&&credit.owner!==owner))throw Error("Original player required");
      if(submission.name&&submission.name!==name)throw Error("Original score name required");
-     submission={...submission,name,owner:originalOwner??owner};
+     submission={...submission,name,owner};
      persist();
      const stored=readSavedGame(ID)?.submission;
      if(stored?.id!==submission.id||stored.name!==name||stored.owner!==submission.owner)
       throw Error("Could not persist score submission");
+     return owner;
     }
    }
   });

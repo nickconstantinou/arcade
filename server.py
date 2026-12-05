@@ -79,18 +79,60 @@ def score_owner(entry, profiles, links):
     return owner if owner in profiles else None
 
 
-def competitive_positions(scores, game, profiles, links):
-    """Only the best displayed entry per verified player counts; unknown rows still occupy places."""
-    positions = {}
-    position = 0
-    for entry in ranked(scores, game)[:SHOW]:
+def competitive_board(scores, game, profiles, links):
+    """Best entry per verified owner, before the display cutoff. Unknown rows remain distinct."""
+    seen = set()
+    board = []
+    for entry in ranked(scores, game):
         owner = score_owner(entry, profiles, links)
-        if owner is not None and owner in positions:
-            continue
-        position += 1
+        if owner is not None:
+            if owner in seen:
+                continue
+            seen.add(owner)
+        board.append(entry)
+    return board
+
+
+def retain_scores(scores, game, profiles, links):
+    # Keep the best competitive entries first, then as much raw history as the
+    # existing storage limit permits. Repeated scores cannot evict another player.
+    best = competitive_board(scores, game, profiles, links)[:KEEP]
+    if len(best) < KEEP:
+        retained = {entry["id"] for entry in best}
+        best.extend([entry for entry in ranked(scores, game)
+                     if entry["id"] not in retained][:KEEP - len(best)])
+    return ranked(best, game)
+
+
+def competitive_positions(board, profiles, links):
+    positions = {}
+    for position, entry in enumerate(board[:SHOW], 1):
+        owner = score_owner(entry, profiles, links)
         if owner is not None:
             positions[owner] = {"position": position, "score": entry["score"]}
     return positions
+
+
+def strictly_better(score, previous, game):
+    return score < previous if game in LOW_GAMES else score > previous
+
+
+def own_score(board, owner, profiles, links):
+    return next((entry["score"] for entry in board
+                 if owner is not None and score_owner(entry, profiles, links) == owner), None)
+
+
+def qualifies_score(board, owner, score, game, profiles, links):
+    if game not in LOW_GAMES and score <= 0:
+        return False
+    own = own_score(board, owner, profiles, links)
+    if own is not None and not strictly_better(score, own, game):
+        return False
+    return len(board) < SHOW or strictly_better(score, board[SHOW - 1]["score"], game)
+
+
+def entry_rank(board, entry_id):
+    return next((i for i, entry in enumerate(board, 1) if entry["id"] == entry_id), None)
 
 
 def recover_competition(db, game, scores):
@@ -112,19 +154,22 @@ def prepare_competition(db, game, before, after, entry, profiles, links):
     if rival is None or profiles[rival]["name"].startswith("-"):
         return
     baselines = {row[0] for row in db.execute("SELECT player FROM competition_baselines")}
-    old = competitive_positions(before, game, profiles, links)
-    new = competitive_positions(after, game, profiles, links)
+    old = competitive_positions(before, profiles, links)
+    new = competitive_positions(after, profiles, links)
     events = []
     for player, previous in old.items():
         if player == rival or player not in baselines or profiles[player]["name"].startswith("-"):
             continue
         current = new.get(player)
         next_position = current["position"] if current else None
-        better = entry["score"] < previous["score"] if game in LOW_GAMES else entry["score"] > previous["score"]
-        if better and (next_position is None or next_position > previous["position"]):
+        was_ahead = rival in old and old[rival]["position"] < previous["position"]
+        now_ahead = rival in new and (next_position is None or new[rival]["position"] < next_position)
+        if (not was_ahead and now_ahead and strictly_better(entry["score"], previous["score"], game)
+                and (next_position is None or next_position > previous["position"])):
             events.append([player, {"kind": "overtake", "rival": profiles[rival]["name"],
                            "score": previous["score"], "rivalScore": entry["score"],
-                           "fromPosition": previous["position"], "toPosition": next_position,
+                           "fromPosition": previous["position"], "latestFromPosition": previous["position"],
+                           "toPosition": next_position,
                            "lostCrown": previous["position"] == 1, "leftTopTen": current is None}])
     if rival in baselines and rival in new:
         previous_alert = db.execute("""SELECT payload FROM competition_alerts
@@ -146,10 +191,13 @@ def competitive_summary(db, player_id):
     profiles, links = competitive_identity(db)
     standings = {}
     crowns = {}
+    boards = {}
     for game in GAMES:
         scores = load(game, strict=True)
         recover_competition(db, game, scores)
-        positions = competitive_positions(scores, game, profiles, links)
+        board = competitive_board(scores, game, profiles, links)
+        boards[game] = board
+        positions = competitive_positions(board, profiles, links)
         if player_id in positions:
             standings[game] = positions[player_id]
         for owner, standing in positions.items():
@@ -165,6 +213,20 @@ def competitive_summary(db, player_id):
         db.execute("INSERT OR IGNORE INTO competition_baselines VALUES(?)", (player_id,))
         db.commit()
     alerts = players.competition_alerts(db, player_id)
+    for alert in alerts:
+        if alert["kind"] != "overtake":
+            continue
+        game = alert["game"]
+        position = alert["fromPosition"]
+        current = standings.get(game)
+        # Historic overtakes are immutable; the score needed to reclaim the
+        # original position is a live projection of the same public board.
+        alert["reclaim"] = None
+        board = boards.get(game, [])
+        if (current is None or current["position"] > position) and 1 <= position <= len(board):
+            target = board[position - 1]["score"]
+            achievable = target > 0 if game in LOW_GAMES else target < SCORE_CAPS.get(game, MAX_SCORE)
+            alert["reclaim"] = {"position": position, "target": target, "achievable": achievable}
     return {"standings": standings, "crowns": crowns.get(player_id, 0),
             "topTen": len(standings), "ranking": ranking, "alerts": alerts,
             "unread": sum(alert["unread"] for alert in alerts)}
@@ -212,9 +274,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def public_list(self, scores, game=None):
+    def public_list(self, board):
         return [{"name": s["name"], "score": s["score"], "date": s["date"], "id": s["id"]}
-                for s in ranked(scores, game)[:SHOW]]
+                for s in board[:SHOW]]
 
     def send_head(self):
         url = urlparse(self.path)
@@ -311,8 +373,9 @@ class Handler(SimpleHTTPRequestHandler):
                     profile = players.current(db, session)
                     return self.send_json(200, {"id": profile["id"]}, session)
             if path == "/api/players/create":
-                if players.name_guest(DATA_DIR, token, entry.get("name"), LOW_GAMES):
-                    return self.send_json(200, {})
+                with lock:
+                    if players.name_guest(DATA_DIR, token, entry.get("name"), LOW_GAMES):
+                        return self.send_json(200, {})
                 return self.send_json(409, {"error": "Reload the leaderboard and try again."})
             if path == "/api/players/settings":
                 if players.settings(DATA_DIR, token, entry.get("listed"), entry.get("favourite"), GAMES):
@@ -358,8 +421,15 @@ class Handler(SimpleHTTPRequestHandler):
             game = qs.get("game", ["shutbox"])[0]
             if game not in GAMES:
                 return self.send_json(404, {"error": "unknown game"})
-            with lock:
-                return self.send_json(200, {"scores": self.public_list(load(game), game)})
+            try:
+                with lock, players.database(DATA_DIR) as db:
+                    profiles, links = competitive_identity(db)
+                    board = competitive_board(load(game, strict=True), game, profiles, links)
+                    profile = players.current(db, players.token_from(self.headers.get("Cookie")))
+                    own = own_score(board, profile["id"] if profile else None, profiles, links)
+                    return self.send_json(200, {"scores": self.public_list(board), "ownScore": own})
+            except (OSError, sqlite3.Error, ValueError):
+                return self.send_json(503, {"error": "Score storage is temporarily unavailable."})
         return super().do_GET()
 
     def do_POST(self):
@@ -399,10 +469,15 @@ class Handler(SimpleHTTPRequestHandler):
             game = data.get("game", "shutbox")
             if game not in GAMES:
                 raise ValueError
-            # The existing Last Stand board is permanently rules v1. Unversioned
-            # clients and historical rows are v1; later rules need an isolated board.
-            if game == "laststand" and (type(data.get("rulesVersion", 1)) is not int or data.get("rulesVersion", 1) != 1):
-                return self.send_json(400, {"error": "unsupported Last Stand rules version"})
+            # Explicitly versioned Last Stand publication is owner-bound. Legacy
+            # unversioned clients retain their existing friendly score API.
+            expected_owner = data.get("expectedOwner")
+            if game == "laststand":
+                if type(data.get("rulesVersion", 1)) is not int or data.get("rulesVersion", 1) != 1:
+                    return self.send_json(400, {"error": "unsupported Last Stand rules version"})
+                if "rulesVersion" in data or "expectedOwner" in data:
+                    if not isinstance(expected_owner, str) or not players.ID.fullmatch(expected_owner):
+                        return self.send_json(400, {"error": "expected player required"})
             submission_id = data.get("submissionId")
             if submission_id is not None and (not isinstance(submission_id, str) or not players.ID.fullmatch(submission_id)):
                 raise ValueError
@@ -419,39 +494,37 @@ class Handler(SimpleHTTPRequestHandler):
                 owner = profile["id"] if profile else None
                 if profile and not profile["name"].startswith("-"):
                     name = re.sub(r"[^A-Z0-9 .!?'&_-]", "", profile["name"].strip().upper())[:10]
+                profiles, links = competitive_identity(db)
+                if game == "laststand" and expected_owner is not None:
+                    if owner is None or score_owner({"player": expected_owner}, profiles, links) != owner:
+                        return self.send_json(403, {"error": "Original player required."})
                 scores = load(game, strict=True)
                 recover_competition(db, game, scores)
-                profiles, links = competitive_identity(db)
-                board = ranked(scores, game)
+                board = competitive_board(scores, game, profiles, links)
                 if submission_id:
-                    for i, previous in enumerate(board, 1):
+                    for previous in scores:
                         if previous["id"] != submission_id:
                             continue
                         if (score_owner(previous, profiles, links) != owner or previous["score"] != score
                                 or (owner is None and previous["name"] != name)):
                             return self.send_json(409, {"error": "Submission ID already used."})
-                        return self.send_json(200, {"scores": self.public_list(scores, game),
-                                                   "rank": i, "id": submission_id})
-                if data.get("requireTopTen") is True:
-                    cutoff = board[SHOW - 1]["score"] if len(board) >= SHOW else None
-                    low = game in LOW_GAMES
-                    eligible = (low or score > 0) and (
-                        cutoff is None or (score < cutoff if low else score > cutoff)
-                    )
-                    if not eligible:
-                        return self.send_json(409, {"error": "score does not qualify"})
+                        return self.send_json(200, {"scores": self.public_list(board),
+                                                   "rank": entry_rank(board, submission_id), "id": submission_id})
+                if data.get("requireTopTen") is True and not qualifies_score(board, owner, score, game, profiles, links):
+                    return self.send_json(409, {"error": "score does not qualify"})
                 entry = {"id": submission_id or str(uuid4()), "name": name, "score": score,
                          "t": now, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
                 if game == "laststand":
                     entry["rulesVersion"] = 1
                 if owner is not None:
                     entry["player"] = owner
-                updated = ranked(scores + [entry], game)[:KEEP]
-                prepare_competition(db, game, scores, updated, entry, profiles, links)
+                updated = retain_scores(scores + [entry], game, profiles, links)
+                new_board = competitive_board(updated, game, profiles, links)
+                prepare_competition(db, game, board, new_board, entry, profiles, links)
                 save(game, updated)
                 recover_competition(db, game, updated)
-                rank = next((i + 1 for i, row in enumerate(updated) if row["id"] == entry["id"]), None)
-                return self.send_json(200, {"scores": self.public_list(updated, game), "rank": rank, "id": entry["id"]})
+                return self.send_json(200, {"scores": self.public_list(new_board),
+                                           "rank": entry_rank(new_board, entry["id"]), "id": entry["id"]})
         except (OSError, sqlite3.Error, ValueError):
             return self.send_json(503, {"error": "Score storage is temporarily unavailable."})
 

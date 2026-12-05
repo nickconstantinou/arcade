@@ -1,5 +1,5 @@
 const KEY = "arcade-profile-active";
-let run, base = 0, writeSnapshot, owner;
+let run, base = 0, writeSnapshot, owner, preserveOwner = false;
 
 export function profileActive() {
   try { return localStorage.getItem(KEY) || null; } catch { return null; }
@@ -32,9 +32,19 @@ function ownsSavedRun(saved) {
   } catch { return false; }
 }
 
-export function resumePlayerRun(saved) {
-  if (saved && ownsSavedRun(saved) && typeof saved.id === "string" && Number.isInteger(saved.seconds) &&
-      saved.seconds >= 0 && saved.seconds <= 86400) {
+function validSavedRun(saved) {
+  return saved && typeof saved.id === "string" && Number.isInteger(saved.seconds) &&
+    saved.seconds >= 0 && saved.seconds <= 86400;
+}
+
+export function resumePlayerRun(saved, {preserveOwner: retainOwner = false} = {}) {
+  preserveOwner = retainOwner;
+  if (retainOwner) {
+    // Retain the original snapshot even when this profile cannot claim it.
+    // The observer must not establish a replacement run for this save.
+    run = saved ?? undefined;
+    base = validSavedRun(run) ? run.seconds : 0;
+  } else if (validSavedRun(saved) && ownsSavedRun(saved)) {
     run = saved;
     base = saved.seconds;
   }
@@ -60,16 +70,17 @@ export function ensurePlayer() {
 }
 
 export function creditPlay(game, seconds, result, score) {
+  if (preserveOwner && run && (!validSavedRun(run) || !ownsSavedRun(run))) return;
   const profile = profileActive();
   if (!profile) {
     return ensurePlayer().then(() => creditPlay(game, seconds, result, score)).catch(() => {});
   }
-  if (owner && owner !== profile) return;
+  if (!preserveOwner && owner && owner !== profile) return;
   owner = profile;
   if (!run) run = {id:crypto.randomUUID(), owner, seconds:0};
   const total = Math.max(run.seconds, Math.min(86400, base + seconds));
   const changed = run.seconds !== total;
-  run = {id:run.id, owner, seconds:total};
+  run = {id:run.id, owner:preserveOwner ? run.owner : owner, seconds:total};
   if (changed || seconds === 0) writeSnapshot?.();
   return fetch("/api/players/credit", {
     method:"POST", keepalive:true, body:JSON.stringify({id:run.id, profile:owner, game, seconds:total, result, score}),
