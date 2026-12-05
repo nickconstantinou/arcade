@@ -182,7 +182,7 @@ async function main(){
     const h=hidden.page;
     await h.goto(origin+"/laststand/");await h.locator("#setup").waitFor();
     await h.locator("#begin").click();await h.locator("#startNight").click();
-    const setHidden=value=>h.evaluate(value=>{
+    const setHidden=(value,page=h)=>page.evaluate(value=>{
       Object.defineProperty(document,"hidden",{configurable:true,get:()=>value});
       document.dispatchEvent(new Event("visibilitychange"));
       dispatchEvent(new Event("pagehide"));
@@ -207,20 +207,24 @@ async function main(){
     await h.waitForTimeout(350);
     assert.equal(await setHidden(false),pausedTick);
     assert.equal(await h.evaluate(async()=> (await import('/music.js')).music.want),null);
-    await h.evaluate(async()=>{
+    await hidden.context.close();
+    const perk=await open({width:1000,height:720});
+    const mp=perk.page;
+    await mp.goto(origin+"/laststand/");await mp.locator("#setup").waitFor();
+    await mp.evaluate(async()=>{
       const {Run,endlessConfig}=await import("/laststand/engine.mjs");
       const {PERKS}=await import("/laststand/levels.mjs");
       const r=new Run(endlessConfig());r.choices=Object.keys(PERKS).slice(0,3);
       localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun:null}));
     });
-    await h.reload();await h.locator("#resume").click();
-    await h.locator("#perkDialog").waitFor();
-    const modalTick=await setHidden(true);await setHidden(false);
-    await h.waitForTimeout(350);
-    assert.equal(await setHidden(false),modalTick);
-    assert.ok(await h.locator("#perkDialog").isVisible());
+    await mp.reload();await mp.locator("#resume").click();
+    await mp.locator("#perkDialog").waitFor();
+    const modalTick=await setHidden(true,mp);await setHidden(false,mp);
+    await mp.waitForTimeout(350);
+    assert.equal(await setHidden(false,mp),modalTick);
+    assert.ok(await mp.locator("#perkDialog").isVisible());
     console.log("PASS hidden simulation/audio suspension, timing, deliberate pause and perk modal");
-    await hidden.context.close();
+    await perk.context.close();
 
     const incompatible=await open({width:1000,height:720});
     await incompatible.page.goto(origin+"/?game=laststand&challenge=2500&v=99");
