@@ -59,9 +59,9 @@ export async function fetchBoard(game) {
   } catch { return null; }
 }
 
-export async function postScore(game, name, score) {
+export async function postScore(game, name, score, submissionId = crypto.randomUUID()) {
   const r = await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" },
-    signal: timeoutSignal(8000), body: JSON.stringify({ game, name, score, requireTopTen:true }) });
+    signal: timeoutSignal(8000), body: JSON.stringify({ game, name, score, requireTopTen:true, submissionId }) });
   if (r.status === 409) return null;
   if (!r.ok) throw new Error("save failed");
   return r.json();
@@ -400,6 +400,7 @@ function showSavedScore(overlay, actions, score, result) {
 }
 
 export async function offerScore(game, score, low = false, {celebrate = true} = {}) {
+  const submissionId = crypto.randomUUID();
   // Potion Pour offers scores when leaving an ongoing save.
   if (game === "potionpour") recordProgressScore(game, score);
   else recordResult(game, score);
@@ -431,16 +432,16 @@ export async function offerScore(game, score, low = false, {celebrate = true} = 
     actions.replaceChildren();
     const saving = manageModal(overlay, "Saving score", message);
     try {
-      const result = await postScore(game, name, score);
+      const result = await postScore(game, name, score, submissionId);
       saving();
       if (!result) return null;
       return celebrate ? showSavedScore(overlay, actions, score, result) : result.id;
     } catch {
       saving();
-      return submitScore(game, score, "COULD NOT SAVE AUTOMATICALLY · TRY AGAIN OR SKIP", {celebrate});
+      return submitScore(game, score, "COULD NOT SAVE AUTOMATICALLY · TRY AGAIN OR SKIP", {celebrate, submissionId});
     }
   }
-  return submitScore(game, score, "", {celebrate});
+  return submitScore(game, score, "", {celebrate, submissionId});
 }
 
 export const POTION_SAVE_KEY = "potion-progress";
@@ -490,7 +491,7 @@ export function showPause(game, resume, leave = () => returnToMenu(game)) {
   close = manageModal(overlay, "Paused", resumeButton, () => resumeButton.click());
 }
 
-export function submitScore(game, score, note = "", {celebrate = true} = {}) {
+export function submitScore(game, score, note = "", {celebrate = true, submissionId = crypto.randomUUID()} = {}) {
   const $ = id => document.getElementById(id);
   $("arcade").classList.remove("shared-pause");
   $("arcadeMsg").textContent = "";
@@ -517,7 +518,7 @@ export function submitScore(game, score, note = "", {celebrate = true} = {}) {
       if (!name) { input.focus(); return; }
       save.disabled = skip.disabled = true;
       try {
-        const result = await postScore(game, name, score);
+        const result = await postScore(game, name, score, submissionId);
         if (result) { try { localStorage.setItem("pnp-name", name); } catch {} }
         done(result);
       } catch {

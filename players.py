@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from http.cookies import SimpleCookie, CookieError
 from pathlib import Path
+import json
 import re
 import secrets
 import sqlite3
@@ -48,6 +49,17 @@ def database(data_dir, *, cutover=True):
           );
           CREATE TABLE IF NOT EXISTS bests (
             player TEXT, game TEXT, score INTEGER NOT NULL, PRIMARY KEY(player,game)
+          );
+          CREATE TABLE IF NOT EXISTS competition_baselines (
+            player TEXT PRIMARY KEY
+          );
+          CREATE TABLE IF NOT EXISTS competition_alerts (
+            player TEXT, game TEXT, category TEXT, event_id TEXT NOT NULL,
+            payload TEXT NOT NULL, state INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(player,game,category)
+          );
+          CREATE TABLE IF NOT EXISTS competition_pending (
+            game TEXT PRIMARY KEY, entry_id TEXT NOT NULL, payload TEXT NOT NULL
           );
           CREATE TABLE IF NOT EXISTS meta (
             key TEXT PRIMARY KEY, value TEXT NOT NULL
@@ -204,13 +216,56 @@ def credit(data_dir, token, entry, now=None):
         return True
 
 
+def record_competition_alert(db, player, game, category, event_id, payload):
+    previous = db.execute("""SELECT payload,state FROM competition_alerts
+        WHERE player=? AND game=? AND category=?""", (player, game, category)).fetchone()
+    if previous and previous["state"] == 0 and payload["kind"] == "overtake":
+        old = json.loads(previous["payload"])
+        if old["kind"] == "overtake":
+            payload = {**payload, "fromPosition": old["fromPosition"],
+                       "lostCrown": old["lostCrown"] or payload["lostCrown"],
+                       "leftTopTen": old["leftTopTen"] or payload["leftTopTen"]}
+    db.execute("""INSERT INTO competition_alerts VALUES(?,?,?,?,?,0)
+        ON CONFLICT(player,game,category) DO UPDATE SET
+        event_id=excluded.event_id,payload=excluded.payload,state=0""",
+        (player, game, category, event_id, json.dumps(payload)))
+
+
+def competition_alerts(db, player):
+    alerts = []
+    for row in db.execute("""SELECT game,category,event_id,payload,state
+        FROM competition_alerts WHERE player=? AND state<2""", (player,)):
+        alerts.append({**json.loads(row["payload"]), "game": row["game"],
+                       "category": row["category"], "id": row["event_id"],
+                       "unread": row["state"] == 0})
+    return alerts
+
+
+def acknowledge_competition(db, token, game, category, event_id, dismiss):
+    profile = current(db, token)
+    if not profile:
+        return False
+    # An acknowledgement of an older event must not clear a newer overtake.
+    db.execute("""UPDATE competition_alerts SET state=MAX(state,?)
+        WHERE player=? AND game=? AND category=? AND event_id=?""",
+        (2 if dismiss else 1, profile["id"], game, category, event_id))
+    return True
+
+
 def personal_best(data_dir, token, game, score, low):
     with database(data_dir) as db:
+        db.execute("BEGIN IMMEDIATE")
         profile = current(db, token)
         if profile:
+            player = profile["id"]
+            old = db.execute("SELECT score FROM bests WHERE player=? AND game=?", (player, game)).fetchone()
             compare = "MIN" if low else "MAX"
             db.execute(f"""INSERT INTO bests VALUES(?,?,?) ON CONFLICT(player,game)
-                DO UPDATE SET score={compare}(score,excluded.score)""", (profile["id"], game, score))
+                DO UPDATE SET score={compare}(score,excluded.score)""", (player, game, score))
+            if ((old is None or (score < old["score"] if low else score > old["score"]))
+                    and db.execute("SELECT 1 FROM competition_baselines WHERE player=?", (player,)).fetchone()):
+                record_competition_alert(db, player, game, "best", str(uuid4()),
+                                         {"kind": "best", "score": score})
 
 
 def monday():

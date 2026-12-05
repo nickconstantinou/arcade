@@ -49,3 +49,15 @@ published entry counts, unknown owners occupy their original places, and
 public crown rankings exclude private and unnamed profiles. This is separate
 from play points and personal bests. The existing family-name linking model
 is intended for friendly competition, not proof of a person's identity.
+
+Rival alerts begin on a named player's first successful home summary; only a
+strictly better score from a distinct, verified named rival can generate an
+overtake. Anonymous/name-only or unnamed-session rivals cannot safely be
+identified and are not used to generate named rival alerts. Ties and self
+improvements do not produce overtakes. Unread events are consolidated per game;
+acknowledgements are fenced to the event displayed. A small SQLite pending
+record written before replacing a score file allows the next read or write to
+resolve a process failure between the JSON and SQLite commits. Score files
+remain authoritative. Current clients use a stable score submission ID on
+retry while the entry is retained. Personal bests remain separate from public
+standings; actual improvements after the baseline are recognised.

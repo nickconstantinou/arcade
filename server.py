@@ -7,6 +7,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from functools import partial
 from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 import players
@@ -36,11 +37,18 @@ def path_for(game):
     return os.path.join(DATA_DIR, GAMES[game])
 
 
-def load(game):
+def load(game, *, strict=False):
     try:
         with open(path_for(game)) as f:
-            return json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
+            scores = json.load(f)
+            if strict and not isinstance(scores, list):
+                raise ValueError("Invalid score file")
+            return scores
+    except FileNotFoundError:
+        return []
+    except json.JSONDecodeError:
+        if strict:
+            raise
         return []
 
 
@@ -59,28 +67,93 @@ def ranked(scores, game=None):
     return sorted(scores, key=lambda s: (-s["score"], s["t"]))
 
 
-def competitive_summary(db, player_id):
-    """Read positions from the existing public boards; never infer an owner from a name."""
+def competitive_identity(db):
     profiles = {row["id"]: dict(row) for row in db.execute("SELECT id,name,listed FROM profiles")}
     links = dict(db.execute("SELECT guest,player FROM profile_links"))
+    return profiles, links
+
+
+def score_owner(entry, profiles, links):
+    owner = entry.get("player")
+    owner = links.get(owner, owner) if isinstance(owner, str) else None
+    return owner if owner in profiles else None
+
+
+def competitive_positions(scores, game, profiles, links):
+    """Only the best displayed entry per verified player counts; unknown rows still occupy places."""
+    positions = {}
+    position = 0
+    for entry in ranked(scores, game)[:SHOW]:
+        owner = score_owner(entry, profiles, links)
+        if owner is not None and owner in positions:
+            continue
+        position += 1
+        if owner is not None:
+            positions[owner] = {"position": position, "score": entry["score"]}
+    return positions
+
+
+def recover_competition(db, game, scores):
+    """Resolve a prepared notification batch using the canonical score file."""
+    pending = db.execute("SELECT entry_id,payload FROM competition_pending WHERE game=?", (game,)).fetchone()
+    if not pending:
+        return
+    if any(entry["id"] == pending["entry_id"] for entry in scores):
+        for player, payload in json.loads(pending["payload"]):
+            players.record_competition_alert(db, player, game, "rival", pending["entry_id"], payload)
+    db.execute("DELETE FROM competition_pending WHERE game=?", (game,))
+    db.commit()
+
+
+def prepare_competition(db, game, before, after, entry, profiles, links):
+    """Prepare alerts before replacing the score file. A retry or restart resolves the batch once."""
+    rival = score_owner(entry, profiles, links)
+    # A name-only or unnamed rival cannot reliably establish distinct named identity.
+    if rival is None or profiles[rival]["name"].startswith("-"):
+        return
+    baselines = {row[0] for row in db.execute("SELECT player FROM competition_baselines")}
+    old = competitive_positions(before, game, profiles, links)
+    new = competitive_positions(after, game, profiles, links)
+    events = []
+    for player, previous in old.items():
+        if player == rival or player not in baselines or profiles[player]["name"].startswith("-"):
+            continue
+        current = new.get(player)
+        next_position = current["position"] if current else None
+        better = entry["score"] < previous["score"] if game in LOW_GAMES else entry["score"] > previous["score"]
+        if better and (next_position is None or next_position > previous["position"]):
+            events.append([player, {"kind": "overtake", "rival": profiles[rival]["name"],
+                           "score": previous["score"], "rivalScore": entry["score"],
+                           "fromPosition": previous["position"], "toPosition": next_position,
+                           "lostCrown": previous["position"] == 1, "leftTopTen": current is None}])
+    if rival in baselines and rival in new:
+        previous_alert = db.execute("""SELECT payload FROM competition_alerts
+            WHERE player=? AND game=? AND category='rival'""", (rival, game)).fetchone()
+        previous = old.get(rival)
+        position = new[rival]["position"]
+        if previous_alert and (previous is None or position < previous["position"]):
+            lost = json.loads(previous_alert["payload"])
+            if lost["kind"] == "overtake" and position <= lost["fromPosition"]:
+                events.append([rival, {"kind": "reclaimed", "position": position,
+                                       "score": new[rival]["score"]}])
+    if events:
+        db.execute("INSERT INTO competition_pending VALUES(?,?,?)",
+                   (game, entry["id"], json.dumps(events)))
+        db.commit()
+
+
+def competitive_summary(db, player_id):
+    profiles, links = competitive_identity(db)
     standings = {}
     crowns = {}
     for game in GAMES:
-        seen = set()
-        position = 0
-        for entry in ranked(load(game), game)[:SHOW]:
-            owner = entry.get("player")
-            owner = links.get(owner, owner) if isinstance(owner, str) else None
-            if owner not in profiles:
-                owner = None
-            if owner is not None:
-                if owner in seen:
-                    continue
-                seen.add(owner)
-            position += 1
-            if owner == player_id:
-                standings[game] = {"position": position, "score": entry["score"]}
-            if position == 1 and owner is not None:
+        scores = load(game, strict=True)
+        recover_competition(db, game, scores)
+        positions = competitive_positions(scores, game, profiles, links)
+        if player_id in positions:
+            standings[game] = positions[player_id]
+        for owner, standing in positions.items():
+            if standing["position"] == 1:
                 crowns[owner] = crowns.get(owner, 0) + 1
     ranking = [
         {"id": owner, "name": profiles[owner]["name"], "crowns": count}
@@ -88,8 +161,13 @@ def competitive_summary(db, player_id):
         if profiles[owner]["listed"] and not profiles[owner]["name"].startswith("-")
     ]
     ranking.sort(key=lambda row: (-row["crowns"], row["name"].casefold(), row["id"]))
+    if not profiles[player_id]["name"].startswith("-"):
+        db.execute("INSERT OR IGNORE INTO competition_baselines VALUES(?)", (player_id,))
+        db.commit()
+    alerts = players.competition_alerts(db, player_id)
     return {"standings": standings, "crowns": crowns.get(player_id, 0),
-            "topTen": len(standings), "ranking": ranking}
+            "topTen": len(standings), "ranking": ranking, "alerts": alerts,
+            "unread": sum(alert["unread"] for alert in alerts)}
 
 
 NO_CACHE_PATHS = {
@@ -239,6 +317,16 @@ class Handler(SimpleHTTPRequestHandler):
                 if players.settings(DATA_DIR, token, entry.get("listed"), entry.get("favourite"), GAMES):
                     return self.send_json(200, {})
                 return self.send_json(401, {"error": "Sign in to edit your profile."})
+            if path == "/api/players/competition":
+                game, category, event_id, dismiss = (entry.get(key) for key in ("game", "category", "id", "dismiss"))
+                if (not isinstance(game, str) or game not in GAMES or category not in ("rival", "best")
+                        or not isinstance(event_id, str) or not players.ID.fullmatch(event_id)
+                        or type(dismiss) is not bool):
+                    raise ValueError("Invalid notification acknowledgement.")
+                with players.database(DATA_DIR) as db:
+                    if players.acknowledge_competition(db, token, game, category, event_id, dismiss):
+                        return self.send_json(200, {})
+                return self.send_json(401, {"error": "Player session unavailable."})
             if path == "/api/players/credit":
                 game, ident, seconds, result = (entry.get(key) for key in ("game", "id", "seconds", "result"))
                 score = entry.get("score")
@@ -262,7 +350,7 @@ class Handler(SimpleHTTPRequestHandler):
         if url.path.startswith("/api/players/"):
             try:
                 return self.player_get(url.path, parse_qs(url.query))
-            except (OSError, sqlite3.Error):
+            except (OSError, sqlite3.Error, ValueError):
                 return self.send_json(503, {"error": "Profiles are temporarily unavailable."})
         if self.path.split("?")[0] == "/api/scores":
             qs = parse_qs(urlparse(self.path).query)
@@ -310,44 +398,55 @@ class Handler(SimpleHTTPRequestHandler):
             game = data.get("game", "shutbox")
             if game not in GAMES:
                 raise ValueError
+            submission_id = data.get("submissionId")
+            if submission_id is not None and (not isinstance(submission_id, str) or not players.ID.fullmatch(submission_id)):
+                raise ValueError
             if not NAME_RE.match(name) or type(score) is not int or not 0 <= score <= SCORE_CAPS.get(game, MAX_SCORE):
                 raise ValueError
         except Exception:
             return self.send_json(400, {"error": "bad entry"})
         token = players.token_from(self.headers.get("Cookie"))
-        owner = None
-        if token:
-            if not self.same_origin():
-                return self.send_json(403, {"error": "Same-origin only."})
-            try:
-                with players.database(DATA_DIR) as db:
-                    profile = players.current(db, token)
-                    if profile:
-                        owner = profile["id"]
-                        if not profile["name"].startswith("-"):
-                            # Match the existing client display-name normalization.
-                            name = re.sub(r"[^A-Z0-9 .!?'&_-]", "", profile["name"].strip().upper())[:10]
-            except (OSError, sqlite3.Error):
-                return self.send_json(503, {"error": "Profiles are temporarily unavailable."})
-        with lock:
-            scores = load(game)
-            if data.get("requireTopTen") is True:
+        if token and not self.same_origin():
+            return self.send_json(403, {"error": "Same-origin only."})
+        try:
+            with lock, players.database(DATA_DIR) as db:
+                profile = players.current(db, token)
+                owner = profile["id"] if profile else None
+                if profile and not profile["name"].startswith("-"):
+                    name = re.sub(r"[^A-Z0-9 .!?'&_-]", "", profile["name"].strip().upper())[:10]
+                scores = load(game, strict=True)
+                recover_competition(db, game, scores)
+                profiles, links = competitive_identity(db)
                 board = ranked(scores, game)
-                cutoff = board[SHOW - 1]["score"] if len(board) >= SHOW else None
-                low = game in LOW_GAMES
-                eligible = (low or score > 0) and (
-                    cutoff is None or (score < cutoff if low else score > cutoff)
-                )
-                if not eligible:
-                    return self.send_json(409, {"error": "score does not qualify"})
-            entry = {"id": "%x%04x" % (int(now * 1000), len(scores)), "name": name, "score": score,
-                     "t": now, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
-            if owner is not None:
-                entry["player"] = owner
-            scores = ranked(scores + [entry], game)[:KEEP]
-            save(game, scores)
-            rank = next((i + 1 for i, s in enumerate(scores) if s["id"] == entry["id"]), None)
-            return self.send_json(200, {"scores": self.public_list(scores, game), "rank": rank, "id": entry["id"]})
+                if submission_id:
+                    for i, previous in enumerate(board, 1):
+                        if previous["id"] != submission_id:
+                            continue
+                        if (score_owner(previous, profiles, links) != owner or previous["score"] != score
+                                or (owner is None and previous["name"] != name)):
+                            return self.send_json(409, {"error": "Submission ID already used."})
+                        return self.send_json(200, {"scores": self.public_list(scores, game),
+                                                   "rank": i, "id": submission_id})
+                if data.get("requireTopTen") is True:
+                    cutoff = board[SHOW - 1]["score"] if len(board) >= SHOW else None
+                    low = game in LOW_GAMES
+                    eligible = (low or score > 0) and (
+                        cutoff is None or (score < cutoff if low else score > cutoff)
+                    )
+                    if not eligible:
+                        return self.send_json(409, {"error": "score does not qualify"})
+                entry = {"id": submission_id or str(uuid4()), "name": name, "score": score,
+                         "t": now, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
+                if owner is not None:
+                    entry["player"] = owner
+                updated = ranked(scores + [entry], game)[:KEEP]
+                prepare_competition(db, game, scores, updated, entry, profiles, links)
+                save(game, updated)
+                recover_competition(db, game, updated)
+                rank = next((i + 1 for i, row in enumerate(updated) if row["id"] == entry["id"]), None)
+                return self.send_json(200, {"scores": self.public_list(updated, game), "rank": rank, "id": entry["id"]})
+        except (OSError, sqlite3.Error, ValueError):
+            return self.send_json(503, {"error": "Score storage is temporarily unavailable."})
 
 
 if __name__ == "__main__":
