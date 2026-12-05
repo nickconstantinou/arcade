@@ -144,6 +144,7 @@ function updateOptions(game) {
   const selectedGame = params.get("game") === game.id;
   const url = challengeURL(game.url, selectedGame ? challengeTarget() : null);
   if (selectedGame) {
+    if(game.id==="laststand"&&challengeTarget()!==null&&!params.has("v"))url.searchParams.set("v","1");
     for (const [key, value] of params) {
       if (key !== "game" && key !== "player" && key !== "challenge") url.searchParams.set(key, value);
     }
