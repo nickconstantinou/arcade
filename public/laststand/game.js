@@ -145,7 +145,7 @@ $("undo").onclick=()=>{if(active()&&run.undo()){persist();tile=-1;hud();}};
 function chooseTile(t,build){
  if(!active()||!(run.phase==="day"||run.survival&&run.phase==="night")||t<0)return;tile=t;
  if(build&&!run.get(t)&&run.validTile(t)){
-  if(run.edit(selected,t)){persist();tell(DEFENCES[selected].name+" built");}else tell("Not enough scrap");
+  if(run.edit(selected,t)){persist();tell(DEFENCES[selected].name+" built");}else tell("Tile occupied or not enough scrap");
  }else if(build&&!run.validTile(t))tell("Choose an open build tile.");
  hud();
 }
