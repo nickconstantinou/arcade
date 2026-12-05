@@ -34,7 +34,7 @@ async function main(){
       assert.equal(await page.locator("#mapPreview span").count(),169);
       await page.locator("#begin").click();
       assert.ok(await page.locator("#buildPanel").isVisible());
-      assert.equal(await page.locator("#startNight").isVisible(),false);
+      assert.equal(await page.locator("#startNight").count(),0);
       await page.waitForFunction(()=>/^3:/.test(document.querySelector("#wave").textContent),null,{timeout:5000});
       const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")));
       assert.equal(saved.run.rules,2);assert.equal(saved.run.config.level,id);assert.equal(saved.run.phase,"night");
@@ -50,17 +50,24 @@ async function main(){
     await page.locator("#setup").waitFor({state:"visible",timeout:30000});
     assert.equal(await page.locator("#fatal").isVisible(),false);
     assert.equal(await page.locator("#arcade").isVisible(),false);
-    await page.locator("#mode").selectOption("campaign");
+    assert.deepEqual(await page.locator("#mode option").evaluateAll(options=>options.map(o=>o.value)),["survival","survival-daily"]);
     await page.locator("#begin").click();
-    await page.waitForFunction(()=>document.querySelector("#scrap").textContent==="235");
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.rules===2);
+    const buildTile=await page.evaluate(async()=>{
+      const {Run}=await import("/laststand/engine.mjs");
+      const r=Run.restore(JSON.parse(localStorage.getItem("arcade-save:laststand")).run);
+      return Array.from({length:169},(_,i)=>i).find(t=>r.validTile(t)&&!r.get(t)&&!r.enemies.some(e=>e.tile===t||e.to===t)&&Math.abs(t%13-r.objective%13)+Math.abs(Math.floor(t/13)-Math.floor(r.objective/13))<=2);
+    });
+    const objective=await page.evaluate(async()=>{const {SURVIVAL_MAPS}=await import("/laststand/levels.mjs");return SURVIVAL_MAPS[0].objective;});
     await page.locator("#board").focus();
-    await page.keyboard.press("ArrowUp");await page.keyboard.press("Enter");
-    await page.waitForFunction(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.structures.length===1);
+    const dx=buildTile%13-objective%13,dy=Math.floor(buildTile/13)-Math.floor(objective/13);
+    for(let i=0;i<Math.abs(dx);i++)await page.keyboard.press(dx<0?"ArrowLeft":"ArrowRight");
+    for(let i=0;i<Math.abs(dy);i++)await page.keyboard.press(dy<0?"ArrowUp":"ArrowDown");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(t=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.structures.some(s=>s.tile===t&&s.kind==="gun"),buildTile);
     assert.match(await page.locator("#detail").textContent(),/Machine gun/);
     await page.locator("#upgrade").click();
-    await page.waitForFunction(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.structures[0].tier===2);
-    await page.locator("#startNight").click();
-    await page.waitForFunction(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.phase==="night");
+    await page.waitForFunction(t=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.structures.some(s=>s.tile===t&&s.tier===2),buildTile);
     await page.locator("#pause").click();
     await page.getByRole("button",{name:"RESUME",exact:true}).waitFor();
     assert.equal(await page.locator("#arcade").isVisible(),true);
@@ -68,7 +75,7 @@ async function main(){
     const checkpoint=await page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.tick);
     await page.reload();await page.locator("#resume").click();
     await page.waitForFunction(t=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.tick>=t,checkpoint);
-    assert.equal(await page.locator("#nightPanel").isVisible(),true);
+    assert.equal(await page.locator("#buildPanel").isVisible(),true);
     await page.locator("#ability").click();
     assert.equal(await page.locator("#ability").isDisabled(),true);
     await desktop.context.close();
@@ -76,50 +83,52 @@ async function main(){
     await crowd.page.goto(origin+"/laststand/");
     await crowd.page.locator("#setup").waitFor();
     await crowd.page.evaluate(async()=>{
-      const {Run,endlessConfig}=await import("/laststand/engine.mjs");
-      const r=new Run(endlessConfig("freeze"));r.wave=90;r.startNight();
-      r.queue=Array.from({length:300},(_,i)=>({kind:["walker","runner","brute","bloater","armored","titan"][i%6],tile:6}));r.spawned=300;
-      r.freeze=120;r.nightTick=1;r.tick=1;
-      r.enemies=Array.from({length:300},(_,i)=>{const x=i%13,y=Math.floor(i/13)%13,tile=y*13+x;const safe=r.level.scenery.includes(tile)?6:tile;return{id:i+1,kind:r.queue[i].kind,tile:safe,to:safe,progress:0,x:safe%13,y:Math.floor(safe/13),hp:50,max:50,cd:0,angle:0};});r.nextId=301;
+      const {Run,survivalConfig}=await import("/laststand/engine.mjs");
+      const r=new Run(survivalConfig(0,"freeze"));r.wave=20;r.startWave();
+      r.queue=Array.from({length:300},(_,i)=>({kind:["walker","runner","brute","bloater","armored","titan"][i%6],tile:r.level.gates[0]}));r.spawned=300;
+      r.structures=[];r.freeze=120;r.nightTick=1;r.tick=1;
+      r.enemies=Array.from({length:300},(_,i)=>{const x=i%13,y=Math.floor(i/13)%13,tile=y*13+x;const safe=r.level.scenery.includes(tile)?r.level.gates[0]:tile;return{id:i+1,kind:r.queue[i].kind,tile:safe,to:safe,progress:0,x:safe%13,y:Math.floor(safe/13),hp:50,max:50,cd:0,angle:0};});r.nextId=301;
       localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun:null,submitted:false}));
     });
     await crowd.page.reload();await crowd.page.locator("#resume").click();
-    await crowd.page.waitForFunction(()=>document.querySelector("#alive").textContent==="300");
+    await crowd.page.waitForFunction(()=>document.querySelector("#preview").textContent.includes("300 zombies"));
     assert.equal(await crowd.page.locator("#fatal").isVisible(),false);
     await crowd.context.close();
     for(const viewport of [{width:390,height:844},{width:844,height:390}]){
       const {context,page}=await open(viewport,true);
-      await page.goto(origin+"/laststand/?challenge=2500");
+      await page.goto(origin+"/laststand/?challenge=2500&v=2");
       await page.locator("#setup").waitFor();
-      assert.equal(await page.locator("#mode").inputValue(),"endless");
+      assert.equal(await page.locator("#mode").inputValue(),"survival");
       assert.match(await page.locator("#challenge").textContent(),/2,500/);
       await page.locator("#begin").click();
       assert.equal(await page.locator("#fatal").isVisible(),false);
       const rect=await page.locator("#board").boundingBox();
-      // Orthographic projection of tile (6,5), using the fixed camera basis.
+      // Orthographic projection of a valid build tile using the fixed camera basis.
+      const tile=await page.evaluate(async()=>{const {Run}=await import("/laststand/engine.mjs");const r=Run.restore(JSON.parse(localStorage.getItem("arcade-save:laststand")).run);return Array.from({length:169},(_,i)=>i).find(t=>r.validTile(t)&&!r.get(t)&&!r.enemies.some(e=>e.tile===t||e.to===t)&&Math.abs(t%13-6)<=2&&Math.abs(Math.floor(t/13)-6)<=2);});
       const eye=[9,19,15],len=Math.hypot(...eye),horizontal=Math.hypot(eye[0],eye[2]);
       const right=[eye[2]/horizontal,0,-eye[0]/horizontal];
       const up=[-eye[0]*eye[1]/(horizontal*len),horizontal/len,-eye[2]*eye[1]/(horizontal*len)];
       const aspect=rect.width/rect.height,half=Math.max(9.1,9.35/aspect);
-      const px=rect.x+rect.width*(.5+(-right[2])/(2*half*aspect));
-      const py=rect.y+rect.height*(.5-(-up[2])/(2*half));
+      const x=tile%13-6,z=Math.floor(tile/13)-6;
+      const px=rect.x+rect.width*(.5+(x*right[0]+z*right[2])/(2*half*aspect));
+      const py=rect.y+rect.height*(.5-(x*up[0]+z*up[2])/(2*half));
       await page.touchscreen.tap(px,py);
-      await page.waitForFunction(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.structures.some(s=>s.tile===71));
-      assert.ok(await page.locator("#startNight").isVisible());
+      await page.waitForFunction(t=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.structures.some(s=>s.tile===t),tile);
+      assert.ok(await page.locator("#buildPanel").isVisible());
       assert.ok(await page.locator("#game").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1));
       if(process.env.LASTSTAND_CAPTURE==="1"&&viewport.width===390){const shot=await page.screenshot({type:"jpeg",quality:45});console.log("LASTSTAND_PORTRAIT:"+shot.toString("base64"));}
       await context.close();
     }
     const daily=await open({width:390,height:844},true);
-    await daily.page.goto(origin+"/laststand/?v=1&mode=daily&day=2026-12-05&target=1000");
+    await daily.page.goto(origin+"/laststand/?v=2&mode=survival-daily&day=2026-12-05&target=1000");
     await daily.page.locator("#setup").waitFor();
-    assert.equal(await daily.page.locator("#mode").inputValue(),"daily");
+    assert.equal(await daily.page.locator("#mode").inputValue(),"survival-daily");
     assert.equal(await daily.page.locator("#day").inputValue(),"2026-12-05");
     assert.equal(await daily.page.locator("#chosenAbility").isDisabled(),true);
     await daily.page.locator("#begin").click();
     const state=await daily.page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run);
-    assert.equal(state.config.mode,"daily");assert.equal(state.config.day,"2026-12-05");
+    assert.equal(state.config.mode,"survival");assert.equal(state.config.day,"2026-12-05");
     await daily.context.close();
 
     // Post-merge regressions: keep the terminal result across uncertain publication.
@@ -129,8 +138,8 @@ async function main(){
     await p.locator("#setup").waitFor();
     await p.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
     const seededCredit=await p.evaluate(async()=>{
-      const {Run,endlessConfig}=await import("/laststand/engine.mjs");
-      const r=new Run(endlessConfig());r.phase="over";r.hp=0;r.score=2500;
+      const {Run,survivalConfig}=await import("/laststand/engine.mjs");
+      const r=new Run(survivalConfig(0));r.phase="over";r.hp=0;r.score=2500;
       const owner=localStorage.getItem("arcade-profile-active"),id=crypto.randomUUID();
       for(const seconds of [0,5]){
         const response=await fetch("/api/players/credit",{
@@ -192,7 +201,7 @@ async function main(){
     await p.locator("#leaderboard").click();await p.locator("#entrySave").click();
     await p.waitForURL("**/?game=laststand*");
     assert.equal(attempts,3);
-    assert.deepEqual(versions,[1,1,1]);
+    assert.deepEqual(versions,[2,2,2]);
     assert.equal(await p.evaluate(()=>localStorage.getItem("arcade-save:laststand")),null);
     const board=await (await fetch(origin+"/api/scores?game=laststand")).json();
     assert.equal(board.scores.filter(row=>row.id===firstId).length,1);
@@ -203,7 +212,7 @@ async function main(){
     const hidden=await open({width:1000,height:720});
     const h=hidden.page;
     await h.goto(origin+"/laststand/");await h.locator("#setup").waitFor();
-    await h.locator("#mode").selectOption("campaign");await h.locator("#begin").click();await h.locator("#startNight").click();
+    await h.locator("#begin").click();
     const setHidden=(value,page=h)=>page.evaluate(value=>{
       Object.defineProperty(document,"hidden",{configurable:true,get:()=>value});
       document.dispatchEvent(new Event("visibilitychange"));
@@ -230,30 +239,29 @@ async function main(){
     assert.equal(await setHidden(false),pausedTick);
     assert.equal(await h.evaluate(async()=> (await import('/music.js')).music.want),null);
     await hidden.context.close();
-    const perk=await open({width:1000,height:720});
-    const mp=perk.page;
-    await mp.goto(origin+"/laststand/");await mp.locator("#setup").waitFor();
-    await mp.evaluate(async()=>{
-      const {Run,endlessConfig}=await import("/laststand/engine.mjs");
-      const {PERKS}=await import("/laststand/levels.mjs");
-      const r=new Run(endlessConfig());r.choices=Object.keys(PERKS).slice(0,3);
-      localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun:null}));
+    console.log("PASS hidden simulation/audio suspension, timing and deliberate pause");
+    // A retired completed save cannot launch v1 or silently disappear.
+    const retired=await open({width:390,height:844},true);
+    await retired.page.goto(origin+"/laststand/");await retired.page.locator("#setup").waitFor();
+    const old=await retired.page.evaluate(()=>{
+      const saved={version:1,run:{rules:1,config:{mode:"endless"},phase:"over",wave:3,score:1234},playerRun:{id:"original-credit"},submission:{id:"original-submission"}};
+      localStorage.setItem("arcade-save:laststand",JSON.stringify(saved));return saved;
     });
-    await mp.reload();await mp.locator("#resume").click();
-    await mp.locator("#perkDialog").waitFor();
-    const modalTick=await setHidden(true,mp);await setHidden(false,mp);
-    await mp.waitForTimeout(350);
-    assert.equal(await setHidden(false,mp),modalTick);
-    assert.ok(await mp.locator("#perkDialog").isVisible());
-    console.log("PASS hidden simulation/audio suspension, timing, deliberate pause and perk modal");
-    await perk.context.close();
+    await retired.page.reload();await retired.page.locator("#setup").waitFor();
+    assert.equal(await retired.page.locator("#resume").isVisible(),false);
+    assert.match(await retired.page.locator("#retiredSave").textContent(),/retired rules/);
+    assert.deepEqual(await retired.page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand"))),old);
+    await retired.page.locator("#begin").click();
+    assert.deepEqual(await retired.page.evaluate(()=>JSON.parse(localStorage.getItem("laststand:retired-run:v1"))),old);
+    assert.equal(await retired.page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.rules),2);
+    await retired.context.close();
 
     const incompatible=await open({width:1000,height:720});
     await incompatible.page.goto(origin+"/?game=laststand&challenge=2500&v=99");
     await incompatible.page.locator("#play").click();
     await incompatible.page.locator("#setup").waitFor();
     assert.match(await incompatible.page.locator("#challenge").textContent(),/unsupported rules version/i);
-    assert.equal(await incompatible.page.locator("#mode").inputValue(),"campaign");
+    assert.equal(await incompatible.page.locator("#mode").inputValue(),"survival");
     await incompatible.context.close();
     console.log("PASS unsupported rules remain explicit across the shared menu launch");
 
@@ -263,8 +271,8 @@ async function main(){
       await view.locator("#setup").waitFor();
       await view.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
       await view.evaluate(async({score,playerRun})=>{
-        const {Run,endlessConfig}=await import("/laststand/engine.mjs");
-        const r=new Run(endlessConfig());r.phase="over";r.hp=0;r.score=score;
+        const {Run,survivalConfig}=await import("/laststand/engine.mjs");
+        const r=new Run(survivalConfig(0));r.phase="over";r.hp=0;r.score=score;
         localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun}));
         localStorage.setItem("pnp-name","REVIEW");
       },{score,playerRun});
@@ -276,7 +284,7 @@ async function main(){
     await rp.evaluate(()=>Object.defineProperty(navigator,"share",{configurable:true,value:async item=>{window.lastShared=item.url;}}));
     await rp.locator("#share").click();
     await rp.waitForFunction(()=>window.lastShared);
-    assert.equal(new URL(await rp.evaluate(()=>window.lastShared)).searchParams.get("v"),"1");
+    assert.equal(new URL(await rp.evaluate(()=>window.lastShared)).searchParams.get("v"),"2");
     await rp.locator("#leaderboard").click();
     await retained.context.setOffline(true);
     await rp.locator("#entrySave").click();
@@ -334,11 +342,10 @@ async function main(){
     await up.goto(origin+"/laststand/");await up.locator("#setup").waitFor();
     await up.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
     await up.evaluate(async playerRun=>{
-      const {Run,endlessConfig}=await import("/laststand/engine.mjs");
-      const {OBJECTIVE}=await import("/laststand/levels.mjs");
-      const r=new Run(endlessConfig());r.startNight();r.hp=1;r.score=8300;r.freeze=60;
+      const {Run,survivalConfig}=await import("/laststand/engine.mjs");
+      const r=new Run(survivalConfig(0));r.structures=[];r.hp=1;r.score=8300;r.freeze=60;
       r.spawned=1;r.nextId=2;
-      r.enemies=[{id:1,kind:"walker",tile:OBJECTIVE,to:OBJECTIVE,progress:0,x:6,y:6,hp:50,max:50,cd:0,angle:0}];
+      r.enemies=[{id:1,kind:"walker",tile:r.objective,to:r.objective,progress:0,x:r.objective%13,y:Math.floor(r.objective/13),hp:50,max:50,cd:0,angle:0}];
       localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun}));
       localStorage.setItem("pnp-name","REVIEW");
     },originalCredit);
