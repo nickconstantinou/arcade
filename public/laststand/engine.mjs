@@ -70,7 +70,7 @@ export class Run {
   if(!(this.phase==="day"||this.survival&&this.phase==="night")||!this.validTile(tile)||this.choices.length)return false;
   const s=this.get(tile);let cost;
   if(action==="build"){if(s||!Object.hasOwn(DEFENCES,kind)||this.survival&&this.enemies.some(e=>e.tile===tile||e.to===tile))return false;cost=this.cost(kind);}
-  else if(s?.hazard)return false;
+  else if(s?.hazard){if(action!=="detonate"||!this.survival)return false;this.events=[];this.damageStructure(s,s.hp);this.structures=this.structures.filter(v=>v.hp>0);this.enemies=this.enemies.filter(v=>v.hp>0);return true;}
   else if(!s)return false;
   else if(action==="upgrade"){if(s.kind==="spike"||s.tier===3)return false;cost=this.cost(s.kind,s.tier+1);}
   else if(action==="repair"){cost=Math.ceil((this.maxHP(s.kind,s.tier)-s.hp)/5);if(cost<=0)return false;}
@@ -115,7 +115,7 @@ export class Run {
   if(kind==="airstrike"){for(const e of this.enemies)this.hit(e,95,"airstrike");this.events.push({kind:"airstrike"});this.enemies=this.enemies.filter(e=>e.hp>0);this.structures=this.structures.filter(s=>s.hp>0);}
   else if(kind==="freeze")this.freeze=120;
   else if(kind==="overdrive")this.buff=160;
-  else {this.hp=Math.min(100,this.hp+40);for(const s of this.structures)if(s.hp>0)s.hp=this.maxHP(s.kind,s.tier);this.dirty=true;}
+  else {this.hp=Math.min(100,this.hp+40);for(const s of this.structures)if(s.hp>0&&!s.hazard)s.hp=this.maxHP(s.kind,s.tier);this.dirty=true;}
   return true;
  }
  choose(perk){if(this.phase!=="day"||!this.choices.includes(perk))return false;this.perks[perk]=this.count(perk)+1;this.choices=[];if(perk==="steel"||perk==="walls")for(const s of this.structures)s.hp=this.maxHP(s.kind,s.tier);this.dirty=true;return true;}
