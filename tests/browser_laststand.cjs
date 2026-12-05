@@ -23,12 +23,34 @@ async function main(){
       const page=await context.newPage();page.on("pageerror",e=>errors.push(e.message));
       return{context,page};
     }
+    // The default mode is the new survival game, including distinct map previews.
+    for(let id=0;id<8;id++){
+      const viewport=id%2===0?{width:390,height:844}:{width:844,height:390};
+      const {context,page}=await open(viewport,true);
+      await page.goto(origin+"/laststand/");
+      await page.locator("#setup").waitFor();
+      assert.equal(await page.locator("#mode").inputValue(),"survival");
+      await page.locator("#mapChoice").selectOption(String(id));
+      assert.equal(await page.locator("#mapPreview span").count(),169);
+      await page.locator("#begin").click();
+      assert.ok(await page.locator("#buildPanel").isVisible());
+      assert.equal(await page.locator("#startNight").isVisible(),false);
+      await page.waitForFunction(()=>/^3:/.test(document.querySelector("#wave").textContent),null,{timeout:5000});
+      const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")));
+      assert.equal(saved.run.rules,2);assert.equal(saved.run.config.level,id);assert.equal(saved.run.phase,"night");
+      assert.equal(await page.locator("#fatal").isVisible(),false);
+      assert.ok(await page.locator("#game").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      if(process.env.LASTSTAND_CAPTURE_DIR)await page.screenshot({path:join(process.env.LASTSTAND_CAPTURE_DIR,"map-"+(id+1)+".png")});
+      await context.close();
+    }
+    console.log("PASS eight survival maps, immediate combat, mobile HUD and versioned save");
     const desktop=await open({width:1280,height:800});
     const page=desktop.page;
     await page.goto(origin+"/laststand/");
     await page.locator("#setup").waitFor({state:"visible",timeout:30000});
     assert.equal(await page.locator("#fatal").isVisible(),false);
     assert.equal(await page.locator("#arcade").isVisible(),false);
+    await page.locator("#mode").selectOption("campaign");
     await page.locator("#begin").click();
     await page.waitForFunction(()=>document.querySelector("#scrap").textContent==="235");
     await page.locator("#board").focus();
@@ -181,7 +203,7 @@ async function main(){
     const hidden=await open({width:1000,height:720});
     const h=hidden.page;
     await h.goto(origin+"/laststand/");await h.locator("#setup").waitFor();
-    await h.locator("#begin").click();await h.locator("#startNight").click();
+    await h.locator("#mode").selectOption("campaign");await h.locator("#begin").click();await h.locator("#startNight").click();
     const setHidden=(value,page=h)=>page.evaluate(value=>{
       Object.defineProperty(document,"hidden",{configurable:true,get:()=>value});
       document.dispatchEvent(new Event("visibilitychange"));
