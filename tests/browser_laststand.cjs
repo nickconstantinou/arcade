@@ -28,6 +28,7 @@ async function main(){
     await page.goto(origin+"/laststand/");
     await page.locator("#setup").waitFor({state:"visible",timeout:30000});
     assert.equal(await page.locator("#fatal").isVisible(),false);
+    assert.equal(await page.locator("#arcade").isVisible(),false);
     await page.locator("#begin").click();
     await page.waitForFunction(()=>document.querySelector("#scrap").textContent==="235");
     await page.locator("#board").focus();
@@ -40,6 +41,8 @@ async function main(){
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.phase==="night");
     await page.locator("#pause").click();
     await page.getByRole("button",{name:"RESUME",exact:true}).waitFor();
+    assert.equal(await page.locator("#arcade").isVisible(),true);
+    assert.equal(await page.locator("#arcade").evaluate(el=>getComputedStyle(el).position),"fixed");
     const checkpoint=await page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.tick);
     await page.reload();await page.locator("#resume").click();
     await page.waitForFunction(t=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.tick>=t,checkpoint);
@@ -47,6 +50,21 @@ async function main(){
     await page.locator("#ability").click();
     assert.equal(await page.locator("#ability").isDisabled(),true);
     await desktop.context.close();
+    const crowd=await open({width:1000,height:720});
+    await crowd.page.goto(origin+"/laststand/");
+    await crowd.page.locator("#setup").waitFor();
+    await crowd.page.evaluate(async()=>{
+      const {Run,endlessConfig}=await import("/laststand/engine.mjs");
+      const r=new Run(endlessConfig("freeze"));r.wave=90;r.startNight();
+      r.queue=Array.from({length:300},(_,i)=>({kind:["walker","runner","brute","bloater","armored","titan"][i%6],tile:6}));r.spawned=300;
+      r.freeze=120;r.nightTick=1;r.tick=1;
+      r.enemies=Array.from({length:300},(_,i)=>{const x=i%13,y=Math.floor(i/13)%13,tile=y*13+x;const safe=r.level.scenery.includes(tile)?6:tile;return{id:i+1,kind:r.queue[i].kind,tile:safe,to:safe,progress:0,x:safe%13,y:Math.floor(safe/13),hp:50,max:50,cd:0,angle:0};});r.nextId=301;
+      localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun:null,submitted:false}));
+    });
+    await crowd.page.reload();await crowd.page.locator("#resume").click();
+    await crowd.page.waitForFunction(()=>document.querySelector("#alive").textContent==="300");
+    assert.equal(await crowd.page.locator("#fatal").isVisible(),false);
+    await crowd.context.close();
     for(const viewport of [{width:390,height:844},{width:844,height:390}]){
       const {context,page}=await open(viewport,true);
       await page.goto(origin+"/laststand/?challenge=2500");
@@ -67,6 +85,8 @@ async function main(){
       await page.waitForFunction(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.structures.some(s=>s.tile===71));
       assert.ok(await page.locator("#startNight").isVisible());
       assert.ok(await page.locator("#game").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1));
+      if(process.env.LASTSTAND_CAPTURE==="1"&&viewport.width===390){const shot=await page.screenshot({type:"jpeg",quality:45});console.log("LASTSTAND_PORTRAIT:"+shot.toString("base64"));}
       await context.close();
     }
     const daily=await open({width:390,height:844},true);
@@ -78,8 +98,16 @@ async function main(){
     await daily.page.locator("#begin").click();
     const state=await daily.page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run);
     assert.equal(state.config.mode,"daily");assert.equal(state.config.day,"2026-12-05");
+    await daily.context.close();
+    const offline=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"allow"});
+    const offlinePage=await offline.newPage();offlinePage.on("pageerror",e=>errors.push(e.message));
+    await offlinePage.goto(origin+"/laststand/");await offlinePage.locator("#setup").waitFor();
+    await offlinePage.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
+    await offline.setOffline(true);await offlinePage.reload();await offlinePage.locator("#setup").waitFor();
+    await offlinePage.locator("#begin").click();assert.equal(await offlinePage.locator("#fatal").isVisible(),false);
+    await offline.close();
     assert.deepEqual(errors,[]);
-    console.log("Last Stand desktop, portrait, landscape, touch, pause/resume and daily/rematch smoke checks passed.");
+    console.log("Last Stand desktop, portrait, landscape, touch, pause/resume, daily/rematch, 300-enemy rendering and offline smoke checks passed.");
   }finally{await browser?.close();server.kill();await new Promise(resolve=>server.once("exit",resolve));rmSync(temp,{recursive:true,force:true});}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

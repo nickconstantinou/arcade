@@ -11,3 +11,18 @@ dialog{background:linear-gradient(155deg,#2d484a,#182f36);border:1px solid #7084
 @media(min-width:700px) and (orientation:landscape){#game{grid-template-columns:minmax(0,1fr) minmax(260px,330px);grid-template-rows:auto minmax(0,1fr);gap:12px}.masthead{grid-column:1/-1}#controls{grid-template-rows:minmax(0,1fr) auto auto;overflow-y:auto;padding:12px;align-content:start}#defences{grid-template-columns:repeat(2,minmax(0,1fr))}.defence{min-height:48px}#location{max-width:none}#detail{font-size:12px;min-height:32px}}
 @media(max-height:650px) and (orientation:portrait){#game{gap:5px;padding:5px}.masthead{gap:6px}.eyebrow{font-size:8px}#controls{gap:4px;padding:5px}.defence{min-height:44px}#detail{min-height:23px}#actions button{min-height:44px}.options button{min-height:30px}}
 @media(max-height:460px) and (orientation:landscape){#game{grid-template-columns:minmax(0,1fr) minmax(230px,280px);grid-template-rows:auto minmax(0,1fr);gap:5px;padding:5px}.masthead{grid-column:1/-1}h1{font-size:20px}#controls{overflow-y:auto;grid-template-rows:auto auto auto;gap:5px;padding:5px}.sectionTitle{font-size:9px}#defences{grid-template-columns:repeat(3,minmax(0,1fr))}.defence{display:block;text-align:center;padding:3px;min-height:44px}.defence span:first-child{display:none}.defence strong{font-size:10px}#detail{min-height:16px;font-size:10px}}
+
+/* Shared Arcade pause, score entry and result overlay. Unlike native dialogs,
+   arcade.js toggles the show class and supplies focus trapping. */
+body{overflow:hidden}
+.arcade{position:fixed;inset:0;z-index:20;display:none;place-items:center;overflow:auto;background:#091b20db;padding:12px}
+.arcade.show{display:grid}
+.arcade #crt{background:linear-gradient(155deg,#304b4b,#1b3339);border:1px solid #849388;border-radius:18px;width:min(420px,100%);padding:24px;text-align:center;box-shadow:0 20px 70px #0008}
+.arcade #logo{margin:0 0 14px;font-size:25px;color:var(--gold)}
+.arcade #arcadeMsg{margin:0 0 14px;color:var(--muted);font-size:13px}
+.arcade #arcadeMsg:empty{display:none}
+.arcade #arcadeActions{display:flex;flex-direction:column;gap:8px;align-items:stretch}
+.arcade #entry label{display:block;color:var(--muted);font-size:13px}
+.arcade #entryName{display:block;width:min(100%,260px);margin:10px auto;text-transform:uppercase}
+.arcade #entryInfo{margin:0 0 10px;color:var(--gold)}
+.arcade .abtn{min-height:44px;padding:10px 14px}

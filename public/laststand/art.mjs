@@ -192,6 +192,7 @@ export function createArt(canvas) {
  }
  const parts={shadow:inst("disc",300,shadowMaterial),torso:inst("box",300),belly:inst("sphere",300),head:inst("sphere",300),arms:inst("box",600),legs:inst("box",600),eyes:inst("box",600, new THREE.MeshBasicMaterial({color:0xffffff})),helmet:inst("rock",300),shoulder:inst("box",600)};
  const beams=inst("box",maxEffects,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.85})),sparks=inst("sphere",maxEffects,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.82})),smoke=inst("rock",maxEffects,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.32,depthWrite:false}));
+ const fallenBody=inst("box",maxEffects),fallenHead=inst("sphere",maxEffects),debris=inst("box",maxEffects);
  const counts={};
  function stamp(m,key,x,y,z,sx,sy,sz,rx,ry,rz,color){
   const i=counts[key]||0;if(i>=m.instanceMatrix.count)return;
@@ -233,19 +234,32 @@ export function createArt(canvas) {
     const x=e.x??(e.tile!==undefined?e.tile%SIZE:6),z=e.y??(e.tile!==undefined?Math.floor(e.tile/SIZE):6);
     const color=e.kind==="defeat"?0xbed28e:0xf3b065;
     for(let i=0;i<(quality?4:1);i++)pushEffect({type:"spark",x:x+(Math.random()-.5)*.5,z:z+(Math.random()-.5)*.5,y:.22+Math.random()*.32,color,life:.38,max:.38,size:.15+Math.random()*.16});
-    if(e.kind!=="defeat")pushEffect({type:"smoke",x,z,y:.25,color:0x9f9b84,life:1,max:1,size:.46});
+    if(e.kind==="defeat"){
+     const def=ENEMIES[e.enemy];if(def)pushEffect({type:"fall",x,z,color:def.color,size:def.scale,angle:Math.random()*6.28,life:.56,max:.56});
+    }else{
+     pushEffect({type:"smoke",x,z,y:.25,color:0x9f9b84,life:1,max:1,size:.46});
+     if(e.kind==="break")for(let i=0;i<(quality?4:2);i++)pushEffect({type:"debris",x:x+(Math.random()-.5)*.7,z:z+(Math.random()-.5)*.7,color:0xa77d55,angle:Math.random()*6.28,life:.60,max:.60,size:.32+Math.random()*.22});
+    }
    }
   }
  }
  function fx(dt){
-  counts.beam=counts.spark=counts.smoke=0;
+  counts.beam=counts.spark=counts.smoke=counts.fallenBody=counts.fallenHead=counts.debris=0;
   for(let i=effects.length-1;i>=0;i--){const e=effects[i];e.life-=dt;if(e.life<=0){effects[i]=effects[effects.length-1];effects.pop();continue;}
    const life=e.life/e.max;
    if(e.type==="beam"){const dx=e.tx-e.x,dz=e.tz-e.z,len=Math.hypot(dx,dz);stamp(beams,"beam",(e.x+e.tx)/2,.50,(e.z+e.tz)/2,.035,.035,Math.max(.03,len),0,Math.atan2(dx,dz),0,e.color);}
    else if(e.type==="spark"){stamp(sparks,"spark",e.x,e.y+(1-life)*.34,e.z,e.size*life,e.size*life,e.size*life,0,0,0,e.color);}
-   else stamp(smoke,"smoke",e.x,e.y+(1-life)*.7,e.z,e.size*(2-life),e.size*(2-life),e.size*(2-life),0,1-life,0,e.color);
+   else if(e.type==="smoke")stamp(smoke,"smoke",e.x,e.y+(1-life)*.7,e.z,e.size*(2-life),e.size*(2-life),e.size*(2-life),0,1-life,0,e.color);
+   else if(e.type==="fall"){
+    const s=e.size*Math.min(1,life*4),tilt=(1-life)*Math.PI/2,fall=(1-life)*.32*e.size;
+    stamp(fallenBody,"fallenBody",e.x+Math.sin(e.angle)*fall,.10+.27*s*life,e.z+Math.cos(e.angle)*fall,.23*s,.36*s,.18*s,tilt,e.angle,0,0x63736c);
+    stamp(fallenHead,"fallenHead",e.x+Math.sin(e.angle)*fall*1.7,.10+.51*s*life,e.z+Math.cos(e.angle)*fall*1.7,.22*s,.23*s,.22*s,tilt,e.angle,0,e.color);
+   }else if(e.type==="debris"){
+    const drift=(1-life)*.65,y=.08+Math.sin(Math.PI*life)*.40;
+    stamp(debris,"debris",e.x+Math.cos(e.angle)*drift,y,e.z+Math.sin(e.angle)*drift,e.size*life,.09*life,.11*life,(1-life)*5,e.angle,(1-life)*3,e.color);
+   }
   }
-  for(const [key,m] of [["beam",beams],["spark",sparks],["smoke",smoke]]){m.count=counts[key]||0;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
+  for(const [key,m] of [["beam",beams],["spark",sparks],["smoke",smoke],["fallenBody",fallenBody],["fallenHead",fallenHead],["debris",debris]]){m.count=counts[key]||0;m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
  }
  function resize(){
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;

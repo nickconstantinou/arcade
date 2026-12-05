@@ -157,7 +157,7 @@ export class Run {
   if(!this.hp){this.phase="over";return;}
   if(this.spawned===this.queue.length&&!this.enemies.length){
    this.score=Math.min(SCORE_CAP,this.score+100*this.wave+this.hp);
-   this.scrap=Math.min(99999,this.scrap+55+this.wave*6+20*this.count("reserve"));
+   this.scrap=Math.min(99999,this.scrap+35+this.wave*5+20*this.count("reserve"));
    this.hp=Math.min(100,this.hp+25*this.count("medic"));
    if(this.config.mode!=="endless"&&this.wave>=this.level.waves||this.score>=SCORE_CAP||this.wave>=1000){this.phase="clear";return;}
    this.wave++;this.phase="day";this.queue=[];this.spawned=0;this.nightTick=0;this.undoStack=[];

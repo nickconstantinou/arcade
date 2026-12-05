@@ -67,7 +67,7 @@ export const ENEMIES={
     "hp": 34,
     "speed": 0.057,
     "attack": 8,
-    "reward": 3,
+    "reward": 1,
     "score": 20,
     "color": 9545579,
     "scale": 1
@@ -76,7 +76,7 @@ export const ENEMIES={
     "hp": 23,
     "speed": 0.105,
     "attack": 6,
-    "reward": 3,
+    "reward": 1,
     "score": 25,
     "color": 13350009,
     "scale": 0.83
@@ -85,7 +85,7 @@ export const ENEMIES={
     "hp": 145,
     "speed": 0.034,
     "attack": 22,
-    "reward": 8,
+    "reward": 4,
     "score": 80,
     "color": 10516581,
     "scale": 1.42
@@ -94,7 +94,7 @@ export const ENEMIES={
     "hp": 67,
     "speed": 0.043,
     "attack": 12,
-    "reward": 5,
+    "reward": 3,
     "score": 45,
     "color": 11838535,
     "scale": 1.24
@@ -103,7 +103,7 @@ export const ENEMIES={
     "hp": 95,
     "speed": 0.047,
     "attack": 13,
-    "reward": 6,
+    "reward": 3,
     "score": 60,
     "color": 7967903,
     "scale": 1.12
@@ -112,7 +112,7 @@ export const ENEMIES={
     "hp": 570,
     "speed": 0.028,
     "attack": 45,
-    "reward": 30,
+    "reward": 18,
     "score": 400,
     "color": 8809859,
     "scale": 2.1
