@@ -82,7 +82,9 @@ const {chromium} = require("playwright");
     await page.waitForURL(url=>url.pathname==="/" && url.searchParams.get("game")==="shutbox" && url.searchParams.get("challenge")==="90");
     assert.match(await page.locator("#arcadeMsg").textContent(),/BEAT 90/);
     await page.goto(origin+"/?game=dinopinball&challenge=900&table=2");
+    await page.locator("#menuToggle").click();
     assert.equal(await page.getByRole("combobox",{name:"Table"}).inputValue(),"2");
+    await page.locator("#closeMenu").click();
     await page.locator("#play").click();
     await page.waitForURL(url=>url.pathname==="/pinball/" && url.searchParams.get("challenge")==="900" && url.searchParams.get("table")==="2");
     const {parameters, target} = await page.evaluate(async()=>{
