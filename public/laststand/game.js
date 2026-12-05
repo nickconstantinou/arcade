@@ -237,7 +237,7 @@ $("leaderboard").onclick=publish;
 $("leave").onclick=()=>leave(run.config.day!==null);
 $("discard").onclick=()=>{if(confirm("Discard this completed result? It cannot be recovered."))leave(true);};
 function survivalURL(){const url=new URL("/laststand/",location.origin);url.searchParams.set("v",String(SURVIVAL_RULES));url.searchParams.set("mode",run.config.day?"survival-daily":"survival");if(run.config.day)url.searchParams.set("day",run.config.day);else{url.searchParams.set("map",String(run.config.level));url.searchParams.set("ability",run.config.ability);}return url;}
-$("retry").onclick=()=>{if(run.config.day===null&&!confirm("Play again and discard this unpublished result?"))return;const url=survivalURL();if(Number.isSafeInteger(target)&&target>0&&target<=SCORE_CAP)url.searchParams.set("target",String(target));url.searchParams.set("retry","1");url.hash="new";run=null;clearSavedGame(ID);location.assign(url.href);};
+$("retry").onclick=()=>{if(run.config.day===null&&!confirm("Play again and discard this unpublished result?"))return;const url=survivalURL();if(Number.isSafeInteger(target)&&target>0&&target<=SCORE_CAP)url.searchParams.set("target",String(target));url.searchParams.set("retry","1");url.hash="new";run=null;clearSavedGame(ID);history.replaceState(null,"",url.pathname+url.search+url.hash);location.reload();};
 $("share").onclick=async()=>{
  const link=survivalURL();link.searchParams.set("target",String(run.score));
  const message="Last Stand: I scored "+run.score.toLocaleString()+" points. Can you beat me?";
