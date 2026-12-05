@@ -1,0 +1,71 @@
+// Focused independent browser regressions for the #18 review.
+const assert = require("node:assert/strict");
+const {spawn} = require("node:child_process");
+const {mkdtempSync,rmSync} = require("node:fs");
+const {tmpdir} = require("node:os");
+const {join} = require("node:path");
+const {createServer} = require("node:net");
+const {chromium} = require("playwright");
+
+(async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"arcade-review-"));
+ const probe=createServer();await new Promise(resolve=>probe.listen(0,"127.0.0.1",resolve));
+ const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
+ const origin="http://127.0.0.1:"+port;
+ const server=spawn("python3",["server.py"],{env:{...process.env,DATA_DIR:dir,BIND_HOST:"127.0.0.1",PORT:String(port)},stdio:"inherit"});
+ let browser;const failures=[];
+ try{
+  for(let i=0;i<100;i++){try{if((await fetch(origin+"/api/scores")).ok)break;}catch{} if(i===99)throw Error("server did not start");await new Promise(r=>setTimeout(r,100));}
+  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+  async function device(viewport={width:390,height:844}){
+   const context=await browser.newContext({viewport,isMobile:true,hasTouch:true,serviceWorkers:"block"});
+   const page=await context.newPage();await page.goto(origin);await page.locator(".home-game").first().waitFor();
+   return {page,context};
+  }
+  async function check(name,fn){try{await fn();console.log("PASS "+name);}catch(e){failures.push(name);console.error("FAIL "+name+": "+e.stack);}}
+  await check("shared save discovery for newly registered game",async()=>{
+   const {page,context}=await device();
+   try{
+    await page.evaluate(async()=>{
+     const {GAMES}=await import("/arcade.js");
+     const {setupPlayers}=await import("/players.js");
+     const {saveGame}=await import("/saved-game.js");
+     const future={id:"futuregame",name:"FUTURE GAME",url:"/future/?mode=campaign#play",tag:"TEST"};
+     saveGame(future.id,{round:3});
+     setupPlayers([...GAMES,future]);
+    });
+    const link=page.getByRole("link",{name:/FUTURE GAME/});
+    assert.match(await link.textContent(),/Saved run/);
+   }finally{await context.close();}
+  });
+  await check("direct rematch and explicit saved-run choice",async()=>{
+   const alice=await device(),bob=await device({width:844,height:390});
+   try{
+    for(const [dev,name] of [[alice,"Alice"],[bob,"Bob"]]){
+     await dev.page.locator("#homeName").click();await dev.page.locator("#playerPanel input").fill(name);
+     await dev.page.getByRole("button",{name:"Save name",exact:true}).click();
+     await dev.page.locator("#playersDialog").waitFor({state:"hidden"});
+    }
+    for(const [dev,name,score] of [[alice,"Alice",100],[bob,"Bob",90]]){
+     assert.equal(await dev.page.evaluate(async({name,score})=>(await fetch("/api/scores",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({game:"regrummy",name,score,submissionId:crypto.randomUUID()})})).status,{name,score}),200);
+    }
+    await alice.page.reload();await alice.page.getByText("Crown lost · REGIMENTAL RUMMY · NEW").waitFor();
+    const rematch=alice.page.getByRole("link",{name:"Rematch",exact:true});
+    assert.equal(await rematch.getAttribute("href"),"/rummy/?challenge=90#play");
+    await rematch.click();
+    await alice.page.waitForURL("**/rummy/?challenge=90#play");
+    await alice.page.goto(origin);
+    await alice.page.getByText("Crown lost · REGIMENTAL RUMMY · NEW").waitFor();
+    await alice.page.evaluate(()=>localStorage.setItem("arcade-save:regrummy",JSON.stringify({version:1,round:3})));
+    await alice.page.getByRole("link",{name:"Rematch",exact:true}).click();
+    await alice.page.waitForURL("**/?game=regrummy&challenge=90");
+    assert.match(await alice.page.locator("#play").textContent(),/RESUME ROUND 3/);
+    assert.ok(await alice.page.locator("#newRun").isVisible());
+    alice.page.once("dialog",dialog=>dialog.dismiss());
+    await alice.page.locator("#newRun").click();
+    assert.equal(JSON.parse(await alice.page.evaluate(()=>localStorage.getItem("arcade-save:regrummy"))).round,3);
+   }finally{await alice.context.close();await bob.context.close();}
+  });
+ }finally{await browser?.close();server.kill();await new Promise(resolve=>server.once("exit",resolve));rmSync(dir,{recursive:true,force:true});}
+ if(failures.length)throw Error("Review regressions failed: "+failures.join(", "));
+})().catch(e=>{console.error(e);process.exitCode=1;});
