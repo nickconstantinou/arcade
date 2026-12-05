@@ -13,7 +13,7 @@
 <body>
 <main id="game">
  <header class="masthead">
-  <div><span class="eyebrow">ARCADE / SURVIVAL</span><h1>LAST <em>STAND</em></h1><div id="location">The Farm</div></div>
+  <div><span class="eyebrow">ARCADE / SURVIVAL</span><h1>LAST <em>STAND</em></h1><div id="location">Suburban neighbourhood</div></div>
   <div id="stats"><span><small>SCRAP</small><b id="scrap">—</b></span><span><small>SETTLEMENT</small><b id="hp">—</b></span><span><small>SCORE</small><b id="score">—</b></span></div>
   <button id="pause" aria-label="Pause" type="button">Ⅱ</button>
  </header>
@@ -38,10 +38,11 @@
  </aside>
 </main>
 <dialog id="setup" aria-labelledby="setupTitle">
- <span class="eyebrow">BUILD. DEFEND. SURVIVE.</span><h2 id="setupTitle">Your last stand</h2><p>Protect the settlement through the night. Build a stronger base at sunrise.</p>
+ <span class="eyebrow">BUILD. DEFEND. SURVIVE.</span><h2 id="setupTitle">Your last stand</h2><p>Survive the horde as your defences fall. Build and repair while the zombies attack.</p>
  <p id="challenge" hidden></p>
  <button class="primary" id="resume" hidden>Resume saved run</button>
- <label for="mode">Game mode</label><select id="mode"><option value="campaign">Campaign · 15 levels</option><option value="endless">Endless · Arcade leaderboard</option><option value="daily">Daily challenge · same seed</option></select>
+ <label for="mode">Game mode</label><select id="mode"><option value="survival">Survival · eight maps</option><option value="survival-daily">Daily survival challenge</option><optgroup label="Classic rules (v1)"><option value="campaign">Campaign · 15 levels</option><option value="endless">Endless · original leaderboard</option><option value="daily">Classic daily challenge</option></optgroup></select>
+ <div id="mapField"><label for="mapChoice">Battlefield</label><select id="mapChoice"></select><div class="mapSummary"><div id="mapPreview" aria-hidden="true"></div><div><p id="mapHint"></p><small>Gold: safehouse · Red: entries · Amber: weak walls · Blue: starter turrets</small></div></div></div>
  <div id="levelField"><label for="level">Mission</label><select id="level"></select></div>
  <div id="dayField" hidden><label for="day">Challenge day (UTC)</label><input id="day" type="date" min="2026-01-01" max="2099-12-31"></div>
  <label for="chosenAbility">One emergency ability per run</label><select id="chosenAbility"></select>
@@ -49,7 +50,7 @@
  <button id="begin" class="primary">DEPLOY</button><a class="back" href="/?game=laststand">Back to Arcade</a>
 </dialog>
 <dialog id="perkDialog" aria-labelledby="perkTitle"><span class="eyebrow">DAWN / REINFORCEMENTS</span><h2 id="perkTitle">Choose a supply drop</h2><p>Perks stack for this run only.</p><div id="perks"></div></dialog>
-<dialog id="result" aria-labelledby="resultTitle"><span class="eyebrow" id="resultMode"></span><h2 id="resultTitle"></h2><p id="resultText"></p><p id="resultBest" class="subtle"></p><p id="publication" class="subtle" hidden></p><button id="leaderboard" class="primary" hidden>Save score &amp; return</button><button id="nextLevel" class="primary" hidden>Next mission</button><button id="share">Share challenge</button><input id="shareLink" readonly hidden aria-label="Challenge link"><button id="leave">Return to Arcade</button><button id="discard" hidden>Discard result</button></dialog>
+<dialog id="result" aria-labelledby="resultTitle"><span class="eyebrow" id="resultMode"></span><h2 id="resultTitle"></h2><p id="resultText"></p><p id="resultBest" class="subtle"></p><p id="publication" class="subtle" hidden></p><button id="leaderboard" class="primary" hidden>Save score &amp; return</button><button id="nextLevel" class="primary" hidden>Next mission</button><button id="retry" class="primary" hidden>Play again</button><button id="share">Share challenge</button><input id="shareLink" readonly hidden aria-label="Challenge link"><button id="leave">Return to Arcade</button><button id="discard" hidden>Discard result</button></dialog>
 <div class="arcade" id="arcade"><div id="crt"><h2 id="logo">Last Stand</h2><p id="arcadeMsg"></p><div id="entry" hidden><div id="entryInfo"></div><label for="entryName">Enter your name</label><input id="entryName" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="abtn primary" id="entrySave">Save</button><button class="abtn" id="entrySkip">Skip &amp; return</button></div><div id="arcadeActions"></div></div></div>
 <script type="module" src="./game.js"></script>
 </body></html>
