@@ -469,6 +469,15 @@ class Handler(SimpleHTTPRequestHandler):
             game = data.get("game", "shutbox")
             if game not in GAMES:
                 raise ValueError
+            # Explicitly versioned Last Stand publication is owner-bound. Legacy
+            # unversioned clients retain their existing friendly score API.
+            expected_owner = data.get("expectedOwner")
+            if game == "laststand":
+                if type(data.get("rulesVersion", 1)) is not int or data.get("rulesVersion", 1) != 1:
+                    return self.send_json(400, {"error": "unsupported Last Stand rules version"})
+                if "rulesVersion" in data or "expectedOwner" in data:
+                    if not isinstance(expected_owner, str) or not players.ID.fullmatch(expected_owner):
+                        return self.send_json(400, {"error": "expected player required"})
             submission_id = data.get("submissionId")
             if submission_id is not None and (not isinstance(submission_id, str) or not players.ID.fullmatch(submission_id)):
                 raise ValueError
@@ -485,9 +494,12 @@ class Handler(SimpleHTTPRequestHandler):
                 owner = profile["id"] if profile else None
                 if profile and not profile["name"].startswith("-"):
                     name = re.sub(r"[^A-Z0-9 .!?'&_-]", "", profile["name"].strip().upper())[:10]
+                profiles, links = competitive_identity(db)
+                if game == "laststand" and expected_owner is not None:
+                    if owner is None or score_owner({"player": expected_owner}, profiles, links) != owner:
+                        return self.send_json(403, {"error": "Original player required."})
                 scores = load(game, strict=True)
                 recover_competition(db, game, scores)
-                profiles, links = competitive_identity(db)
                 board = competitive_board(scores, game, profiles, links)
                 if submission_id:
                     for previous in scores:
@@ -502,6 +514,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(409, {"error": "score does not qualify"})
                 entry = {"id": submission_id or str(uuid4()), "name": name, "score": score,
                          "t": now, "date": datetime.now(timezone.utc).strftime("%Y-%m-%d")}
+                if game == "laststand":
+                    entry["rulesVersion"] = 1
                 if owner is not None:
                     entry["player"] = owner
                 updated = retain_scores(scores + [entry], game, profiles, links)

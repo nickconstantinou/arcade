@@ -1,7 +1,7 @@
-import { ARCADE_CSS, challengeTarget, shareArcade, guardBack, offerScore, returnToMenu, showPause } from "../arcade.js";
+import { ARCADE_CSS, challengeTarget, shareArcade, guardBack, submitScore, returnToMenu, showPause } from "../arcade.js";
 import { recordResult } from "../play-points.js";
 import { clearSavedGame, readSavedGame, saveGame } from "../saved-game.js";
-import { persistPlayerRun, playerRunSnapshot, resumePlayerRun } from "../player-credit.js";
+import { persistPlayerRun, playerRunSnapshot, resumePlayerRun, creditPlay, ensurePlayer } from "../player-credit.js";
 import { music } from "../music.js";
 import { Run, campaignConfig, dailyConfig, endlessConfig, validDay } from "./engine.mjs";
 import { SIZE, OBJECTIVE, SCORE_CAP, TICKS, RULES, DEFENCES, ABILITIES, PERKS, LEVELS } from "./levels.mjs";
@@ -17,32 +17,59 @@ function progress(){
  const daily=Object.fromEntries(Object.entries(p?.daily&&typeof p.daily==="object"?p.daily:{}).filter(([d,s])=>validDay(d)&&Number.isInteger(s)&&s>=0&&s<=SCORE_CAP).sort(([a],[b])=>b.localeCompare(a)).slice(0,30));
  return {stars,daily,endless:Number.isInteger(p?.endless)&&p.endless>=0&&p.endless<=SCORE_CAP?p.endless:0};
 }
-let art,run=null,paused=false,finished=false,submitted=false,selected="gun",tile=-1,speed=1,last=performance.now(),lag=0,saveAt=0,hudAt=0,noticeUntil=0,qualityLow=safeGet("laststand-reduced",matchMedia("(prefers-reduced-motion: reduce)").matches)===true;
+let art,run=null,paused=false,finished=false,selected="gun",tile=-1,speed=1;
+let last=performance.now(),lag=0,saveAt=0,hudAt=0,noticeUntil=0;
+let qualityLow=safeGet("laststand-reduced",matchMedia("(prefers-reduced-motion: reduce)").matches)===true;
+let submission=null,legacyUncertain=false,publishing=false;
+const validId=id=>typeof id==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
 let muted=false;try{muted=localStorage.getItem("laststand-muted")==="1"}catch{}
 let frameCount=0,frameTotal=0,autoReduced=false;
 const params=new URLSearchParams(location.search),rival=challengeTarget(),requestedMode=params.get("mode")||(rival!==null?"endless":null),requestedDay=params.get("day"),target=rival??Number(params.get("target"));
-const compatible=!params.has("v")||params.get("v")===String(RULES);
+const compatible=(params.get("v") ?? "1")===String(RULES);
 const challenge=compatible&&["daily","endless"].includes(requestedMode);
 const today=new Date().toISOString().slice(0,10);
-const active=()=>!!run&&!paused&&!finished&&!$("setup").open&&!$("perkDialog").open&&["day","night"].includes(run.phase);
-const persist=()=>{if(run)saveGame(ID,{run:run.snapshot(),playerRun:playerRunSnapshot(),submitted});};
+const active=()=>!!run&&!document.hidden&&!paused&&!finished&&!$("setup").open&&!$("perkDialog").open&&["day","night"].includes(run.phase);
+function persist() {
+ if (!run) return;
+ saveGame(ID,{
+  run:run.snapshot(),
+  playerRun:playerRunSnapshot()??null,
+  submission,
+  submitted:legacyUncertain
+ });
+}
 persistPlayerRun(persist);
 function tell(message){$("notice").textContent=message;noticeUntil=performance.now()+2600;}
 function effectsState(){if(art)art.setQuality(!qualityLow);$("quality").textContent=qualityLow?"Effects: low":"Effects: high";$("quality").setAttribute("aria-pressed",String(qualityLow));}
 function soundState(){$("sound").textContent=muted?"Sound: off":"Sound: on";$("sound").setAttribute("aria-pressed",String(muted));}
 function sound(events){
- if(muted||!events.length)return;
+ if(document.hidden||muted||!events.length)return;
  try{const a=music.ctx;if(!a||a.state!=="running")return;const e=events.find(x=>x.kind==="baseHit"||x.kind==="break")||events.find(x=>x.kind==="fire"||x.kind==="defeat");if(!e)return;
  const now=a.currentTime,o=a.createOscillator(),g=a.createGain();o.type=e.kind==="fire"?"triangle":"sine";o.frequency.setValueAtTime(e.kind==="fire"?170:280,now);o.frequency.exponentialRampToValueAtTime(48,now+.11);g.gain.setValueAtTime(.025,now);g.gain.exponentialRampToValueAtTime(.001,now+.12);o.connect(g).connect(a.destination);o.start(now);o.stop(now+.13);
  }catch{}
 }
 function pause(){
  if(!active())return;paused=true;lag=0;persist();music.play(null);
- showPause(ID,()=>{paused=false;lag=0;last=performance.now();music.play(ID);canvas.focus({preventScroll:true});});
+ showPause(ID,()=>{paused=false;lag=0;last=performance.now();if(!document.hidden)music.play(ID);canvas.focus({preventScroll:true});});
 }
 $("pause").onclick=pause;guardBack(active,pause);
 addEventListener("pagehide",persist);
-document.addEventListener("visibilitychange",()=>{if(document.hidden){lag=0;persist();}});
+let resumeAudio=false;
+document.addEventListener("visibilitychange",()=>{
+ lag=0;
+ last=performance.now();
+ if(document.hidden){
+  persist();
+  music.play(null);
+  resumeAudio=music.ctx?.state==="running"||resumeAudio;
+  music.ctx?.suspend().catch(()=>{});
+ }else{
+  if(resumeAudio)music.ctx?.resume().catch(()=>{});
+  resumeAudio=false;
+  if(run&&!paused&&!finished&&!$("setup").open)music.play(ID);
+ }
+ hud();
+});
 $("quality").onclick=()=>{qualityLow=!qualityLow;autoReduced=true;safeSet("laststand-reduced",qualityLow);effectsState();};
 $("sound").onclick=()=>{muted=!muted;try{localStorage.setItem("laststand-muted",muted?"1":"0")}catch{}soundState();};
 $("speed").onclick=()=>{speed=speed===1?2:1;$("speed").textContent=speed+"×";};
@@ -63,7 +90,7 @@ function setup(){
  $("mode").value=challenge?requestedMode:"campaign";
  const saved=location.hash==="#new"?null:readSavedGame(ID);
  const restored=Run.restore(saved?.run);
- if(restored){$("resume").hidden=false;$("resume").textContent="Resume "+restored.config.mode+" · wave "+restored.wave;$("resume").onclick=()=>{resumePlayerRun(saved.playerRun);start(restored,saved.submitted===true);};}
+ if(restored){$("resume").hidden=false;$("resume").textContent="Resume "+restored.config.mode+" · wave "+restored.wave;$("resume").onclick=()=>start(restored,saved);}
  if(!compatible){$("challenge").hidden=false;$("challenge").textContent="This challenge uses an unsupported rules version. Choose a current mission.";}else if(challenge){$("challenge").hidden=false;$("challenge").textContent=Number.isSafeInteger(target)&&target>0&&target<=SCORE_CAP?"Rival challenge: beat "+target.toLocaleString()+" points.":"A shared challenge is ready.";}
  function modeChanged(){
   const mode=$("mode").value;$("levelField").hidden=mode!=="campaign";$("dayField").hidden=mode!=="daily";$("chosenAbility").disabled=mode==="daily";
@@ -72,19 +99,25 @@ function setup(){
  }
  $("mode").onchange=modeChanged;$("day").onchange=modeChanged;modeChanged();
  $("begin").onclick=()=>{
-  if(restored&&!confirm("Replace your saved run with a new mission?"))return;
+  if(restored&&!confirm("Replace your saved run with a new mission? Any unpublished result will be discarded."))return;
   const mode=$("mode").value,ability=$("chosenAbility").value;
   if(mode==="daily"&&!validDay($("day").value)){$("modeInfo").textContent="Choose a valid UTC date.";return;}
   const config=mode==="daily"?dailyConfig($("day").value):mode==="endless"?endlessConfig(ability):campaignConfig(Number($("level").value),ability);
-  clearSavedGame(ID);start(new Run(config),false);
+  clearSavedGame(ID);start(new Run(config));
  };
  $("setup").showModal();
 }
-function start(r,wasSubmitted){
- run=r;submitted=wasSubmitted;finished=false;paused=false;tile=-1;lag=0;last=performance.now();
+function start(r,saved=null){
+ run=r;
+ resumePlayerRun(saved?.playerRun,{preserveOwner:true});
+ const pending=saved?.submission;
+ submission=validId(pending?.id)?pending:null;
+ // A malformed or pre-fix attempted submission has no trustworthy retry ID.
+ legacyUncertain=!submission&&(saved?.submitted===true||pending!=null);
+ finished=false;paused=false;tile=-1;lag=0;last=performance.now();
  if(location.hash==="#new")history.replaceState(null,"",location.pathname+location.search);
- $("setup").close();persist();music.play(ID);hud();art.draw(run,tile,selected,0);
- if(run.phase==="clear"||run.phase==="over")finish();else if(run.choices.length)showPerks();
+ $("setup").close();persist();if(!document.hidden)music.play(ID);hud();art.draw(run,tile,selected,0);
+ if(run.phase==="clear"||run.phase==="over")finish(true);else if(run.choices.length)showPerks();
  canvas.focus({preventScroll:true});
 }
 function edit(action){
@@ -142,31 +175,81 @@ function showPerks(){
  for(const perk of run.choices){const b=document.createElement("button");b.textContent=PERKS[perk]+(run.count(perk)?" · "+run.count(perk)+" already held":"");b.onclick=()=>{if(run.choose(perk)){$("perkDialog").close();persist();hud();}};container.append(b);}
  $("perkDialog").showModal();
 }
-function finish(){
- if(finished)return;finished=true;paused=false;music.play(null);if(run.phase==="clear")music.jingle("fanfare");else music.jingle("over");
+function finish(restored=false){
+ if(finished)return;
+ finished=true;paused=false;music.play(null);
+ if(!restored&&!document.hidden)music.jingle(run.phase==="clear"?"fanfare":"over");
  const p=progress(),mode=run.config.mode;
  if(mode==="campaign"&&run.phase==="clear")p.stars[run.config.level]=Math.max(p.stars[run.config.level],run.stars());
  if(mode==="daily")p.daily[run.config.day]=Math.max(p.daily[run.config.day]||0,run.score);
  if(mode==="endless")p.endless=Math.max(p.endless,run.score);
- safeSet(PROGRESS,p);recordResult(ID,mode==="endless"?run.score:undefined);persist();
+ safeSet(PROGRESS,p);
+ if(mode==="endless"&&!submission&&!legacyUncertain)submission={id:crypto.randomUUID(),owner:playerRunSnapshot()?.owner??null};
+ // Persist the completed result before offering publication or credit.
+ persist();
+ const score=mode==="endless"?run.score:undefined;
+ if(restored){
+  if(playerRunSnapshot())creditPlay(ID,0,true,score);
+ }else recordResult(ID,score);
  $("resultMode").textContent=mode.toUpperCase()+" / "+run.level.theme.name;
  $("resultTitle").textContent=run.phase==="clear"?"You held the line":"The settlement fell";
  $("resultText").textContent=run.score.toLocaleString()+" points · Wave "+run.wave+(mode==="campaign"&&run.stars()?" · "+"★".repeat(run.stars())+"☆".repeat(3-run.stars()):"");
  $("resultBest").textContent=mode==="daily"?"Daily best: "+p.daily[run.config.day].toLocaleString():mode==="endless"?"Personal best: "+p.endless.toLocaleString():"Your stars and unlocks are saved on this device.";
- $("leaderboard").hidden=mode!=="endless"||submitted;
+ $("leaderboard").hidden=mode!=="endless"||legacyUncertain;
+ $("discard").hidden=mode!=="endless";
+ $("leave").textContent=mode==="endless"?"Keep result & return":"Return to Arcade";
+ $("publication").hidden=mode!=="endless";
+ $("publication").textContent=legacyUncertain
+  ?"A prior submission has no valid recovery ID. The outcome is unknown; keep or explicitly discard this result."
+  :submission?.name?"Publication not confirmed. Retry uses the original submission."
+  :"Your completed run is saved until its score is published, rejected or discarded.";
  $("nextLevel").hidden=!(mode==="campaign"&&run.phase==="clear"&&run.config.level<14);
  $("share").hidden=mode==="campaign";$("result").showModal();hud();
 }
-async function leave(saveScore){
- if(saveScore&&submitted)return;
- $("result").close();let highlight=null;
- if(saveScore){submitted=true;persist();highlight=await offerScore(ID,run.score);}
- const score=run.score;run=null;clearSavedGame(ID);returnToMenu(ID,score.toLocaleString()+" POINTS",highlight);
+function leave(discard=false,highlight=null,message=""){
+ const score=run.score;
+ if(discard)clearSavedGame(ID);else persist();
+ run=null;
+ $("result").close();
+ returnToMenu(ID,score.toLocaleString()+" POINTS"+(message?" · "+message:""),highlight);
 }
-$("leaderboard").onclick=()=>leave(true);$("leave").onclick=()=>leave(false);
+async function publish(){
+ if(publishing||!submission||legacyUncertain)return;
+ publishing=true;
+ $("result").close();
+ try{
+  const outcome=await submitScore(ID,run.score,"",{
+   celebrate:false,submissionId:submission.id,
+   durable:{
+    name:submission.name,
+    rulesVersion:RULES,
+    prepare:async name=>{
+     const credit=playerRunSnapshot();
+     // Only a run with no established credit may acquire an owner at publication.
+     // The server resolves the session and any explicit guest link on every POST.
+     const owner=submission.owner??credit?.owner??(credit?null:await ensurePlayer());
+     if(!validId(owner)||(credit&&credit.owner!==owner))throw Error("Original player required");
+     if(submission.name&&submission.name!==name)throw Error("Original score name required");
+     submission={...submission,name,owner};
+     persist();
+     const stored=readSavedGame(ID)?.submission;
+     if(stored?.id!==submission.id||stored.name!==name||stored.owner!==submission.owner)
+      throw Error("Could not persist score submission");
+     return owner;
+    }
+   }
+  });
+  if(outcome.status==="published")leave(true,outcome.id,"SCORE SAVED");
+  else if(outcome.status==="rejected")leave(true,null,"SCORE DOES NOT QUALIFY");
+  else leave(false,null,"RESULT KEPT");
+ }finally{publishing=false;}
+}
+$("leaderboard").onclick=publish;
+$("leave").onclick=()=>leave(run.config.mode!=="endless");
+$("discard").onclick=()=>{if(confirm("Discard this completed result? It cannot be recovered."))leave(true);};
 $("nextLevel").onclick=()=>{const next=run.config.level+1;run=null;clearSavedGame(ID);location.assign("/laststand/?level="+next+"#new");};
 $("share").onclick=async()=>{
- if(run.config.mode==="endless"){await shareArcade($("share"),ID,run.score);return;}
+ if(run.config.mode==="endless"){await shareArcade($("share"),ID,run.score,RULES);return;}
  const link=new URL("/laststand/",location.origin);link.searchParams.set("v",String(RULES));link.searchParams.set("mode",run.config.mode);link.searchParams.set("target",String(run.score));if(run.config.mode==="daily")link.searchParams.set("day",run.config.day);
  const message="Last Stand: I scored "+run.score.toLocaleString()+" points. Can you beat me?";
  try{if(navigator.share){await navigator.share({title:"Last Stand",text:message,url:link.href});return;}if(navigator.clipboard){await navigator.clipboard.writeText(link.href);$("share").textContent="Challenge link copied";return;}}catch{}

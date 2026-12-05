@@ -99,6 +99,285 @@ async function main(){
     const state=await daily.page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run);
     assert.equal(state.config.mode,"daily");assert.equal(state.config.day,"2026-12-05");
     await daily.context.close();
+
+    // Post-merge regressions: keep the terminal result across uncertain publication.
+    const recovery=await open({width:1000,height:720});
+    const p=recovery.page;
+    await p.goto(origin+"/laststand/");
+    await p.locator("#setup").waitFor();
+    await p.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
+    const seededCredit=await p.evaluate(async()=>{
+      const {Run,endlessConfig}=await import("/laststand/engine.mjs");
+      const r=new Run(endlessConfig());r.phase="over";r.hp=0;r.score=2500;
+      const owner=localStorage.getItem("arcade-profile-active"),id=crypto.randomUUID();
+      for(const seconds of [0,5]){
+        const response=await fetch("/api/players/credit",{
+          method:"POST",headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({game:"laststand",id,profile:owner,seconds,result:seconds===5,...(seconds===5?{score:2500}:{})})
+        });
+        if(!response.ok)throw Error("Could not seed original play credit: "+response.status);
+      }
+      const playerRun={id,owner,seconds:5};
+      localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun}));
+      localStorage.setItem("pnp-name","REVIEW");
+      return playerRun;
+    });
+    const getCredit=()=>p.evaluate(async()=>{
+      const response=await fetch("/api/players/me");
+      const {profile}=await response.json();
+      return {points:profile.points,game:profile.games.find(row=>row.game==="laststand")};
+    });
+    const initialCredit=await getCredit();
+    assert.deepEqual(initialCredit.game,{game:"laststand",plays:1,seconds:5});
+    assert.equal(initialCredit.points,5);
+    let firstId, attempts=0;
+    const versions=[];
+    await p.route("**/api/scores",async route=>{
+      if(route.request().method()!=="POST")return route.continue();
+      const data=route.request().postDataJSON();attempts++;versions.push(data.rulesVersion);
+      if(!firstId)firstId=data.submissionId;
+      assert.equal(data.submissionId,firstId);
+      if(attempts===1){
+        const committed=await route.fetch();assert.equal(committed.status(),200);
+        return route.abort("failed");
+      }
+      if(attempts===2){
+        const committed=await route.fetch();assert.equal(committed.status(),200);
+        // Withhold the already-committed response beyond the shared 8-second
+        // AbortSignal deadline, not merely a synthetic HTTP error.
+        await new Promise(resolve=>setTimeout(resolve,9000));
+        await route.abort("timedout").catch(()=>{});
+        return;
+      }
+      return route.continue();
+    });
+    await p.reload();await p.locator("#resume").click();
+    await p.locator("#leaderboard").click();
+    await p.locator("#entrySave").click();
+    await p.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    const pending=await p.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")));
+    assert.equal(pending.submission.id,firstId);
+    assert.equal(pending.submission.name,"REVIEW");
+    assert.deepEqual(pending.playerRun,seededCredit);
+    await p.reload();await p.locator("#resume").click();
+    await p.locator("#leaderboard").click();
+    const started=Date.now();
+    await p.locator("#entrySave").click();
+    await p.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    assert.ok(Date.now()-started>=7500,"Expected client timeout after commit");
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id),firstId);
+    await p.reload();await p.locator("#resume").click();
+    await p.locator("#leaderboard").click();await p.locator("#entrySave").click();
+    await p.waitForURL("**/?game=laststand*");
+    assert.equal(attempts,3);
+    assert.deepEqual(versions,[1,1,1]);
+    assert.equal(await p.evaluate(()=>localStorage.getItem("arcade-save:laststand")),null);
+    const board=await (await fetch(origin+"/api/scores?game=laststand")).json();
+    assert.equal(board.scores.filter(row=>row.id===firstId).length,1);
+    assert.deepEqual(await getCredit(),initialCredit);
+    console.log("PASS committed response loss, client timeout, reload, stable submission and play credit");
+    await recovery.context.close();
+
+    const hidden=await open({width:1000,height:720});
+    const h=hidden.page;
+    await h.goto(origin+"/laststand/");await h.locator("#setup").waitFor();
+    await h.locator("#begin").click();await h.locator("#startNight").click();
+    const setHidden=(value,page=h)=>page.evaluate(value=>{
+      Object.defineProperty(document,"hidden",{configurable:true,get:()=>value});
+      document.dispatchEvent(new Event("visibilitychange"));
+      dispatchEvent(new Event("pagehide"));
+      return JSON.parse(localStorage.getItem("arcade-save:laststand")).run.tick;
+    },value);
+    const tick=await setHidden(true);
+    await h.waitForFunction(async()=>{
+      const {music}=await import("/music.js");
+      return music.ctx?.state==="suspended"&&music.want===null;
+    });
+    await h.waitForTimeout(650);
+    assert.equal(await setHidden(true),tick);
+    assert.equal(await setHidden(false),tick);
+    await h.waitForFunction(async()=>{
+      const {music}=await import("/music.js");
+      return music.ctx?.state==="running"&&music.want==="laststand";
+    });
+    await h.waitForTimeout(650);
+    assert.ok(await setHidden(false)>tick);
+    await h.locator("#pause").click();
+    const pausedTick=await setHidden(true);await setHidden(false);
+    await h.waitForTimeout(350);
+    assert.equal(await setHidden(false),pausedTick);
+    assert.equal(await h.evaluate(async()=> (await import('/music.js')).music.want),null);
+    await hidden.context.close();
+    const perk=await open({width:1000,height:720});
+    const mp=perk.page;
+    await mp.goto(origin+"/laststand/");await mp.locator("#setup").waitFor();
+    await mp.evaluate(async()=>{
+      const {Run,endlessConfig}=await import("/laststand/engine.mjs");
+      const {PERKS}=await import("/laststand/levels.mjs");
+      const r=new Run(endlessConfig());r.choices=Object.keys(PERKS).slice(0,3);
+      localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun:null}));
+    });
+    await mp.reload();await mp.locator("#resume").click();
+    await mp.locator("#perkDialog").waitFor();
+    const modalTick=await setHidden(true,mp);await setHidden(false,mp);
+    await mp.waitForTimeout(350);
+    assert.equal(await setHidden(false,mp),modalTick);
+    assert.ok(await mp.locator("#perkDialog").isVisible());
+    console.log("PASS hidden simulation/audio suspension, timing, deliberate pause and perk modal");
+    await perk.context.close();
+
+    const incompatible=await open({width:1000,height:720});
+    await incompatible.page.goto(origin+"/?game=laststand&challenge=2500&v=99");
+    await incompatible.page.locator("#play").click();
+    await incompatible.page.locator("#setup").waitFor();
+    assert.match(await incompatible.page.locator("#challenge").textContent(),/unsupported rules version/i);
+    assert.equal(await incompatible.page.locator("#mode").inputValue(),"campaign");
+    await incompatible.context.close();
+    console.log("PASS unsupported rules remain explicit across the shared menu launch");
+
+
+    async function terminal(view,score=2000,playerRun=null){
+      await view.goto(origin+"/laststand/");
+      await view.locator("#setup").waitFor();
+      await view.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
+      await view.evaluate(async({score,playerRun})=>{
+        const {Run,endlessConfig}=await import("/laststand/engine.mjs");
+        const r=new Run(endlessConfig());r.phase="over";r.hp=0;r.score=score;
+        localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun}));
+        localStorage.setItem("pnp-name","REVIEW");
+      },{score,playerRun});
+      await view.reload();await view.locator("#resume").click();
+    }
+    const retained=await open({width:390,height:844},true);
+    const rp=retained.page;
+    await terminal(rp);
+    await rp.evaluate(()=>Object.defineProperty(navigator,"share",{configurable:true,value:async item=>{window.lastShared=item.url;}}));
+    await rp.locator("#share").click();
+    await rp.waitForFunction(()=>window.lastShared);
+    assert.equal(new URL(await rp.evaluate(()=>window.lastShared)).searchParams.get("v"),"1");
+    await rp.locator("#leaderboard").click();
+    await retained.context.setOffline(true);
+    await rp.locator("#entrySave").click();
+    await rp.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    const offlineId=await rp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id);
+    await retained.context.setOffline(false);
+    await rp.locator("#entrySkip").click();await rp.waitForURL("**/?game=laststand*");
+    assert.equal(await rp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id),offlineId);
+    await rp.goto(origin+"/laststand/");await rp.locator("#resume").click();
+    rp.once("dialog",dialog=>dialog.dismiss());await rp.locator("#discard").click();
+    assert.equal(await rp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id),offlineId);
+    rp.once("dialog",dialog=>dialog.accept());await rp.locator("#discard").click();
+    await rp.waitForURL("**/?game=laststand*");
+    assert.equal(await rp.evaluate(()=>localStorage.getItem("arcade-save:laststand")),null);
+    await retained.context.close();
+    console.log("PASS offline publication, retained result, versioned sharing and explicit discard");
+
+    const rejected=await open({width:844,height:390},true);
+    const jp=rejected.page;
+    await terminal(jp,0);
+    await jp.route("**/api/scores",route=>route.request().method()==="POST"
+      ?route.fulfill({status:409,contentType:"application/json",body:JSON.stringify({error:"Submission ID already used."})})
+      :route.continue());
+    await jp.locator("#leaderboard").click();await jp.locator("#entrySave").click();
+    await jp.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    const rejectedId=await jp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id);
+    await jp.unroute("**/api/scores");
+    await jp.locator("#entrySave").click();await jp.waitForURL("**/?game=laststand*");
+    assert.equal(await jp.evaluate(()=>localStorage.getItem("arcade-save:laststand")),null);
+    assert.match(await jp.locator("#arcadeMsg").textContent(),/DOES NOT QUALIFY/);
+    assert.ok(rejectedId);
+    await rejected.context.close();
+    console.log("PASS submission collision retained; definitive rejection cleared");
+
+    const changed=await open({width:1000,height:720});
+    const cp=changed.page;
+    const originalCredit={id:"01234567-89ab-cdef-0123-456789abcdef",owner:"abcdef01-2345-6789-abcd-ef0123456789",seconds:30};
+    await terminal(cp,2300,originalCredit);
+    assert.deepEqual(await cp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).playerRun),originalCredit);
+    let wrongOwnerPosts=0;
+    await cp.route("**/api/scores",route=>{
+      if(route.request().method()==="POST")wrongOwnerPosts++;
+      return route.continue();
+    });
+    await cp.locator("#leaderboard").click();await cp.locator("#entrySave").click();
+    await cp.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    assert.equal(wrongOwnerPosts,1);
+    assert.deepEqual(await cp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).playerRun),originalCredit);
+    await changed.context.close();
+    console.log("PASS original credit identity survives unrelated profile and prevents publication");
+
+    // An unfinished restore must not let the observer replace its credit owner.
+    const unfinished=await open({width:1000,height:720});
+    const up=unfinished.page;
+    await up.goto(origin+"/laststand/");await up.locator("#setup").waitFor();
+    await up.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
+    await up.evaluate(async playerRun=>{
+      const {Run,endlessConfig}=await import("/laststand/engine.mjs");
+      const {OBJECTIVE}=await import("/laststand/levels.mjs");
+      const r=new Run(endlessConfig());r.startNight();r.hp=1;r.score=8300;r.freeze=60;
+      r.spawned=1;r.nextId=2;
+      r.enemies=[{id:1,kind:"walker",tile:OBJECTIVE,to:OBJECTIVE,progress:0,x:6,y:6,hp:50,max:50,cd:0,angle:0}];
+      localStorage.setItem("arcade-save:laststand",JSON.stringify({version:1,run:r.snapshot(),playerRun}));
+      localStorage.setItem("pnp-name","REVIEW");
+    },originalCredit);
+    await up.reload();
+    let unrelatedCredits=0;
+    await up.route("**/api/players/credit",route=>{unrelatedCredits++;return route.continue();});
+    await up.locator("#resume").click();
+    await up.locator("#result").waitFor({timeout:30000});
+    assert.deepEqual(await up.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).playerRun),originalCredit);
+    assert.equal(unrelatedCredits,0);
+    const retainedId=await up.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id);
+    await up.locator("#leaderboard").click();await up.locator("#entrySave").click();
+    await up.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    await up.locator("#entrySkip").click();await up.waitForURL("**/?game=laststand*");
+    await up.goto(origin+"/laststand/");await up.locator("#resume").click();
+    const kept=await up.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")));
+    assert.equal(kept.submission.id,retainedId);assert.deepEqual(kept.playerRun,originalCredit);
+    assert.equal(unrelatedCredits,0);
+    up.once("dialog",dialog=>dialog.accept());await up.locator("#discard").click();
+    await up.waitForURL("**/?game=laststand*");
+    await up.goto(origin+"/laststand/");await up.locator("#begin").click();
+    await up.waitForFunction(()=>{
+      const credit=JSON.parse(localStorage.getItem("arcade-save:laststand"))?.playerRun;
+      return credit?.owner===localStorage.getItem("arcade-profile-active")&&credit?.id;
+    });
+    assert.notEqual(await up.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).playerRun.id),originalCredit.id);
+    await unfinished.context.close();
+    console.log("PASS unfinished restore preserves original credit and prevents unrelated credit");
+
+    // Local cache can still claim the original owner after the session is lost.
+    const stale=await open({width:1000,height:720});
+    const sp=stale.page;
+    await sp.goto(origin+"/laststand/");await sp.locator("#setup").waitFor();
+    await sp.waitForFunction(()=>!!localStorage.getItem("arcade-profile-active"));
+    const staleCredit=await sp.evaluate(()=>({id:crypto.randomUUID(),owner:localStorage.getItem("arcade-profile-active"),seconds:0}));
+    await terminal(sp,9000,staleCredit);
+    let stalePosts=0;
+    await sp.route("**/api/scores",async route=>{
+      if(route.request().method()!=="POST")return route.continue();
+      const data=route.request().postDataJSON();
+      assert.equal(data.expectedOwner,staleCredit.owner);
+      const prepared=await sp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission);
+      assert.equal(prepared.owner,data.expectedOwner);assert.equal(prepared.id,data.submissionId);
+      // The session disappears after durable preparation, before the server receives the POST.
+      await stale.context.clearCookies();
+      const response=await fetch(origin+"/api/scores",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+      assert.equal(response.status,403);stalePosts++;
+      return route.fulfill({status:response.status,contentType:"application/json",body:await response.text()});
+    });
+    await sp.locator("#leaderboard").click();await sp.locator("#entrySave").click();
+    await sp.waitForFunction(()=>document.querySelector("#entryInfo").textContent.includes("COULD NOT SAVE"));
+    const stalePending=await sp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")));
+    assert.equal(stalePending.submission.owner,staleCredit.owner);
+    assert.ok(stalePending.submission.id);assert.equal(stalePosts,1);
+    await sp.reload();await sp.locator("#resume").click();
+    assert.equal(await sp.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).submission.id),stalePending.submission.id);
+    const staleBoard=await (await fetch(origin+"/api/scores?game=laststand")).json();
+    assert.ok(!staleBoard.scores.some(row=>row.id===stalePending.submission.id));
+    await stale.context.close();
+    console.log("PASS stale cached identity cannot publish or discard a durable result");
+
     const offline=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:"allow"});
     const offlinePage=await offline.newPage();offlinePage.on("pageerror",e=>errors.push(e.message));
     await offlinePage.goto(origin+"/laststand/");await offlinePage.locator("#setup").waitFor();

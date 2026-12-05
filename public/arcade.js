@@ -63,12 +63,18 @@ export async function fetchBoard(game) {
   } catch { return null; }
 }
 
-export async function postScore(game, name, score, submissionId = crypto.randomUUID()) {
+export async function postScore(game, name, score, submissionId = crypto.randomUUID(), durable = null) {
   const r = await fetch("/api/scores", { method: "POST", headers: { "Content-Type": "application/json" },
-    signal: timeoutSignal(8000), body: JSON.stringify({ game, name, score, requireTopTen:true, submissionId }) });
-  if (r.status === 409) return null;
+    signal: timeoutSignal(8000), body: JSON.stringify({ game, name, score, requireTopTen:true, submissionId,
+      ...(durable ? {rulesVersion:durable.rulesVersion, expectedOwner:durable.expectedOwner} : {}) }) });
+  if (r.status === 409) {
+    if (!durable || (await r.json()).error === "score does not qualify") return null;
+    throw new Error("submission outcome unknown");
+  }
   if (!r.ok) throw new Error("save failed");
-  return r.json();
+  const result = await r.json();
+  if (durable && result.id !== submissionId) throw new Error("publication not confirmed");
+  return result;
 }
 
 export const qualifies = (board, score, low = false) => !!board && (low
@@ -238,8 +244,11 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 export const menuURL = game => `/?game=${encodeURIComponent(game)}`;
 export function challengeURL(path, target = null, origin = location.origin) {
   const url = new URL(path, origin);
-  if (Number.isSafeInteger(target) && target >= 0 && target <= 9999999)
+  if (Number.isSafeInteger(target) && target >= 0 && target <= 9999999) {
     url.searchParams.set("challenge", String(target));
+    if ((url.pathname === "/laststand/" || url.searchParams.get("game") === "laststand") && !url.searchParams.has("v"))
+      url.searchParams.set("v", "1");
+  }
   return url;
 }
 export function challengeTarget(search = location.search) {
@@ -249,10 +258,15 @@ export function challengeTarget(search = location.search) {
 
 const shareFeedback = new WeakMap();
 
-export async function shareArcade(button, gameId, target = null) {
+export async function shareArcade(button, gameId, target = null, rulesVersion = null) {
   const game = GAMES.find(entry => entry.id === gameId);
   const challenge = game && Number.isSafeInteger(target) && target >= 0 && target <= 9999999;
   const link = challengeURL(game ? menuURL(game.id) : "/", challenge ? target : null);
+  if (challenge && game.id === "laststand") {
+    const params = new URLSearchParams(location.search);
+    const incoming = params.get("game") === game.id ? params.get("v") : null;
+    link.searchParams.set("v", String(rulesVersion ?? incoming ?? 1));
+  }
   const url = link.href;
   const title = challenge ? `Beat ${target.toLocaleString()} in ${game.name}` : game?.name || "Arcade";
   const label = button.dataset.shareLabel || button.textContent;
@@ -289,6 +303,8 @@ export async function returnToMenu(game, summary = "", highlight = null) {
   for (const [key, value] of new URLSearchParams(location.search)) {
     if (key !== "game" && key !== "player") destination.searchParams.append(key, value);
   }
+  if (game === "laststand" && challengeTarget() !== null && !destination.searchParams.has("v"))
+    destination.searchParams.set("v", "1");
   const go = () => location.replace(destination.pathname + destination.search);
   // A direct launch can have its initial game entry skipped by browser back navigation.
   const cameFromMenu = document.referrer && new URL(document.referrer).origin === location.origin &&
@@ -502,7 +518,7 @@ export function showPause(game, resume, leave = () => returnToMenu(game)) {
   close = manageModal(overlay, "Paused", resumeButton, () => resumeButton.click());
 }
 
-export function submitScore(game, score, note = "", {celebrate = true, submissionId = crypto.randomUUID()} = {}) {
+export function submitScore(game, score, note = "", {celebrate = true, submissionId = crypto.randomUUID(), durable = null} = {}) {
   const $ = id => document.getElementById(id);
   $("arcade").classList.remove("shared-pause");
   $("arcadeMsg").textContent = "";
@@ -513,15 +529,22 @@ export function submitScore(game, score, note = "", {celebrate = true, submissio
   const input = $("entryName");
   const save = $("entrySave");
   const skip = $("entrySkip");
-  skip.textContent = "SKIP & RETURN";
-  input.value = savedScoreName();
+  skip.textContent = durable ? "KEEP RESULT & RETURN" : "SKIP & RETURN";
+  input.value = durable?.name ?? savedScoreName();
+  input.readOnly = !!durable?.name;
   const close = manageModal($("arcade"), "Save score", input, () => { if (!skip.disabled) skip.click(); });
   return new Promise(resolve => {
-    const done = result => {
+    const done = (result, pending = false) => {
       save.onclick = skip.onclick = input.onkeydown = null;
       $("entry").hidden = true;
       close();
-      resolve(result && celebrate ? showSavedScore($("arcade"), $("arcadeActions"), score, result) : result?.id ?? null);
+      input.readOnly = false;
+      if (durable) {
+        resolve(pending ? {status:"pending"} : result
+          ? {status:"published",id:result.id} : {status:"rejected"});
+      } else {
+        resolve(result && celebrate ? showSavedScore($("arcade"), $("arcadeActions"), score, result) : result?.id ?? null);
+      }
     };
     save.onclick = async () => {
       if (save.disabled) return;
@@ -529,16 +552,24 @@ export function submitScore(game, score, note = "", {celebrate = true, submissio
       if (!name) { input.focus(); return; }
       save.disabled = skip.disabled = true;
       try {
-        const result = await postScore(game, name, score, submissionId);
+        let expectedOwner;
+        if (durable) {
+          expectedOwner = await durable.prepare(name);
+          input.readOnly = true;
+        }
+        const result = await postScore(game, name, score, submissionId,
+          durable && {rulesVersion:durable.rulesVersion, expectedOwner});
         if (result) { try { localStorage.setItem("pnp-name", name); } catch {} }
         done(result);
       } catch {
-        $("entryInfo").textContent = "COULD NOT SAVE. TRY AGAIN.";
+        $("entryInfo").textContent = durable
+          ? "COULD NOT SAVE. TRY AGAIN OR KEEP RESULT."
+          : "COULD NOT SAVE. TRY AGAIN.";
       } finally {
         save.disabled = skip.disabled = false;
       }
     };
-    skip.onclick = () => done(null);
+    skip.onclick = () => done(null, true);
     input.oninput = () => { input.value = input.value.toUpperCase().replace(/[^A-Z0-9 .!?'&_-]/g, "").slice(0, 10); };
     input.onkeydown = event => {
       if (event.key === "Enter") { event.preventDefault(); save.click(); }
