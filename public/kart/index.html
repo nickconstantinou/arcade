@@ -190,11 +190,15 @@ const TRACKS = [
   { name: "FROSTY PEAKS", theme: "frosty", par: 106,
     pts: [[0,20,0],[0,-70,2],[35,-145,6],[115,-170,11],[190,-135,14],[200,-65,12],[145,-25,8],[185,40,6],[260,55,9],[285,130,12],[225,195,9],[145,180,5],[70,195,2],[15,160,0],[0,95,0]],
     boxes: [0.18, 0.5, 0.78], pads: [[0.12, 0], [0.42, 3], [0.7, -3]] },
+  { name: "ALPINE DOWNHILL", theme: "alpine", par: 116,
+    pts: [[0,35,150],[0,-45,128],[24,-120,98],[72,-174,68],[140,-184,42],[202,-142,18],[228,-68,2],[195,10,8],[220,92,30],[178,164,62],[100,202,98],[22,164,132],[0,92,150]],
+    boxes: [0.12, 0.38, 0.66, 0.88], pads: [[0.18, 0], [0.44, -3], [0.73, 3]] },
 ];
 const THEMES = {
   meadow: { skyTop: "#3d8bff", skyBot: "#bfe6ff", fog: 0xbfe6ff, ground: "#4fae3a", ground2: "#3f9a2e", off: "#3d8f2c", off2: "#4aa336", sun: 0xfff2d6, hemi: [0xdff1ff, 0x3a6a2a], tree: "round", offSlow: 0.55 },
   shores: { skyTop: "#ff7a59", skyBot: "#ffd59a", fog: 0xffcf9a, ground: "#f1d38c", ground2: "#e6c477", off: "#e9c97c", off2: "#f3d995", sun: 0xffd2a0, hemi: [0xffe2c0, 0x8a6a3a], tree: "palm", offSlow: 0.6 },
   frosty: { skyTop: "#2a2f6e", skyBot: "#a9b8e8", fog: 0xb8c4ec, ground: "#eef4ff", ground2: "#dbe6fa", off: "#f4f8ff", off2: "#e2ebfb", sun: 0xdfe8ff, hemi: [0xdfe8ff, 0x7b86b0], tree: "pine", offSlow: 0.5 },
+  alpine: { skyTop: "#4c91cc", skyBot: "#d9f1ff", fog: 0xc7e5f4, ground: "#f5fbff", ground2: "#dcecf7", off: "#f3f8fb", off2: "#dbe9f2", sun: 0xfff5dc, hemi: [0xe8f6ff, 0x8299aa], tree: "pine", offSlow: 0.48 },
 };
 const ITEMS = {
   rocket: { icon: "🚀", name: "ROCKET" },
@@ -388,7 +392,7 @@ function buildTrack(ti) {
     const t1 = T[i], t2 = T[(i + 8) % N];
     curv.push(wrapA(Math.atan2(t2.x, t2.y) - Math.atan2(t1.x, t1.y)));
   }
-  TR = { def, th, curve, N, P, T, Nn, curv, step: len / N, len, boxes: [], pads: [], hazards: [] };
+  TR = { def, th, curve, N, P, T, Nn, curv, step: len / N, len, boxes: [], pads: [], hazards: [], gates: [] };
 
   // sky + fog + lights
   const sky = canvasTex(8, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, th.skyTop); gr.addColorStop(1, th.skyBot); g.fillStyle = gr; g.fillRect(0, 0, w, h); }, false);
@@ -443,6 +447,19 @@ function buildTrack(ti) {
     m.rotation.set(-Math.PI / 2, Math.atan2(T[i].x, T[i].y), 0, "YXZ");
     trackRoot.add(m); TR.pads.push({ i, lat });
   }
+  if (def.theme === "alpine") {
+    const gateFlags = [0xe83f58, 0x318be0].map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide }));
+    for (let gate = 0; gate < 10; gate++) {
+      const i = Math.floor((0.08 + gate * 0.088) * N), side = gate % 2 ? 1 : -1;
+      TR.gates.push({ i, side });
+      for (const lat of [side * 5.7, side * 7.2]) {
+        const p = at(i, lat, 0, new THREE.Vector3()), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 4.4, 6), mats.metal);
+        pole.position.copy(p); pole.position.y += 2.2; pole.castShadow = true; trackRoot.add(pole);
+        const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 0.85), gateFlags[gate % 2]);
+        flag.position.set(p.x, p.y + 3.55, p.z); flag.rotation.y = Math.atan2(T[i].x, T[i].y); flag.castShadow = true; trackRoot.add(flag);
+      }
+    }
+  }
   // scenery: trees placed clear of the track
   const clearOf = (x, z, extra) => { for (let i = 0; i < N; i += 3) { const p = P[i]; const need = WALL + 4 + p.y * 1.5 + extra; const dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz < need * need) return false; } return true; };
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -481,16 +498,16 @@ function addDecor(theme) {
     g.position.set(cx + Math.cos(a) * r, rnd(70, 120), cz + Math.sin(a) * r); g.lookAt(cx, g.position.y, cz); trackRoot.add(g);
   }
   // distant hills / mountains ring
-  const hillMat = new THREE.MeshStandardMaterial({ color: theme === "frosty" ? 0x8f9ccc : theme === "shores" ? 0xc99a5a : 0x3c8a3a, roughness: 1, flatShading: true });
+  const hillMat = new THREE.MeshStandardMaterial({ color: theme === "frosty" || theme === "alpine" ? 0x8f9ccc : theme === "shores" ? 0xc99a5a : 0x3c8a3a, roughness: 1, flatShading: true });
   const capMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
   for (let k = 0; k < 18; k++) {
     const a = (k / 18) * Math.PI * 2 + rnd(-0.1, 0.1), r = rnd(470, 560);
     if (theme === "shores" && Math.cos(a) < -0.3) continue;
-    const h = theme === "frosty" ? rnd(90, 170) : rnd(40, 90), w = rnd(60, 110);
+    const h = theme === "frosty" || theme === "alpine" ? rnd(90, 170) : rnd(40, 90), w = rnd(60, 110);
     const m = new THREE.Mesh(theme === "meadow" ? new THREE.SphereGeometry(w, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2) : new THREE.ConeGeometry(w, h, 7), hillMat);
     if (theme === "meadow") m.scale.y = h / w;
     m.position.set(cx + Math.cos(a) * r, theme === "meadow" ? -1 : h / 2 - 2, cz + Math.sin(a) * r); trackRoot.add(m);
-    if (theme === "frosty") { const c = new THREE.Mesh(new THREE.ConeGeometry(w * 0.32, h * 0.32, 7), capMat); c.position.copy(m.position); c.position.y += h * 0.34; trackRoot.add(c); }
+    if (theme === "frosty" || theme === "alpine") { const c = new THREE.Mesh(new THREE.ConeGeometry(w * 0.32, h * 0.32, 7), capMat); c.position.copy(m.position); c.position.y += h * 0.34; trackRoot.add(c); }
   }
   if (theme === "shores") {
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(900, 2400), new THREE.MeshStandardMaterial({ color: 0x1fa3c9, roughness: 0.25, metalness: 0.2 }));
@@ -993,7 +1010,7 @@ function updateKartVisual(k, dt, now) {
     } else if (k.drift) {
       spawnPart(k.x + sx * back, k.y + 0.3, k.z + cz * back, 0xdddddd, { vx: rnd(-1, 1), vy: rnd(0.5, 1.5), vz: rnd(-1, 1), life: 0.4, size: 0.7, grav: -1 });
     } else if (k.offroad && k.v > 8) {
-      spawnPart(k.x + sx * back, k.y + 0.3, k.z + cz * back, TR.def.theme === "frosty" ? 0xffffff : TR.def.theme === "shores" ? 0xe6c477 : 0x6b8f3a, { vx: rnd(-2, 2), vy: rnd(1, 3), vz: rnd(-2, 2), life: 0.45, size: 0.8, grav: 3 });
+      spawnPart(k.x + sx * back, k.y + 0.3, k.z + cz * back, TR.def.theme === "frosty" || TR.def.theme === "alpine" ? 0xffffff : TR.def.theme === "shores" ? 0xe6c477 : 0x6b8f3a, { vx: rnd(-2, 2), vy: rnd(1, 3), vz: rnd(-2, 2), life: 0.45, size: 0.8, grav: 3 });
     }
     if (boosting) spawnPart(k.x + sx * -2.3, k.y + 0.6, k.z + cz * -2.3, k.boostLvl === 1 ? 0x7fd0ff : 0xffcc33, { vx: -sx * 6 + rnd(-1, 1), vy: rnd(0, 1.5), vz: -cz * 6 + rnd(-1, 1), life: 0.25, size: 0.5, grav: 0 });
   }
