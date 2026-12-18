@@ -51,7 +51,7 @@ function faceArt({suit,rank}) {
 const art = FACES.map(face => `<svg viewBox="0 0 40 50" aria-hidden="true">${faceArt(face)}</svg>`);
 const initial = newDeal().board;
 let board = new Map(initial), history = [], selection = null, hinted = [], candidates = [];
-let state = "playing", penalties = 0, elapsed = 0, started = null, zoomed = false, audio;
+let state = "playing", penalties = 0, elapsed = 0, started = null, zoom = 1, audio;
 const buttons = TURTLE.map(({id,x,y,z}) => {
   const tile = document.createElement("button");
   tile.className = "tile";
@@ -94,8 +94,8 @@ function sound(frequency) {
 
 function resize() {
   const fit=Math.min(table.clientWidth-10,(table.clientHeight-10)*770/530,960);
-  const size=zoomed ? Math.max(fit*1.6,580) : fit;
-  surface.style.setProperty("--board-width",`${Math.max(size,100)}px`);
+  const size=Math.max(fit,100)*zoom;
+  surface.style.setProperty("--board-width",`${size}px`);
   surface.style.setProperty("--board-margin",`${Math.max(5,(table.clientHeight-size*530/770)/2)}px`);
 }
 new ResizeObserver(resize).observe(table);
@@ -193,13 +193,82 @@ $("shuffle").onclick=() => {
   render(next.restacked ? "Remaining tiles re-stacked · −350" : "Remaining tiles shuffled · −350");
 };
 
-$("zoom").onclick=() => {
-  zoomed=!zoomed;
-  $("zoom").setAttribute("aria-pressed",String(zoomed));
-  $("zoom").textContent=zoomed ? "Fit" : "Zoom";
+const zoomButton = $("zoom");
+
+function moveView(nextZoom, from, to = from) {
+  const x = (table.scrollLeft + from.x - surface.offsetLeft) / surface.offsetWidth;
+  const y = (table.scrollTop + from.y - surface.offsetTop) / surface.offsetHeight;
+  zoom = Math.max(1, Math.min(4, nextZoom));
   resize();
-  if (zoomed) table.scrollTo((surface.offsetWidth-table.clientWidth)/2,(surface.offsetHeight-table.clientHeight)/2);
+  table.scrollTo(surface.offsetLeft + x * surface.offsetWidth - to.x,
+                 surface.offsetTop + y * surface.offsetHeight - to.y);
+  zoomButton.setAttribute("aria-pressed", String(zoom > 1));
+  zoomButton.textContent = zoom > 1 ? "Fit" : "Zoom";
+}
+
+zoomButton.onclick = () => {
+  const center = { x: table.clientWidth / 2, y: table.clientHeight / 2 };
+  moveView(zoom > 1 ? 1 : 2, center);
 };
+
+function tablePoint(event) {
+  const rect = table.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+function gesture() {
+  const [first, second] = pointers.values();
+  if (!second) return { center: first, span: 0 };
+  return {
+    center: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+    span: Math.hypot(first.x - second.x, first.y - second.y),
+  };
+}
+
+const pointers = new Map();
+let dragged = false;
+
+table.addEventListener("pointerdown", event => {
+  if (event.button !== 0 || pointers.size >= 2) return;
+  if (!pointers.size) dragged = false;
+  pointers.set(event.pointerId, tablePoint(event));
+  if (pointers.size === 2) {
+    dragged = true;
+    for (const id of pointers.keys()) table.setPointerCapture(id);
+  }
+});
+
+table.addEventListener("pointermove", event => {
+  if (!pointers.has(event.pointerId)) return;
+  const point = tablePoint(event);
+  const previous = pointers.get(event.pointerId);
+  if (!dragged && Math.hypot(point.x - previous.x, point.y - previous.y) < 6) return;
+  if (!dragged) table.setPointerCapture(event.pointerId);
+  dragged = true;
+  const before = gesture();
+  pointers.set(event.pointerId, point);
+  const after = gesture();
+  if (before.span && after.span) {
+    moveView(zoom * after.span / before.span, before.center, after.center);
+  } else {
+    table.scrollBy(before.center.x - after.center.x, before.center.y - after.center.y);
+  }
+});
+
+for (const type of ["pointerup", "pointercancel"]) {
+  window.addEventListener(type, event => pointers.delete(event.pointerId));
+}
+
+table.addEventListener("click", event => {
+  if (dragged && event.detail) event.stopImmediatePropagation();
+}, true);
+
+table.addEventListener("wheel", event => {
+  if (!event.ctrlKey && !event.metaKey) return;
+  event.preventDefault();
+  const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? table.clientHeight : 1);
+  moveView(zoom * Math.exp(-delta / 250), tablePoint(event));
+}, { passive: false });
 
 const restart=$("restartDialog");
 let restartClock=false;
