@@ -143,8 +143,56 @@ function chooseTile(t,build){
  }else if(build&&!run.validTile(t))tell("Choose an open build tile.");
  hud();
 }
-canvas.addEventListener("pointerdown",e=>{if(e.button!==0)return;e.preventDefault();chooseTile(art.pick(e.clientX,e.clientY),true);});
-canvas.addEventListener("pointermove",e=>{if(e.pointerType==="mouse"&&active()&&!run.get(tile)){const t=art.pick(e.clientX,e.clientY);if(t!==tile){tile=t;hud();}}});
+const cameraPointers=new Map();
+let cameraGesture=false;
+
+function cameraGesturePosition(){
+ const [first,second]=cameraPointers.values();
+ if(!second)return {...first,distance:0};
+ return {x:(first.x+second.x)/2,y:(first.y+second.y)/2,
+  distance:Math.hypot(first.x-second.x,first.y-second.y)};
+}
+
+canvas.addEventListener("pointerdown",event=>{
+ if(!active()||event.button!==0||cameraPointers.size>=2)return;
+ event.preventDefault();
+ canvas.focus({preventScroll:true});
+ canvas.setPointerCapture(event.pointerId);
+ cameraPointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+ cameraGesture=cameraPointers.size===2;
+});
+canvas.addEventListener("pointermove",event=>{
+ if(!cameraPointers.has(event.pointerId)){
+  if(event.pointerType==="mouse"&&active()&&!run.get(tile)){
+   const next=art.pick(event.clientX,event.clientY);
+   if(next!==tile){tile=next;hud();}
+  }
+  return;
+ }
+ const before=cameraGesturePosition();
+ const point={x:event.clientX,y:event.clientY};
+ if(!cameraGesture&&Math.hypot(point.x-before.x,point.y-before.y)<7)return;
+ cameraGesture=true;
+ cameraPointers.set(event.pointerId,point);
+ const after=cameraGesturePosition();
+ art.pan(after.x-before.x,after.y-before.y);
+ if(before.distance>1&&after.distance>1)art.zoomBy(after.distance/before.distance);
+});
+function endCameraPointer(event){
+ const point=cameraPointers.get(event.pointerId);
+ if(!cameraPointers.delete(event.pointerId))return;
+ if(event.type==="pointerup"&&!cameraGesture&&Math.hypot(event.clientX-point.x,event.clientY-point.y)<7){
+  chooseTile(art.pick(event.clientX,event.clientY),true);
+ }
+}
+for(const type of ["pointerup","pointercancel","lostpointercapture"]){
+ canvas.addEventListener(type,endCameraPointer);
+}
+canvas.addEventListener("wheel",event=>{
+ if(!active())return;
+ event.preventDefault();
+ art.zoomBy(Math.exp(-event.deltaY*.001));
+},{passive:false});
 canvas.addEventListener("keydown",e=>{
  if(!active())return;
  if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key)){

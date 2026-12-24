@@ -8,6 +8,7 @@ export function createArt(canvas) {
  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"high-performance"});
  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
  const camera=new THREE.OrthographicCamera(-10,10,10,-10,.1,100);
+ let zoom=1;
  camera.position.set(15,19,21);camera.lookAt(6,0,6);
  const hemi=new THREE.HemisphereLight(0xc5e5ff,0x8b6245,2.0),sun=new THREE.DirectionalLight(0xffd3a4,2.7);
  sun.position.set(-9,16,9);scene.add(hemi,sun);
@@ -277,7 +278,17 @@ export function createArt(canvas) {
  function resize(){
   const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
   viewWidth=w;viewHeight=h;renderer.setPixelRatio(Math.min(devicePixelRatio||1,quality?1.65:1));renderer.setSize(w,h,false);
-  const aspect=w/h,half=Math.max(9.1,9.35/aspect);camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();
+  const aspect=w/h,half=Math.max(9.1,9.35/aspect)/zoom;camera.left=-half*aspect;camera.right=half*aspect;camera.top=half;camera.bottom=-half;camera.updateProjectionMatrix();
+ }
+ function pan(dx,dy){
+  const scale=(camera.top-camera.bottom)/Math.max(1,viewHeight);
+  camera.translateX(-dx*scale);
+  camera.translateY(dy*scale);
+  camera.updateMatrixWorld();
+ }
+ function zoomBy(factor){
+  zoom=Math.max(.65,Math.min(4,zoom*factor));
+  resize();
  }
  function setQuality(value){quality=value?1:0;resize();}
  function draw(run,tile=-1,kind=null,dt=.016){
@@ -304,5 +315,5 @@ export function createArt(canvas) {
   if(!ray.ray.intersectPlane(plane,intersection))return -1;const x=Math.round(intersection.x),z=Math.round(intersection.z);return x>=0&&x<SIZE&&z>=0&&z<SIZE?z*SIZE+x:-1;
  }
  resize();
- return {draw,pick,setQuality,addEvents,resize};
+ return {draw,pick,setQuality,addEvents,resize,pan,zoomBy};
 }

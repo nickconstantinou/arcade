@@ -39,6 +39,39 @@ async function main(){
       const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")));
       assert.equal(saved.run.rules,2);assert.equal(saved.run.config.level,id);assert.equal(saved.run.phase,"night");
       assert.equal(await page.locator("#fatal").isVisible(),false);
+      if(id===0){
+        const canvas=page.locator("canvas").first(), rect=await canvas.boundingBox();
+        const x=Math.round(rect.x+rect.width/2),y=Math.round(rect.y+rect.height/2);
+        await page.evaluate(async()=>{
+          const {OrthographicCamera}=await import("/vendor/three.module.js");
+          const {translateX,updateProjectionMatrix}=OrthographicCamera.prototype;
+          window.cameraMotion={horizontal:0,width:0};
+          OrthographicCamera.prototype.translateX=function(distance){
+            window.cameraMotion.horizontal+=distance;
+            return translateX.call(this,distance);
+          };
+          OrthographicCamera.prototype.updateProjectionMatrix=function(){
+            window.cameraMotion.width=this.right-this.left;
+            return updateProjectionMatrix.call(this);
+          };
+        });
+        const cdp=await context.newCDPSession(page);
+        const touch=(type,...points)=>cdp.send("Input.dispatchTouchEvent",{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))});
+        await touch("touchStart",[x,y]);
+        await touch("touchMove",[x+50,y+24]);
+        await touch("touchEnd");
+        assert.ok(await page.evaluate(()=>window.cameraMotion.horizontal)<0);
+        await touch("touchStart",[x-35,y],[x+35,y]);
+        await touch("touchMove",[x-45,y],[x+45,y]);
+        const firstWidth=await page.evaluate(()=>window.cameraMotion.width);
+        assert.ok(firstWidth>0);
+        await touch("touchMove",[x-70,y],[x+70,y]);
+        await touch("touchEnd");
+        assert.ok(await page.evaluate(()=>window.cameraMotion.width)<firstWidth);
+        const tiles=await page.evaluate(()=>JSON.parse(localStorage.getItem("arcade-save:laststand")).run.structures.map(s=>s.tile));
+        assert.deepEqual(tiles,saved.run.structures.map(s=>s.tile));
+      }
+
       assert.ok(await page.locator("#game").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       if(process.env.LASTSTAND_CAPTURE_DIR)await page.screenshot({path:join(process.env.LASTSTAND_CAPTURE_DIR,"map-"+(id+1)+".png")});
       await context.close();
